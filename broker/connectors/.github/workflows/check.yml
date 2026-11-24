@@ -12,14 +12,49 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # The core is private and unpublished: pinned to the CON-01 merge commit.
-      # Bump this SHA deliberately when the contract changes.
+      # The core is private and unpublished: installed from this exact commit.
+      # Pin:     ff98a59b19d90e167edd53cc6fc8cc0d72f7c017
+      # Subject: feat(con-11): let a sandbox share the production host behind a marker (#183)
+      # Bump this SHA in the same PR as a breaking core contract change; the next step proves
+      # the installed core actually carries the contract these venues target.
       # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
-      - name: Install core at pinned SHA 5ce8393
+      - name: Install core at pinned SHA ff98a59
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
           git config --global url."https://x-access-token:${CORE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@5ce8393"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@ff98a59b19d90e167edd53cc6fc8cc0d72f7c017"
+      - name: Verify core contract at the pinned commit
+        run: |
+          python - <<'PY'
+          import importlib.metadata
+          import json
+
+          distribution = importlib.metadata.distribution("vector-trading")
+          raw_direct_url = distribution.read_text("direct_url.json")
+          if raw_direct_url is None:
+              raise SystemExit(
+                  "cannot read the installed core commit: vector-trading has no "
+                  "direct_url.json, so it was not installed from the pinned git URL"
+              )
+          try:
+              direct_url = json.loads(raw_direct_url)
+              print(f"core commit: {direct_url['vcs_info']['commit_id']}")
+          except (KeyError, json.JSONDecodeError) as error:
+              raise SystemExit(f"cannot read the installed core commit: {error}") from error
+
+          import vector_trading.connectors as connectors
+
+          required = ("hosts", "sandbox_headers")
+          missing = [name for name in required if not hasattr(connectors.Connector, name)]
+          if missing:
+              raise SystemExit(
+                  "stale core pin: vector_trading.connectors.Connector has no "
+                  f"{', '.join(missing)}; the core at this commit predates the connector "
+                  "contract these venues target (Spec 33 C9/C13). Bump the pinned SHA in "
+                  ".github/workflows/check.yml to a core commit that contains it."
+              )
+          print("core contract ok: Connector declares hosts and sandbox_headers")
+          PY
       - run: pip install -e ".[dev]"
       - run: make check

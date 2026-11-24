@@ -18,6 +18,9 @@ Read `AGENTS.md` first. A venue is a directory; there is no registry file and no
    proves the contract case.
 7. Open a PR.
 
+The CI core pin in `.github/workflows/check.yml` is a core commit SHA that must include the contract
+version the venues target; a breaking core change bumps it in the same PR.
+
 ## PR checklist
 
 - [ ] `make check` passes, network-free
