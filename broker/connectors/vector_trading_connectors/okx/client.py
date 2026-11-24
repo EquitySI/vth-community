@@ -481,11 +481,12 @@ class OkxConnector(Connector):
     # ------------------------------------------------------------------ account
 
     async def account(self) -> AccountSnapshot:
-        """Cash in stablecoins, one position per priced currency, equity from ``totalEq``.
+        """Cash in stablecoins, one position per held currency, equity from ``totalEq``.
 
         OKX's account is multi-currency; ``totalEq`` is denominated in USD and is the authoritative
-        equity. A non-stable currency with no ``eqUsd`` value is left out of ``positions`` and named
-        in ``last_account_warnings``; nothing is valued by guess.
+        equity. A non-stable currency with no ``eqUsd`` value keeps its quantity and serializes
+        ``market_price``/``market_value`` as null, named in ``last_account_warnings``; nothing is
+        valued by guess.
         """
         self.require_authenticated()
         data = await self._send("GET", "/api/v5/account/balance", signed=True)

@@ -107,8 +107,8 @@ also rate/back-off codes.
 | `details[].ccy` | `Position.symbol` | An OKX balance is per currency; the currency code is the position symbol. |
 | `details[].cashBal` | `Position.qty`; stablecoin `AccountSnapshot.cash` | |
 | `details[].availBal` | stablecoin `AccountSnapshot.buying_power` | |
-| `details[].eqUsd` | `Position.market_value` | Falls back to `disEq`; empty means the currency is left out and named in `last_account_warnings`. |
-| `details[].openAvgPx` | `Position.avg_price` | OKX has no reliable spot cost basis; the USD mark is used when absent. |
+| `details[].eqUsd` | `Position.market_value` | Falls back to `disEq`; empty means `market_price` and `market_value` are null (core CON-13, never 0) and the currency is named in `last_account_warnings`. |
+| `details[].openAvgPx` | `Position.avg_price` | OKX has no reliable spot cost basis; the USD mark is used when absent. With neither a mark nor a cost basis, the core-required `avg_price` is 0 and a warning says so. |
 | `totalEq` | `AccountSnapshot.equity` | USD; authoritative, never recomputed. |
 | `uTime` | `AccountSnapshot.at`, `OrderState.updated_at` | Epoch ms → aware UTC. |
 | `sz` | `OrderState.qty` | |

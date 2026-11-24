@@ -323,9 +323,11 @@ def parse_balance(row: Mapping[str, Any], now: datetime) -> BalanceBook:
     OKX's account is multi-currency and ``totalEq`` is denominated in USD, so ``currency`` is
     ``"USD"`` and ``equity`` is the venue's own ``totalEq`` (never recomputed). ``cash`` and
     ``buying_power`` are the stablecoin ``cashBal`` and ``availBal`` sums, because that is what
-    can be spent on a spot order. A non-stable currency with no ``eqUsd``/``disEq`` value is left
-    out of ``positions`` and named in ``warnings`` rather than valued by guess. OKX exposes no
-    reliable spot cost basis; ``openAvgPx`` is used when present, else the USD mark.
+    can be spent on a spot order. A non-stable currency with no ``eqUsd``/``disEq`` value keeps
+    its quantity and serializes ``market_price``/``market_value`` as null, named in ``warnings``;
+    neither is invented as 0. OKX exposes no reliable spot cost basis; ``openAvgPx`` is used when
+    present. With no mark and no cost basis, the core-required ``avg_price`` is 0 and a warning
+    says so; ``equity`` stays a ``Decimal``.
     """
     warnings: list[str] = []
     stable_cash = Decimal(0)
@@ -349,17 +351,28 @@ def parse_balance(row: Mapping[str, Any], now: datetime) -> BalanceBook:
             stable_cash += cash
             stable_available += available
             continue
+        quantity = cash if cash > 0 else equity
+        if quantity <= 0:
+            continue
+        cost = _optional_dec(item.get("openAvgPx"), "openAvgPx")
         usd = _optional_dec(item.get("eqUsd"), "eqUsd")
         if usd <= 0:
             usd = _optional_dec(item.get("disEq"), "disEq")
         if usd <= 0:
-            warnings.append(f"no USD mark for {ccy}: left out of positions")
-            continue
-        quantity = cash if cash > 0 else equity
-        if quantity <= 0:
+            warnings.append(f"no USD mark for {ccy}: market_price and market_value are null")
+            if cost <= 0:
+                warnings.append(f"no cost basis for {ccy}: avg_price is 0, not a market value")
+            positions.append(
+                Position(
+                    symbol=ccy,
+                    qty=quantity,
+                    avg_price=cost,
+                    market_price=None,
+                    market_value=None,
+                )
+            )
             continue
         mark = usd / quantity
-        cost = _optional_dec(item.get("openAvgPx"), "openAvgPx")
         positions.append(
             Position(
                 symbol=ccy,
@@ -371,8 +384,15 @@ def parse_balance(row: Mapping[str, Any], now: datetime) -> BalanceBook:
         )
     total = _optional_dec(row.get("totalEq"), "totalEq")
     if total <= 0 and (stable_cash or positions):
-        total = stable_cash + sum((item.market_value for item in positions), Decimal(0))
-        warnings.append("totalEq was empty: equity is the sum of valued balances")
+        valued = sum(
+            (item.market_value for item in positions if item.market_value is not None),
+            Decimal(0),
+        )
+        total = stable_cash + valued
+        warnings.append(
+            "totalEq was empty: equity is the sum of valued balances; unmarked positions "
+            "contribute nothing"
+        )
     at_ms = row.get("uTime")
     at = ms_to_dt(at_ms) if at_ms not in (None, "") else now
     return BalanceBook(

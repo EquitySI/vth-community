@@ -988,7 +988,7 @@ def test_account_values_cash_positions_and_equity_from_total_index(
     assert account.to_dict()["at"].endswith("Z")
 
 
-def test_an_unpriced_balance_is_left_out_not_guessed(
+def test_an_unpriced_balance_has_null_marks_not_a_guess(
     opener: Callable[..., OkxConnector],
 ) -> None:
     mock = OkxMock()
@@ -1000,7 +1000,23 @@ def test_an_unpriced_balance_is_left_out_not_guessed(
         return await connector.account()
 
     account = run(go())
-    assert [position.symbol for position in account.positions] == ["BTC"]
+    positions = {position.symbol: position for position in account.positions}
+    assert set(positions) == {"BTC", "XYZ"}
+    xyz = positions["XYZ"]
+    assert xyz.qty == Decimal("5")
+    assert xyz.avg_price == Decimal("1.5")
+    assert xyz.market_price is None
+    assert xyz.market_value is None
+    assert isinstance(account.equity, Decimal)
+    assert account.equity == Decimal("60000")
+    document = account.to_dict()
+    xyz_document = next(item for item in document["positions"] if item["symbol"] == "XYZ")
+    assert xyz_document["market_price"] is None
+    assert xyz_document["market_value"] is None
+    roundtrip = json.loads(json.dumps(document))
+    xyz_again = next(item for item in roundtrip["positions"] if item["symbol"] == "XYZ")
+    assert xyz_again["market_price"] is None
+    assert xyz_again["market_value"] is None
     assert any("XYZ" in warning for warning in connector.last_account_warnings)
 
 
