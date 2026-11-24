@@ -1,0 +1,28 @@
+{
+  "response": {
+    "http": 200,
+    "body": {
+      "message": "Success",
+      "status": 200,
+      "data": {
+        "account": "ACCOUNT-PLACEHOLDER",
+        "cashBal": 500000000,
+        "cashOnHold": 0,
+        "secureAmount": 0,
+        "withdrawable": 480000000,
+        "receivingCashT1": 0.0,
+        "receivingCashT2": 0.0,
+        "matchedBuyVolume": 0,
+        "matchedSellVolume": 0,
+        "debt": 0,
+        "unMatchedBuyVolume": 10000000,
+        "unMatchedSellVolume": 0,
+        "paidCashT1": 0,
+        "paidCashT2": 0,
+        "cia": 0,
+        "purchasingPower": 490000000,
+        "totalAssets": 1500000000
+      }
+    }
+  }
+}
