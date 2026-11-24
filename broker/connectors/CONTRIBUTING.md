@@ -13,7 +13,9 @@ Read `AGENTS.md` first. A venue is a directory; there is no registry file and no
 4. Implement `client.py`, `models.py`, `errors.py`; export the class as `CONNECTOR` in `__init__.py`.
    The existing `cn` entry point finds it; add nothing to `pyproject.toml`.
 5. Write `testing.py` with `ContractCase(ConnectorContract)` and venue tests in `test_<venue>.py`.
-6. Run `make check` with `VT_CORE_PATH` set and the core installed (`make install-core`).
+6. Run `make check` with `VT_CORE_PATH` set and the core installed (`make install-core`). It collects
+   every venue's own `test_*.py` next to the venue, not just `tests/`; `tests/test_contract.py` only
+   proves the contract case.
 7. Open a PR.
 
 ## PR checklist

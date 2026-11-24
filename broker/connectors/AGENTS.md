@@ -51,6 +51,9 @@ Every venue passes `vector_trading.connectors.contract.ConnectorContract`. `test
 discovers each class through the entry point and runs `<venue>.testing.ContractCase`. A venue without
 that class, or one that fails it, fails the suite. A venue that cannot pass does not ship.
 
+A venue's own tests live beside it as `test_<venue>.py`; `make check` collects them along with `tests/`,
+and `tests/test_contract.py` only proves the contract case.
+
 ## Security
 
 - Secrets are inputs, never outputs: read them from `ConnectorConfig.fields`; never print, log, return
