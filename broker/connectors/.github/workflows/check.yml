@@ -1,0 +1,25 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The core is private and unpublished: pinned to the CON-01 merge commit.
+      # Bump this SHA deliberately when the contract changes.
+      # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
+      - name: Install core at pinned SHA 5ce8393
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: |
+          git config --global url."https://x-access-token:${CORE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@5ce8393"
+      - run: pip install -e ".[dev]"
+      - run: make check
