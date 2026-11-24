@@ -13,17 +13,17 @@ jobs:
         with:
           python-version: "3.12"
       # The core is private and unpublished: installed from this exact commit.
-      # Pin:     ff98a59b19d90e167edd53cc6fc8cc0d72f7c017
-      # Subject: feat(con-11): let a sandbox share the production host behind a marker (#183)
+      # Pin:     1a27ea953d1c3b20fab5b2490a3bcb07dc156f4d
+      # Subject: feat(con-13): value market notional and nullable position marks (#186)
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
       # the installed core actually carries the contract these venues target.
       # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
-      - name: Install core at pinned SHA ff98a59
+      - name: Install core at pinned SHA 1a27ea9
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
           git config --global url."https://x-access-token:${CORE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@ff98a59b19d90e167edd53cc6fc8cc0d72f7c017"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@1a27ea953d1c3b20fab5b2490a3bcb07dc156f4d"
       - name: Verify core contract at the pinned commit
         run: |
           python - <<'PY'
