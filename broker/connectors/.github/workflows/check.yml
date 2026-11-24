@@ -17,6 +17,9 @@ jobs:
       # Subject: feat(con-13): value market notional and nullable position marks (#186)
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
       # the installed core actually carries the contract these venues target.
+      # Pin rationale: this is the last core commit before ContractTransport.fill_one
+      # (1292b79, con-12) became mandatory. The venue mocks do not implement it yet, so a
+      # bump needs the venue changes first and is not a documentation change.
       # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
       - name: Install core at pinned SHA 1a27ea9
         env:

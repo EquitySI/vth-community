@@ -6,7 +6,8 @@ This repository holds venue connectors for `vector-trading`. One package, one su
 
 - Core `specs/33_LIVE_CONNECTORS.md` (the contract), `specs/19_CODING_RULES.md` §3 and §9,
   `specs/20_TESTING_AND_QUALITY.md`.
-- Core `vector_trading/connectors/{models,base,errors,registry,contract}.py`. Pinned core commit: `5ce8393`.
+- Core `vector_trading/connectors/{models,base,errors,registry,contract}.py`. Pinned core commit:
+  `1a27ea9` (the CI pin; Spec 33 C13).
 
 ## Rules
 
