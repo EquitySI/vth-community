@@ -1,9 +1,9 @@
 # ruff: noqa: PT018, S101, S105  # a pytest module: asserts and placeholders
-"""DNSE venue tests: signing, the two-step OTP auth, the token, bands, account and doctor.
+"""The DNSE LIVE half's tests: signing, the two-step OTP auth, the token, bands and doctor.
 
-Everything replays ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket and no
-test is marked ``network``. The contract case in ``testing.py`` is run by
-``tests/test_contract.py`` through the single ``cn`` entry point.
+Everything replays core's ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket
+and no test is marked ``network``. The signing, auth plan, mapping and mock are core's (Spec 34,
+section 6); these tests prove the live half adds no behaviour of its own.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from vector_trading.connectors.errors import (  # type: ignore[import-untyped, u
     AuthFailed,
     AuthRequired,
     ConnectorConfigError,
+    ConnectorEnvironmentUnavailable,
     ConnectorError,
     ConstraintViolation,
     OrderRejected,
@@ -47,17 +48,20 @@ from vector_trading.connectors.models import (  # type: ignore[import-untyped, u
     Side,
     TimeInForce,
 )
-
-from . import CONNECTOR
-from .client import (
-    API_VERSION,
+from vector_trading.connectors.venues.dnse.base import API_VERSION, TOKEN_TTL, DnseBase
+from vector_trading.connectors.venues.dnse.wire import (
     PRODUCTION_HOST,
-    SANDBOX_HOST,
-    TOKEN_TTL,
-    DnseConnector,
+    Band,
+    dec,
+    loads,
+    order_state,
+    parse_time,
+    position,
     sign,
 )
-from .models import Band, dec, loads, order_state, parse_time, position
+
+from . import CONNECTOR
+from .live import DnseLive
 from .testing import (
     ACCOUNT_NO,
     API_KEY,
@@ -89,7 +93,7 @@ async def raises(awaitable: Awaitable[Any], error: type[ConnectorError]) -> Conn
     raise AssertionError(f"expected {error.__name__}")
 
 
-async def login(connector: DnseConnector, *, send_email: bool = False) -> None:
+async def login(connector: DnseLive, *, send_email: bool = False) -> None:
     """Walk credentials and the otp step; ``send_email`` exercises the separate OTP send."""
     await connector.connect()
     step = await connector.auth(CREDS)
@@ -121,18 +125,18 @@ def limit(
 
 
 @pytest.fixture
-def opener() -> Iterator[Callable[..., DnseConnector]]:
+def opener() -> Iterator[Callable[..., DnseLive]]:
     """Build connectors over one mock, closing every injected HTTP client at teardown."""
     clients: list[httpx.AsyncClient] = []
 
     def open_connector(
         mock: DnseMock,
         *,
-        environment: Environment = Environment.SANDBOX,
+        environment: Environment = Environment.LIVE,
         fields: dict[str, str] | None = None,
         options: dict[str, str] | None = None,
         base_url: str | None = None,
-    ) -> DnseConnector:
+    ) -> DnseLive:
         config = ConnectorConfig(
             connector_id="dnse",
             account="main",
@@ -141,10 +145,10 @@ def opener() -> Iterator[Callable[..., DnseConnector]]:
             options={} if options is None else dict(options),
             base_url=base_url,
         )
-        base = base_url or DnseConnector.base_urls[environment]
+        base = base_url or DnseLive.base_urls[environment]
         http = httpx.AsyncClient(base_url=base, transport=httpx.MockTransport(mock.handler))
         clients.append(http)
-        return DnseConnector(config, http=http, clock=mock.clock)
+        return DnseLive(config, http=http, clock=mock.clock)
 
     yield open_connector
     for client in clients:
@@ -155,19 +159,20 @@ def opener() -> Iterator[Callable[..., DnseConnector]]:
 
 
 def test_connector_is_the_class_and_declares_the_two_factor_plan() -> None:
-    assert CONNECTOR is DnseConnector
-    assert DnseConnector.id == "dnse"
-    assert [field.name for field in DnseConnector.fields] == ["api_key", "api_secret"]
-    assert [field.kind for field in DnseConnector.fields] == [
+    assert CONNECTOR is DnseLive
+    assert DnseLive.contract_revision == 2
+    assert DnseLive.id == "dnse"
+    assert [field.name for field in DnseLive.fields] == ["api_key", "api_secret"]
+    assert [field.kind for field in DnseLive.fields] == [
         FieldKind.TEXT,
         FieldKind.SECRET,
     ]
-    assert [step.kind for step in DnseConnector.auth_steps] == [
+    assert [step.kind for step in DnseLive.auth_steps] == [
         AuthKind.CREDENTIALS,
         AuthKind.CHALLENGE,
         AuthKind.COMPLETE,
     ]
-    otp = DnseConnector.auth_steps[1]
+    otp = DnseLive.auth_steps[1]
     assert otp.id == "otp"
     assert [field.name for field in otp.fields] == ["otp_type", "passcode"]
     assert otp.fields[0].kind is FieldKind.SELECT
@@ -175,19 +180,19 @@ def test_connector_is_the_class_and_declares_the_two_factor_plan() -> None:
     assert otp.fields[1].kind is FieldKind.OTP
     assert otp.fields[1].pattern == "^[0-9]{6}$"
     assert otp.fields[1].required is False
-    capabilities = DnseConnector.capabilities
+    capabilities = DnseLive.capabilities
     assert capabilities.markets == ("hose", "hnx", "upcom")
     assert capabilities.order_types == (OrderType.LIMIT,)
     assert capabilities.tifs == (TimeInForce.DAY,)
-    assert capabilities.environments == (Environment.SANDBOX, Environment.LIVE)
+    assert capabilities.environments == (Environment.LIVE,)
     assert capabilities.supports_cancel is True
     assert capabilities.supports_partial_fill is True
     assert capabilities.instrument_source == "venue"
-    assert DnseConnector.hosts == {
-        Environment.SANDBOX: (SANDBOX_HOST,),
-        Environment.LIVE: (PRODUCTION_HOST,),
-    }
-    assert DnseConnector.sandbox_headers == {}
+    assert DnseLive.hosts == DnseBase.hosts
+    assert set(DnseLive.hosts) == {Environment.LIVE, Environment.SANDBOX}
+    assert DnseLive.hosts[Environment.LIVE] == (PRODUCTION_HOST,)
+    assert DnseLive.sandbox_headers == DnseBase.sandbox_headers == {}
+    assert set(DnseLive.base_urls) == {Environment.LIVE}
 
 
 def test_package_imports_httpx_only_and_no_other_venue() -> None:
@@ -226,7 +231,7 @@ def test_signature_matches_the_vendor_sdk_rule() -> None:
 
 
 def test_signed_request_carries_the_documented_headers(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -238,7 +243,7 @@ def test_signed_request_carries_the_documented_headers(
     assert accounts.date is not None and _RFC1123.fullmatch(accounts.date)
     assert accounts.date.endswith("GMT")
     assert accounts.version == API_VERSION
-    fields = accounts.signature_fields
+    fields = accounts.header_fields
     assert fields["key"] == API_KEY
     assert fields["algorithm"] == "hmac-sha256"
     assert fields["headers"] == "(request-target) x-aux-date"
@@ -254,17 +259,8 @@ def test_signed_request_carries_the_documented_headers(
     assert "otpType" not in token_request.query
 
 
-def test_hosts_are_environment_scoped() -> None:
-    sandbox = DnseConnector(
-        ConnectorConfig(
-            connector_id="dnse",
-            account="main",
-            environment=Environment.SANDBOX,
-            fields=CREDS,
-        )
-    )
-    assert sandbox.resolve_base_url(Environment.SANDBOX) == f"https://{SANDBOX_HOST}"
-    live = DnseConnector(
+def test_hosts_are_environment_scoped_and_live_is_unmarked() -> None:
+    live = DnseLive(
         ConnectorConfig(
             connector_id="dnse",
             account="main",
@@ -273,30 +269,38 @@ def test_hosts_are_environment_scoped() -> None:
         )
     )
     assert live.resolve_base_url(Environment.LIVE) == f"https://{PRODUCTION_HOST}"
-    for environment, host in (
-        (Environment.SANDBOX, PRODUCTION_HOST),
-        (Environment.LIVE, SANDBOX_HOST),
-    ):
-        with pytest.raises(ConnectorConfigError) as caught:
-            DnseConnector(
-                ConnectorConfig(
-                    connector_id="dnse",
-                    account="main",
-                    environment=environment,
-                    fields=CREDS,
-                    base_url=f"https://{host}",
-                )
+    with pytest.raises(ConnectorConfigError) as caught:
+        DnseLive(
+            ConnectorConfig(
+                connector_id="dnse",
+                account="main",
+                environment=Environment.LIVE,
+                fields=CREDS,
+                base_url="https://not-a-declared-host.invalid",
             )
-        assert caught.value.code == "CONNECTOR_CONFIG"
-        assert caught.value.details["field"] == "base_url"
-    assert DnseConnector.sandbox_headers == {}
+        )
+    assert caught.value.code == "CONNECTOR_CONFIG"
+    assert caught.value.details["field"] == "base_url"
+    with pytest.raises(ConnectorEnvironmentUnavailable) as refused:
+        DnseLive(
+            ConnectorConfig(
+                connector_id="dnse",
+                account="main",
+                environment=Environment.SANDBOX,
+                fields=CREDS,
+            )
+        )
+    assert refused.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
+    assert refused.value.details["served"] == ["LIVE"]
+    assert refused.value.details["install"] == "vector-trading"
+    assert DnseLive.sandbox_headers == {}
 
 
 # ---------------------------------------------------------------------- the two-step auth
 
 
 def test_otp_send_is_its_own_step_and_never_runs_in_reads(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -334,7 +338,7 @@ def test_otp_send_is_its_own_step_and_never_runs_in_reads(
 
 
 def test_smart_otp_without_a_passcode_is_refused_before_any_send(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock(registered_otp=("email_otp", "smart_otp"))
     connector = opener(mock)
@@ -350,7 +354,7 @@ def test_smart_otp_without_a_passcode_is_refused_before_any_send(
 
 
 def test_auth_transcript_never_leaks_the_token_or_the_marker(
-    opener: Callable[..., DnseConnector], caplog: pytest.LogCaptureFixture
+    opener: Callable[..., DnseLive], caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
     mock = DnseMock()
@@ -398,7 +402,7 @@ def test_auth_transcript_never_leaks_the_token_or_the_marker(
 
 
 def test_expired_trading_token_asks_for_the_otp_step_without_sending_one(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -421,7 +425,7 @@ def test_expired_trading_token_asks_for_the_otp_step_without_sending_one(
 
 
 def test_reentering_credentials_resets_the_otp_evidence(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -453,7 +457,7 @@ def test_reentering_credentials_resets_the_otp_evidence(
 
 
 def test_ordinary_venue_code_survives_the_scrubber(
-    opener: Callable[..., DnseConnector], caplog: pytest.LogCaptureFixture
+    opener: Callable[..., DnseLive], caplog: pytest.LogCaptureFixture
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -477,7 +481,7 @@ def test_ordinary_venue_code_survives_the_scrubber(
 
 
 def test_instruments_and_constraints_are_the_stock_board(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -502,7 +506,7 @@ def test_instruments_and_constraints_are_the_stock_board(
 
 
 def test_price_band_and_halt_stop_the_order_before_a_write(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -541,7 +545,7 @@ def test_price_band_and_halt_stop_the_order_before_a_write(
 
 
 def test_submit_maps_the_order_and_requires_the_trading_token(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -587,7 +591,7 @@ def test_submit_maps_the_order_and_requires_the_trading_token(
 
 
 def test_venue_code_is_scrubbed_before_errors_and_logs(
-    opener: Callable[..., DnseConnector], caplog: pytest.LogCaptureFixture
+    opener: Callable[..., DnseLive], caplog: pytest.LogCaptureFixture
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -629,7 +633,7 @@ def test_unknown_order_type_is_visible_not_silently_guessed() -> None:
 
 
 def test_account_is_vnd_and_uses_the_venue_mark(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock)
@@ -638,7 +642,7 @@ def test_account_is_vnd_and_uses_the_venue_mark(
         await login(connector)
         snapshot = await connector.account()
         assert snapshot.account_id == "dnse:main"
-        assert snapshot.environment is Environment.SANDBOX
+        assert snapshot.environment is Environment.LIVE
         assert snapshot.currency == "VND"
         assert snapshot.cash == Decimal("316341327")
         assert snapshot.buying_power == Decimal("305167154")
@@ -655,7 +659,7 @@ def test_account_is_vnd_and_uses_the_venue_mark(
 
 
 def test_doctor_reports_missing_key_signature_otp_registration_and_token(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     empty = DnseMock()
     missing = opener(empty, fields={})
@@ -700,7 +704,7 @@ def test_doctor_reports_missing_key_signature_otp_registration_and_token(
 
 
 def test_doctor_keeps_signature_acceptance_when_the_account_option_is_wrong(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock()
     connector = opener(mock, options={"account_no": "9999999999"})
@@ -717,7 +721,7 @@ def test_doctor_keeps_signature_acceptance_when_the_account_option_is_wrong(
 
 
 def test_doctor_names_an_unregistered_otp_method(
-    opener: Callable[..., DnseConnector],
+    opener: Callable[..., DnseLive],
 ) -> None:
     mock = DnseMock(registered_otp=("smart_otp",))
     connector = opener(mock)
@@ -741,16 +745,7 @@ def test_doctor_names_an_unregistered_otp_method(
     run(go())
 
 
-# ---------------------------------------------------------------------- fixtures and units
-
-
-def test_fixtures_are_sanitized_and_hold_no_token() -> None:
-    forbidden = {TOKEN, MARKER, API_KEY, API_SECRET, "0001179019", "9ab81e9c"}
-    for path in sorted((Path(__file__).parent / "fixtures").glob("*.json")):
-        text = path.read_text(encoding="utf-8")
-        json.loads(text)
-        for value in forbidden:
-            assert value not in text, f"{value} in {path}"
+# ---------------------------------------------------------------------- numbers and units
 
 
 def test_venue_numbers_and_timestamps_stay_exact() -> None:
@@ -794,4 +789,4 @@ def test_secdef_without_a_band_is_not_guessed() -> None:
 
 def test_account_number_is_a_placeholder() -> None:
     assert ACCOUNT_NO == "0000000001"
-    assert DnseConnector.base_urls[Environment.SANDBOX] == f"https://{SANDBOX_HOST}"
+    assert DnseLive.base_urls[Environment.LIVE] == f"https://{PRODUCTION_HOST}"

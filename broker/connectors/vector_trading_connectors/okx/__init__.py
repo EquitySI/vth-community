@@ -1,11 +1,11 @@
-"""OKX v5 spot connector (demo trading and production). See ``NOTES.md``.
+"""The OKX v5 spot LIVE half; the demo half, wire mapping and mock are core's.
 
 ``CONNECTOR`` is the class; ``vector_trading_connectors.connectors()`` collects it. Do not add an
 entry point for it.
 """
 
-from .client import OkxConnector
+from .live import OkxLive
 
-CONNECTOR = OkxConnector
+CONNECTOR = OkxLive
 
-__all__ = ["CONNECTOR", "OkxConnector"]
+__all__ = ["CONNECTOR", "OkxLive"]

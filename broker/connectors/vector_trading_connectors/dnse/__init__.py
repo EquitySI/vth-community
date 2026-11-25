@@ -1,4 +1,4 @@
-"""DNSE OpenAPI cash-equity connector.
+"""The DNSE OpenAPI LIVE half; the UAT half, wire mapping and mock are core's.
 
 ``CONNECTOR`` is what ``vector_trading_connectors.connectors()`` returns for this subpackage;
 there is no entry point of its own (Spec 33 C1).
@@ -6,8 +6,8 @@ there is no entry point of its own (Spec 33 C1).
 
 from __future__ import annotations
 
-from .client import DnseConnector
+from .live import DnseLive
 
-CONNECTOR = DnseConnector
+CONNECTOR = DnseLive
 
-__all__ = ["CONNECTOR", "DnseConnector"]
+__all__ = ["CONNECTOR", "DnseLive"]

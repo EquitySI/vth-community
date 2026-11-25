@@ -21,6 +21,7 @@ from vector_trading.connectors.errors import (
     AuthRequired,
     ChallengeExpired,
     ConnectorConfigError,
+    ConnectorEnvironmentUnavailable,
     VenueUnavailable,
 )
 from vector_trading.connectors.models import (
@@ -294,6 +295,7 @@ def test_market_and_non_day_orders_are_refused_locally() -> None:
 
 def test_live_only_and_no_sandbox_host() -> None:
     connector, _ = make_connector()
+    assert type(connector).contract_revision == 2
     assert Environment.LIVE in type(connector).capabilities.environments
     assert Environment.SANDBOX not in type(connector).capabilities.environments
     config = ConnectorConfig(
@@ -303,9 +305,11 @@ def test_live_only_and_no_sandbox_host() -> None:
         fields={"consumer_id": CONSUMER_ID, "consumer_secret": CONSUMER_SECRET},
         options={"account_no": "ACCOUNT-PLACEHOLDER"},
     )
-    with pytest.raises(ConnectorConfigError) as caught:
+    with pytest.raises(ConnectorEnvironmentUnavailable) as caught:
         SsiConnector(config)
-    assert caught.value.field == "environment"
+    assert caught.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
+    assert caught.value.details["served"] == ["LIVE"]
+    assert caught.value.details["install"] is None
 
 
 def test_token_expiry_is_eight_hours_ahead() -> None:

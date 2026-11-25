@@ -1,20 +1,20 @@
 # ruff: noqa: S101, S105  # a pytest module shipped inside the package: asserts and test values
-"""Binance venue tests: signing, filters, status mapping, clock offset, ids, errors, redaction.
+"""The Binance LIVE half's tests: signing, filters, statuses, ids, errors and redaction.
 
-Everything replays ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket. The one
-``network`` test is opt-in and excluded from ``make check``.
+Everything replays core's ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket
+and no test is marked ``network``. The flow and the mapping are core's; these tests prove the
+live half customises neither (Spec 34, section 6).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import re
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, ClassVar, TypeVar
+from typing import Any, TypeVar
 
 import httpx
 import pytest
@@ -22,6 +22,7 @@ from vector_trading.connectors.errors import (
     AccountHalted,
     AuthFailed,
     ConnectorConfigError,
+    ConnectorEnvironmentUnavailable,
     ConnectorError,
     ConstraintViolation,
     DuplicateOrder,
@@ -39,11 +40,21 @@ from vector_trading.connectors.models import (
     Side,
     TimeInForce,
 )
+from vector_trading.connectors.venues.binance.base import BinanceBase
+from vector_trading.connectors.venues.binance.wire import (
+    STATUS_MAP,
+    Context,
+    dec,
+    map_error,
+    map_status,
+    ms_to_dt,
+    parse_instrument,
+    plain,
+    venue_client_order_id,
+)
 
 from . import CONNECTOR
-from .client import BinanceConnector
-from .errors import Context, map_error
-from .models import STATUS_MAP, dec, ms_to_dt, parse_instrument, plain, venue_client_order_id
+from .live import BinanceLive
 from .testing import API_KEY, API_SECRET, MARKER, BinanceMock, fixture
 
 T = TypeVar("T")
@@ -59,13 +70,13 @@ def make(
     mock: BinanceMock | None = None,
     *,
     options: dict[str, str] | None = None,
-    environment: Environment = Environment.SANDBOX,
+    environment: Environment = Environment.LIVE,
     base_url: str | None = None,
     clock: Callable[[], datetime] | None = None,
     handler: Callable[[httpx.Request], httpx.Response] | None = None,
     account: str = "main",
     api_secret: str = API_SECRET,
-) -> tuple[BinanceConnector, BinanceMock]:
+) -> tuple[BinanceLive, BinanceMock]:
     venue = mock or BinanceMock()
     config = ConnectorConfig(
         connector_id="binance",
@@ -76,10 +87,10 @@ def make(
         base_url=base_url,
     )
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler or venue.handler))
-    return BinanceConnector(config, http=http, clock=clock or venue.client_clock), venue
+    return BinanceLive(config, http=http, clock=clock or venue.client_clock), venue
 
 
-async def login(connector: BinanceConnector, api_secret: str = API_SECRET) -> None:
+async def login(connector: BinanceLive, api_secret: str = API_SECRET) -> None:
     await connector.connect()
     await connector.auth({"api_key": API_KEY, "api_secret": api_secret})
 
@@ -127,26 +138,27 @@ def failure(name: str) -> Callable[[], httpx.Response]:
 
 
 def test_connector_is_the_class_and_declares_the_contract_fields() -> None:
-    assert CONNECTOR is BinanceConnector
-    assert [(f.name, f.kind.value, f.secret) for f in BinanceConnector.fields] == [
+    assert CONNECTOR is BinanceLive
+    assert BinanceLive.contract_revision == 2
+    assert [(f.name, f.kind.value, f.secret) for f in BinanceLive.fields] == [
         ("api_key", "text", False),
         ("api_secret", "secret", True),
     ]
-    assert [step.id for step in BinanceConnector.auth_steps] == ["credentials"]
-    caps = BinanceConnector.capabilities
+    assert [step.id for step in BinanceLive.auth_steps] == ["credentials"]
+    caps = BinanceLive.capabilities
     assert caps.markets == ("spot",)
     assert [t.value for t in caps.order_types] == ["MARKET", "LIMIT"]
     assert [t.value for t in caps.tifs] == ["GTC", "IOC", "FOK"]
-    assert [e.value for e in caps.environments] == ["SANDBOX", "LIVE"]
+    assert [e.value for e in caps.environments] == ["LIVE"]
     assert caps.supports_cancel
     assert caps.supports_partial_fill
     assert caps.instrument_source == "venue"
 
 
 def test_every_dependency_is_httpx_only() -> None:
-    import vector_trading_connectors.binance.client as client
+    from . import live as binance_live
 
-    with open(client.__file__, encoding="utf-8") as handle:
+    with open(binance_live.__file__, encoding="utf-8") as handle:
         source = handle.read()
     for banned in ("import requests", "import pandas", "import numpy", "print("):
         assert banned not in source
@@ -158,9 +170,9 @@ def test_every_dependency_is_httpx_only() -> None:
 def test_signature_matches_an_independent_hmac_vector() -> None:
     """The expected hex was computed with ``openssl dgst -sha256 -hmac`` on a placeholder secret."""
     venue = BinanceMock(PLACEHOLDER_KEY, PLACEHOLDER_SECRET)
-    config = ConnectorConfig("binance", "main", Environment.SANDBOX)
+    config = ConnectorConfig("binance", "main", Environment.LIVE)
     http = httpx.AsyncClient(transport=httpx.MockTransport(venue.handler))
-    connector = BinanceConnector(config, http=http, clock=venue.client_clock)
+    connector = BinanceLive(config, http=http, clock=venue.client_clock)
 
     async def go() -> None:
         await connector.connect()
@@ -312,8 +324,6 @@ def test_decimal_helpers_refuse_float_and_never_use_exponents() -> None:
     ],
 )
 def test_status_words_map_into_the_eight_statuses(word: str, expected: OrderStatus) -> None:
-    from .models import map_status
-
     assert map_status(word) is expected
     if word not in STATUS_MAP:
         assert map_status(word) is OrderStatus.UNKNOWN  # never guessed into FILLED or CANCELED
@@ -526,7 +536,7 @@ def test_submit_after_a_restart_does_not_send_a_second_order() -> None:
     assert venue.writes == 1
 
 
-async def _submit_twice(connector: BinanceConnector, order: OrderRequest) -> None:
+async def _submit_twice(connector: BinanceLive, order: OrderRequest) -> None:
     await login(connector)
     await connector.submit(order)
 
@@ -827,15 +837,16 @@ def test_already_gone_codes_are_order_unknown_on_cancel_and_query(code: int) -> 
 
 
 def test_no_error_class_is_added_here() -> None:
-    import vector_trading_connectors.binance.errors as table
+    from . import live as binance_live
 
     assert not [
         name
-        for name, value in vars(table).items()
+        for name, value in vars(binance_live).items()
         if isinstance(value, type)
         and issubclass(value, ConnectorError)
-        and value.__module__ == table.__name__
+        and value.__module__ == binance_live.__name__
     ]
+    assert not hasattr(binance_live, "ERROR_TABLE")
 
 
 # ---------------------------------------------------------------------- account
@@ -850,7 +861,7 @@ def test_account_values_cash_positions_and_equity_from_marks() -> None:
 
     snapshot = run(go())
     assert snapshot.currency == "USDT"
-    assert snapshot.environment is Environment.SANDBOX
+    assert snapshot.environment is Environment.LIVE
     assert snapshot.cash == Decimal("1000250")  # free + locked
     assert snapshot.buying_power == Decimal("1000000")  # free quote only
     assert {p.symbol: p.market_value for p in snapshot.positions} == {
@@ -996,7 +1007,7 @@ def test_the_cursor_is_strictly_after_and_a_foreign_cursor_is_refused() -> None:
         assert error.details["field"] == "cursor"
 
 
-async def _one_fill_cursor(connector: BinanceConnector, client_id: str) -> str:
+async def _one_fill_cursor(connector: BinanceLive, client_id: str) -> str:
     await login(connector)
     await connector.submit(market(client_id))
     page = await connector.fills_since(None)
@@ -1086,22 +1097,21 @@ def test_a_cursor_survives_a_restart_with_the_same_credentials() -> None:
     assert page.cursor == cursor
 
 
-async def _fills_with(connector: BinanceConnector, cursor: str) -> Any:
+async def _fills_with(connector: BinanceLive, cursor: str) -> Any:
     return await connector.fills_since(cursor)
 
 
 # ---------------------------------------------------------------------- hosts
 
 
-def test_default_hosts_follow_the_environment() -> None:
-    assert BinanceConnector.hosts[Environment.SANDBOX] == ("testnet.binance.vision",)
-    assert "api.binance.com" in BinanceConnector.hosts[Environment.LIVE]
-    assert BinanceConnector.sandbox_headers == {}
-    assert BinanceConnector.base_urls[Environment.SANDBOX] == "https://testnet.binance.vision"
-    assert BinanceConnector.base_urls[Environment.LIVE] == "https://api.binance.com"
-    sandbox, _ = make()
-    live, _ = make(environment=Environment.LIVE)
-    assert sandbox.resolve_base_url(Environment.SANDBOX) == "https://testnet.binance.vision"
+def test_hosts_are_the_complete_table_and_the_live_half_is_unmarked() -> None:
+    assert BinanceLive.hosts == BinanceBase.hosts
+    assert set(BinanceLive.hosts) == {Environment.LIVE, Environment.SANDBOX}
+    assert "api.binance.com" in BinanceLive.hosts[Environment.LIVE]
+    assert BinanceLive.sandbox_headers == BinanceBase.sandbox_headers == {}
+    assert set(BinanceLive.base_urls) == {Environment.LIVE}
+    assert BinanceLive.base_urls[Environment.LIVE] == "https://api.binance.com"
+    live, _ = make()
     assert live.resolve_base_url(Environment.LIVE) == "https://api.binance.com"
 
 
@@ -1110,7 +1120,6 @@ def test_default_hosts_follow_the_environment() -> None:
     [
         "https://api.binance.com",
         "https://API.BINANCE.COM",
-        "https://api.binance.com.",
         "https://api.binance.com/",
         "https://api.binance.com:443",
         "https://api-gcp.binance.com",
@@ -1118,145 +1127,23 @@ def test_default_hosts_follow_the_environment() -> None:
         "https://api4.binance.com",
     ],
 )
-def test_a_sandbox_account_can_never_be_built_for_a_production_host(url: str) -> None:
-    with pytest.raises(ConnectorConfigError) as caught:
-        make(base_url=url)
-    assert caught.value.details["field"] == "base_url"
-
-
-def test_a_sandbox_config_outside_the_declared_hosts_is_refused() -> None:
-    with pytest.raises(ConnectorConfigError) as caught:
-        make(base_url="https://new-edge.binance.com")
-    assert caught.value.details["field"] == "base_url"
+def test_a_live_account_may_use_every_documented_production_host(url: str) -> None:
+    connector, _venue = make(base_url=url)
+    assert connector.resolve_base_url(Environment.LIVE) is not None
 
 
 def test_a_live_config_outside_the_declared_hosts_is_refused() -> None:
     with pytest.raises(ConnectorConfigError) as caught:
-        make(environment=Environment.LIVE, base_url="https://testnet.binance.vision")
+        make(base_url="https://not-a-declared-host.invalid")
     assert caught.value.details["field"] == "base_url"
 
 
-class _SharedHostBinance(BinanceConnector):
-    """The C13 shared-host shape, used only by the host/marker tests."""
-
-    hosts: ClassVar[Mapping[Environment, tuple[str, ...]]] = {
-        Environment.SANDBOX: ("testnet.binance.vision",),
-        Environment.LIVE: ("testnet.binance.vision",),
-    }
-    sandbox_headers: ClassVar[Mapping[str, str]] = {"x-test-sandbox": "1"}
-    base_urls: ClassVar[Mapping[Environment, str]] = {
-        Environment.SANDBOX: "https://testnet.binance.vision",
-        Environment.LIVE: "https://testnet.binance.vision",
-    }
-
-
-def test_every_request_carries_the_sandbox_markers_when_the_host_is_shared() -> None:
-    """The shared-host shape of C13: every operation must build headers via request_headers()."""
-
-    venue = BinanceMock()
-    config = ConnectorConfig(
-        "binance",
-        "main",
-        Environment.SANDBOX,
-        fields={"api_key": API_KEY, "api_secret": API_SECRET},
-    )
-    http = httpx.AsyncClient(transport=httpx.MockTransport(venue.handler))
-    connector = _SharedHostBinance(config, http=http, clock=venue.client_clock)
-
-    async def go() -> None:
-        await login(connector)
-        await connector.instruments()
-        await connector.account()
-        await connector.submit(limit("marker-1"))
-        await connector.cancel("marker-1")
-        await connector.open_orders()
-        await connector.fills_since(None)
-
-    run(go())
-    assert venue.headers
-    assert all(row.get("x-test-sandbox") == "1" for row in venue.headers)
-    seen = {(request.method, request.path) for request in venue.requests}
-    assert {
-        ("GET", "/api/v3/time"),  # auth clock
-        ("GET", "/api/v3/account"),  # auth/account/fills discovery
-        ("GET", "/api/v3/exchangeInfo"),  # instruments
-        ("GET", "/api/v3/ticker/price"),  # account marks
-        ("GET", "/api/v3/order"),  # submit pre-check
-        ("POST", "/api/v3/order"),  # submit
-        ("DELETE", "/api/v3/order"),  # cancel
-        ("GET", "/api/v3/openOrders"),  # open orders
-        ("GET", "/api/v3/myTrades"),  # fills
-    } <= seen
-
-
-class _NoMarkerBinance(_SharedHostBinance):
-    sandbox_headers: ClassVar[Mapping[str, str]] = {}
-
-
-def test_a_shared_host_without_markers_is_refused() -> None:
-    config = ConnectorConfig(
-        "binance",
-        "main",
-        Environment.SANDBOX,
-        fields={"api_key": API_KEY, "api_secret": API_SECRET},
-    )
-    with pytest.raises(ConnectorConfigError) as caught:
-        _NoMarkerBinance(config)
-    assert caught.value.code == "CONNECTOR_CONFIG"
-    assert "sandbox marker" in str(caught.value)
-
-
-def test_a_shared_host_whose_request_headers_drop_markers_is_refused() -> None:
-    def forgetful(self: BinanceConnector, extra: Mapping[str, str] | None = None) -> dict[str, str]:
-        return dict(extra or {})
-
-    dropped = type(
-        "BinanceDroppedMarkers",
-        (_SharedHostBinance,),
-        {"request_headers": forgetful},
-    )
-    config = ConnectorConfig(
-        "binance",
-        "main",
-        Environment.SANDBOX,
-        fields={"api_key": API_KEY, "api_secret": API_SECRET},
-    )
-    with pytest.raises(ConnectorConfigError) as caught:
-        dropped(config)
-    assert caught.value.code == "CONNECTOR_CONFIG"
-    assert "marker" in str(caught.value)
-
-
-def test_a_live_request_with_a_sandbox_marker_is_refused() -> None:
-    def leaky(self: BinanceConnector, extra: Mapping[str, str] | None = None) -> dict[str, str]:
-        headers = BinanceConnector.request_headers(self, extra)
-        headers.update(_SharedHostBinance.sandbox_headers)
-        return headers
-
-    variant = type("BinanceLeakyLive", (_SharedHostBinance,), {"request_headers": leaky})
-    config = ConnectorConfig(
-        "binance",
-        "main",
-        Environment.LIVE,
-        fields={"api_key": API_KEY, "api_secret": API_SECRET},
-        base_url="https://testnet.binance.vision",
-    )
-    with pytest.raises(ConnectorConfigError) as caught:
-        variant(config)
-    assert caught.value.code == "CONNECTOR_CONFIG"
-    assert "sandbox marker" in str(caught.value)
-
-
-def test_a_live_account_may_use_the_production_host() -> None:
-    connector, _venue = make(
-        environment=Environment.LIVE, handler=lambda r: BinanceMock().handler(r)
-    )
-
-    async def go() -> None:
-        await login(connector)
-
-    run(go())
-    assert connector.environment is Environment.LIVE
+def test_a_sandbox_config_is_refused_by_the_live_half() -> None:
+    with pytest.raises(ConnectorEnvironmentUnavailable) as caught:
+        make(environment=Environment.SANDBOX)
+    assert caught.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
+    assert caught.value.details["served"] == ["LIVE"]
+    assert caught.value.details["install"] == "vector-trading"
 
 
 def test_a_live_base_url_with_a_trailing_slash_uses_single_slash_paths() -> None:
@@ -1269,10 +1156,10 @@ def test_a_live_base_url_with_a_trailing_slash_uses_single_slash_paths() -> None
     assert all(path.startswith("/api/v3/") for path in paths)
 
 
-def test_sandbox_requests_only_reach_the_testnet_host() -> None:
+def test_live_requests_only_reach_a_declared_production_host() -> None:
     connector, venue = make()
     run(_submit_twice(connector, limit("host-1")))
-    assert set(venue.hosts) == {"testnet.binance.vision"}
+    assert set(venue.hosts) <= set(BinanceLive.hosts[Environment.LIVE])
 
 
 # ---------------------------------------------------------------------- doctor
@@ -1398,25 +1285,3 @@ def test_close_forgets_the_credentials() -> None:
     assert connector._key is None
     assert connector._secret is None
     assert not connector.authenticated
-
-
-# ---------------------------------------------------------------------- opt-in network
-
-
-@pytest.mark.network
-def test_testnet_clock_and_exchange_info_smoke() -> None:
-    """Calls the public spot testnet (no credentials). Run with ``pytest -m network``."""
-    base = os.environ.get("BINANCE_TESTNET_URL", "https://testnet.binance.vision")
-
-    async def go() -> tuple[int, int]:
-        async with httpx.AsyncClient(timeout=15) as http:
-            clock = (await http.get(f"{base}/api/v3/time")).json()
-            info = (
-                await http.get(f"{base}/api/v3/exchangeInfo", params={"symbol": "BTCUSDT"})
-            ).json()
-            return int(clock["serverTime"]), len(info["symbols"])
-
-    server, symbols = run(go())
-    assert server > 0
-    assert symbols == 1
-    assert dec("1") == 1

@@ -99,6 +99,8 @@ class SsiConnector(Connector):
         COMPLETE_STEP,
     )
     capabilities: ClassVar[Capabilities] = CAPABILITIES
+    #: Revision 2: keyed by (id, environment); a SANDBOX account gets the named fence error.
+    contract_revision: ClassVar[int] = 2
     hosts: ClassVar[Mapping[Environment, tuple[str, ...]]] = {
         Environment.LIVE: ("fc-tradeapi.ssi.com.vn",)
     }

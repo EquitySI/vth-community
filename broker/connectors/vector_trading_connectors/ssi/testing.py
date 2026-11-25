@@ -16,13 +16,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections.abc import Coroutine, Mapping
+from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar, TypeVar
-from urllib.parse import urlparse
 
 import httpx
 import pytest
@@ -31,7 +30,6 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from vector_trading.connectors.base import Connector
 from vector_trading.connectors.contract import ConnectorContract, ContractTransport
-from vector_trading.connectors.errors import ConnectorConfigError
 from vector_trading.connectors.models import (
     ConnectorConfig,
     Environment,
@@ -234,6 +232,19 @@ class SsiMock:
         order["avgPrice"] = average
         order["orderStatus"] = "FF" if filled_qty >= int(order["quantity"]) else "PF"
         order["modifiedTime"] = self._now_ms()
+
+    def fill_one(self, client_order_ids: Sequence[str]) -> str:
+        """Fill exactly one open order among ``client_order_ids``; return its client order id."""
+        for client_order_id in client_order_ids:
+            order_id = self._by_request.get(request_id_for(client_order_id))
+            order = self._orders.get(order_id or "")
+            if order is None or str(order["orderStatus"]) not in {"Qu", "PF"}:
+                continue
+            symbol = str(order["instrumentID"])
+            mark = self._marks.get(symbol, Decimal(str(order["price"])))
+            self.fill(client_order_id, int(order["quantity"]), mark)
+            return client_order_id
+        raise KeyError(next(iter(client_order_ids), "no open order"))
 
     def force_venue_status(self, client_order_id: str, raw: str) -> None:
         """Set the venue status word of the order created for ``client_order_id``."""
@@ -587,52 +598,36 @@ class ContractCase(ConnectorContract):
             order: OrderRequest = self.sample_order(instrument, f"fill-{index}")
             await connector.submit(replace(order, limit_price=price))
 
-    # The contract suite presumes a sandbox environment; SSI is LIVE only by decision.
-    def test_01_descriptor_is_complete(self, connector: Connector) -> None:
-        import re
+    async def _probe_service_fence(self, cls: type[Connector], tmp_path: Path) -> None:
+        """Core's 28(c) with a base URL for the synthetic sandbox half it fabricates.
 
-        cls = type(connector)
-        assert re.fullmatch(r"[a-z0-9-]+", cls.id)
-        for name in ("name", "version", "description"):
-            assert getattr(cls, name).strip(), name
-        assert isinstance(cls.fields, tuple)
-        assert isinstance(cls.auth_steps, tuple)
-        assert cls.auth_steps[0].kind.value == "credentials"
-        caps = cls.capabilities
-        assert caps.markets
-        assert caps.order_types
-        assert caps.tifs
-        assert Environment.LIVE in caps.environments
-        assert Environment.SANDBOX not in caps.environments
+        SSI is LIVE-only, so its ``base_urls`` has no SANDBOX entry; the core probe builds a
+        sandbox-only subclass of the class under test and constructs it. The probe's subject is
+        the service's resolution, not the URL, so supply one for that test-only class.
+        """
+        sandbox_urls = {**cls.base_urls, Environment.SANDBOX: "https://sandbox.fence.invalid"}
+        probe = type(f"{cls.__name__}FenceBase", (cls,), {"base_urls": sandbox_urls})
+        await super()._probe_service_fence(probe, tmp_path)
 
-    def test_22_sandbox_on_a_distinct_host_carries_no_marker(
+    def test_22d_base_url_is_normalized(
         self,
         connector: Connector,
         config: ConnectorConfig,
-        transport: ContractTransport,
     ) -> None:
-        """LIVE-only venue: no test host, one declared host, and a SANDBOX config is refused."""
-        cls = type(connector)
-        assert Environment.LIVE in cls.capabilities.environments
-        assert Environment.SANDBOX not in cls.capabilities.environments
-        assert set(cls.hosts) == {Environment.LIVE}
-        assert not cls.sandbox_headers
-        assert config.environment is Environment.LIVE
-        host = urlparse(connector.resolve_base_url(Environment.LIVE) or "").hostname
-        assert host in cls.hosts[Environment.LIVE]
-        with pytest.raises(ConnectorConfigError) as caught:
-            cls(replace(config, environment=Environment.SANDBOX))
-        assert caught.value.code == "CONNECTOR_CONFIG"
-        assert caught.value.field == "environment"
-        with pytest.raises(ConnectorConfigError) as caught:
-            cls(replace(config, base_url="https://not-a-declared-host.invalid"))
-        assert caught.value.field == "base_url"
-        asyncio.run(self._exercise_every_request(connector))
-        assert transport.headers
-        assert transport.hosts
-        assert set(transport.hosts) == set(cls.hosts[Environment.LIVE])
-        assert all(
-            {name.lower(): value for name, value in headers.items()}.get("accept")
-            == "application/json"
-            for headers in transport.headers
-        )
+        """C9 with the mock transport: the core probe must never open a socket."""
+        canonical = connector.resolve_base_url(config.environment)
+        if canonical is None:
+            pytest.skip("the connector resolves no base URL")
+        assert not canonical.endswith("/")
+        for suffix in ("/", "//"):
+            dirty = replace(config, base_url=f"{canonical}{suffix}")
+            probe = SsiMock()
+            http = httpx.AsyncClient(
+                base_url=canonical, transport=httpx.MockTransport(probe.handler)
+            )
+            variant = self.connector_class(dirty, http=http, clock=probe.clock)
+            try:
+                assert variant.resolve_base_url(config.environment) == canonical
+                asyncio.run(self._exercise_every_request(variant))
+            finally:
+                asyncio.run(http.aclose())

@@ -13,21 +13,25 @@ jobs:
         with:
           python-version: "3.12"
       # The core is private and unpublished: installed from this exact commit.
-      # Pin:     1a27ea953d1c3b20fab5b2490a3bcb07dc156f4d
-      # Subject: feat(con-13): value market notional and nullable position marks (#186)
+      # Pin:     db4a184d7262746aeb2bc495f603d16c1413a11a -> fc5598cc30a570a1c7417c69681e28795f96ffa5
+      # Subject: fix(cnx-02b): scope behaviour 27 registry scan and support LIVE-only halves (#214)
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
-      # the installed core actually carries the contract these venues target.
-      # Pin rationale: this is the last core commit before ContractTransport.fill_one
-      # (1292b79, con-12) became mandatory. The venue mocks do not implement it yet, so a
-      # bump needs the venue changes first and is not a documentation change.
+      # the installed core actually carries the contract these live halves target.
+      # Pin rationale: this commit carries the three sandbox halves and their
+      # `venues/<venue>/{wire,base}.py` modules, the (id, environment) registry key,
+      # `CONTRACT_REVISION = 2`, the LIVE-only behaviour 01/22 probes, and a behaviour 27
+      # scanner that merges only the class's own venue. These live halves import the bases and
+      # rely on all four: a bump needs a venue change (not a documentation change) and the
+      # installed-core probe below must still pass. Do not pin backwards: core before
+      # db4a184 has no sandbox half and this package would redefine the mapping.
       # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
-      - name: Install core at pinned SHA 1a27ea9
+      - name: Install core at pinned SHA fc5598c
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
           git config --global url."https://x-access-token:${CORE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@1a27ea953d1c3b20fab5b2490a3bcb07dc156f4d"
-      - name: Verify core contract at the pinned commit
+          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@fc5598cc30a570a1c7417c69681e28795f96ffa5"
+      - name: Verify the core carries the half contract
         run: |
           python - <<'PY'
           import importlib.metadata
@@ -42,22 +46,55 @@ jobs:
               )
           try:
               direct_url = json.loads(raw_direct_url)
-              print(f"core commit: {direct_url['vcs_info']['commit_id']}")
+              commit = direct_url["vcs_info"]["commit_id"]
+              print(f"core commit: {commit}")
           except (KeyError, json.JSONDecodeError) as error:
               raise SystemExit(f"cannot read the installed core commit: {error}") from error
 
           import vector_trading.connectors as connectors
 
-          required = ("hosts", "sandbox_headers")
+          revision = getattr(connectors, "CONTRACT_REVISION", None)
+          if revision != 2:
+              raise SystemExit(
+                  f"stale core pin: vector_trading.connectors.CONTRACT_REVISION is {revision!r}, "
+                  "not 2; the live halves declare contract_revision = 2 (Spec 34 C18) and the "
+                  "registry refuses a mismatch. Bump the pin in .github/workflows/check.yml."
+              )
+
+          required = ("hosts", "sandbox_headers", "contract_revision")
           missing = [name for name in required if not hasattr(connectors.Connector, name)]
           if missing:
               raise SystemExit(
                   "stale core pin: vector_trading.connectors.Connector has no "
-                  f"{', '.join(missing)}; the core at this commit predates the connector "
-                  "contract these venues target (Spec 33 C9/C13). Bump the pinned SHA in "
-                  ".github/workflows/check.yml to a core commit that contains it."
+                  f"{', '.join(missing)}; the core at this commit predates the half contract "
+                  "these venues target (Spec 34 C14/C18). Bump the pinned SHA in "
+                  ".github/workflows/check.yml."
               )
-          print("core contract ok: Connector declares hosts and sandbox_headers")
+
+          from vector_trading.connectors.models import Environment
+          from vector_trading.connectors.venues import KNOWN_HALVES
+          from vector_trading.connectors.venues.binance.base import BinanceBase
+          from vector_trading.connectors.venues.dnse.base import DnseBase
+          from vector_trading.connectors.venues.okx.base import OkxBase
+
+          for cls, venue in ((BinanceBase, "binance"), (OkxBase, "okx"), (DnseBase, "dnse")):
+              for environment in (Environment.SANDBOX, Environment.LIVE):
+                  if not cls.hosts.get(environment):
+                      raise SystemExit(
+                          f"{venue}/{cls.__name__} has no hosts[{environment.value}]; C14 needs "
+                          "the complete venue host table on the base, and this repository's live "
+                          "half inherits it."
+                      )
+          for venue in ("binance", "okx", "dnse"):
+              if KNOWN_HALVES.get(venue, {}).get(Environment.SANDBOX) != "vector-trading":
+                  raise SystemExit(
+                      f"KNOWN_HALVES['{venue}'][SANDBOX] does not name the core distribution"
+                  )
+              if KNOWN_HALVES[venue].get(Environment.LIVE) != "vector-trading-connectors":
+                  raise SystemExit(
+                      f"KNOWN_HALVES['{venue}'][LIVE] does not name this distribution"
+                  )
+          print("core contract ok: bases, complete hosts, registry keys and revision 2")
           PY
       - run: pip install -e ".[dev]"
       - run: make check

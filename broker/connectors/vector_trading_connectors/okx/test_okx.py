@@ -1,9 +1,9 @@
 # ruff: noqa: S101, S105  # a pytest module shipped inside the package: asserts and placeholders
-"""OKX venue tests: signing, host split, filters, statuses, ids, idempotency, errors, redaction.
+"""The OKX LIVE half's tests: signing, host, filters, statuses, ids, errors and redaction.
 
-Everything replays ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket. The one
-``network`` test reads the public instrument list from the demo host by hand and is excluded from
-``make check``.
+Everything replays core's ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket
+and no test is marked ``network``. The demo marker, mapping and flow are core's (Spec 34,
+section 6); these tests prove the live half adds no marker and imports no other venue.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from vector_trading.connectors.errors import (
     AccountHalted,
     AuthFailed,
     ConnectorConfigError,
+    ConnectorEnvironmentUnavailable,
     ConnectorError,
     ConstraintViolation,
     DuplicateOrder,
@@ -47,19 +48,21 @@ from vector_trading.connectors.models import (
     Side,
     TimeInForce,
 )
-
-from . import CONNECTOR
-from .client import OkxConnector
-from .errors import Context, map_error
-from .models import (
+from vector_trading.connectors.venues.okx.base import OkxBase
+from vector_trading.connectors.venues.okx.wire import (
     STATUS_MAP,
+    Context,
+    auth_payload,
+    map_error,
     map_status,
     parse_fill,
     parse_order_state,
     sign,
-    signing_payload,
     venue_client_order_id,
 )
+
+from . import CONNECTOR
+from .live import OkxLive
 from .testing import API_KEY, API_SECRET, MARKER, PASSPHRASE, OkxMock, fixture
 
 T = TypeVar("T")
@@ -73,7 +76,7 @@ def run(coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
-async def login(connector: OkxConnector) -> None:
+async def login(connector: OkxLive) -> None:
     await connector.connect()
     step = await connector.auth(CREDS)
     assert step is None
@@ -103,18 +106,18 @@ def market(client_id: str = "order-m", **changes: Any) -> OrderRequest:
 
 
 @pytest.fixture
-def opener() -> Iterator[Callable[..., OkxConnector]]:
+def opener() -> Iterator[Callable[..., OkxLive]]:
     """Build connectors over one mock, with every injected HTTP client closed at teardown."""
     clients: list[httpx.AsyncClient] = []
 
     def open_connector(
         mock: OkxMock,
         *,
-        environment: Environment = Environment.SANDBOX,
+        environment: Environment = Environment.LIVE,
         fields: dict[str, str] | None = None,
         options: dict[str, str] | None = None,
         base_url: str | None = None,
-    ) -> OkxConnector:
+    ) -> OkxLive:
         config = ConnectorConfig(
             connector_id="okx",
             account="main",
@@ -125,7 +128,7 @@ def opener() -> Iterator[Callable[..., OkxConnector]]:
         )
         http = httpx.AsyncClient(transport=httpx.MockTransport(mock.handler))
         clients.append(http)
-        return OkxConnector(config, http=http, clock=mock.client_clock)
+        return OkxLive(config, http=http, clock=mock.client_clock)
 
     yield open_connector
     for client in clients:
@@ -136,32 +139,34 @@ def opener() -> Iterator[Callable[..., OkxConnector]]:
 
 
 def test_connector_is_the_class_and_declares_the_contract_fields() -> None:
-    assert CONNECTOR is OkxConnector
-    assert OkxConnector.id == "okx"
-    assert [field.name for field in OkxConnector.fields] == [
+    assert CONNECTOR is OkxLive
+    assert OkxLive.contract_revision == 2
+    assert OkxLive.id == "okx"
+    assert [field.name for field in OkxLive.fields] == [
         "api_key",
         "api_secret",
         "passphrase",
     ]
-    assert [field.kind for field in OkxConnector.fields] == [
+    assert [field.kind for field in OkxLive.fields] == [
         FieldKind.TEXT,
         FieldKind.SECRET,
         FieldKind.SECRET,
     ]
-    assert OkxConnector.auth_steps[0].kind is AuthKind.CREDENTIALS
-    capabilities = OkxConnector.capabilities
+    assert OkxLive.auth_steps[0].kind is AuthKind.CREDENTIALS
+    capabilities = OkxLive.capabilities
     assert capabilities.markets == ("spot",)
     assert capabilities.order_types == (OrderType.MARKET, OrderType.LIMIT)
     assert capabilities.tifs == (TimeInForce.GTC, TimeInForce.IOC, TimeInForce.FOK)
-    assert capabilities.environments == (Environment.SANDBOX, Environment.LIVE)
+    assert capabilities.environments == (Environment.LIVE,)
     assert capabilities.supports_cancel is True
     assert capabilities.supports_partial_fill is True
     assert capabilities.supports_stream is False
-    assert OkxConnector.hosts == {
-        Environment.LIVE: ("openapi.okx.com",),
-        Environment.SANDBOX: ("openapi.okx.com",),
-    }
-    assert OkxConnector.sandbox_headers == {"x-simulated-trading": "1"}
+    assert OkxLive.hosts == OkxBase.hosts
+    assert set(OkxLive.hosts) == {Environment.LIVE, Environment.SANDBOX}
+    assert OkxLive.hosts[Environment.LIVE] == ("openapi.okx.com",)
+    assert OkxLive.sandbox_headers == OkxBase.sandbox_headers
+    assert OkxBase.sandbox_headers, "the shared host needs a marker on the core sandbox half"
+    assert set(OkxLive.base_urls) == {Environment.LIVE}
 
 
 def test_every_dependency_is_httpx_only_and_no_other_venue() -> None:
@@ -190,9 +195,7 @@ def test_every_dependency_is_httpx_only_and_no_other_venue() -> None:
 
 
 def test_signature_matches_an_independent_hmac_vector() -> None:
-    payload = signing_payload(
-        "2020-12-08T09:08:57.715Z", "GET", "/api/v5/account/balance?ccy=BTC", ""
-    )
+    payload = auth_payload("2020-12-08T09:08:57.715Z", "GET", "/api/v5/account/balance?ccy=BTC", "")
     assert payload == "2020-12-08T09:08:57.715ZGET/api/v5/account/balance?ccy=BTC"
     expected = base64.b64encode(
         hmac.new(PLACEHOLDER_SECRET.encode(), payload.encode(), hashlib.sha256).digest()
@@ -201,9 +204,9 @@ def test_signature_matches_an_independent_hmac_vector() -> None:
 
 
 def test_signed_requests_carry_the_four_headers_and_a_verifiable_signature(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> None:
@@ -221,11 +224,11 @@ def test_signed_requests_carry_the_four_headers_and_a_verifiable_signature(
     assert balance.passphrase == PASSPHRASE
     assert balance.timestamp is not None
     assert _TIMESTAMP.fullmatch(balance.timestamp)
-    assert balance.simulated == "1"
+    assert balance.simulated is None
     assert balance.signature is not None
     expected_balance = sign(
         API_SECRET,
-        signing_payload(balance.timestamp, "GET", balance.path, balance.body),
+        auth_payload(balance.timestamp, "GET", balance.path, balance.body),
     )
     assert hmac.compare_digest(balance.signature, expected_balance)
 
@@ -236,7 +239,7 @@ def test_signed_requests_carry_the_four_headers_and_a_verifiable_signature(
     assert pending.signature is not None
     expected_pending = sign(
         API_SECRET,
-        signing_payload(pending.timestamp, "GET", f"{pending.path}?{pending.query}", pending.body),
+        auth_payload(pending.timestamp, "GET", f"{pending.path}?{pending.query}", pending.body),
     )
     assert hmac.compare_digest(pending.signature, expected_pending)
 
@@ -248,14 +251,12 @@ def test_signed_requests_carry_the_four_headers_and_a_verifiable_signature(
     assert place.timestamp is not None
     assert place.signature is not None
     assert place.body
-    expected_place = sign(
-        API_SECRET, signing_payload(place.timestamp, "POST", place.path, place.body)
-    )
+    expected_place = sign(API_SECRET, auth_payload(place.timestamp, "POST", place.path, place.body))
     assert hmac.compare_digest(place.signature, expected_place)
 
 
-def test_public_calls_are_unsigned(opener: Callable[..., OkxConnector]) -> None:
-    mock = OkxMock()
+def test_public_calls_are_unsigned(opener: Callable[..., OkxLive]) -> None:
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> None:
@@ -275,117 +276,12 @@ def test_public_calls_are_unsigned(opener: Callable[..., OkxConnector]) -> None:
     assert instruments.signature is None
 
 
-@pytest.mark.parametrize(
-    ("environment", "host", "demo"),
-    [
-        (Environment.SANDBOX, "openapi.okx.com", True),
-        (Environment.LIVE, "openapi.okx.com", False),
-    ],
-)
-def test_the_demo_header_matches_the_environment(
-    opener: Callable[..., OkxConnector],
-    environment: Environment,
-    host: str,
-    demo: bool,
+def test_live_requests_use_the_shared_host_without_the_demo_header(
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock(environment=environment)
-    connector = opener(mock, environment=environment)
-    run(login(connector))
-    assert mock.hosts
-    assert set(mock.hosts) == {host}
-    assert all((request.simulated == "1") is demo for request in mock.requests)
-
-
-def test_both_environments_resolve_to_the_documented_shared_host(
-    opener: Callable[..., OkxConnector],
-) -> None:
-    mock = OkxMock()
-    sandbox = opener(mock)
-    assert sandbox.resolve_base_url(Environment.SANDBOX) == "https://openapi.okx.com"
-    assert sandbox.resolve_base_url(Environment.LIVE) == "https://openapi.okx.com"
-    foreign = ConnectorConfig(
-        connector_id="okx",
-        account="main",
-        environment=Environment.SANDBOX,
-        fields=dict(CREDS),
-        base_url="https://www.okx.com",
-    )
-    with pytest.raises(ConnectorConfigError) as caught:
-        OkxConnector(foreign)
-    assert caught.value.code == "CONNECTOR_CONFIG"
-    assert caught.value.details["field"] == "base_url"
-    live = opener(mock, environment=Environment.LIVE)
-    assert live.resolve_base_url(Environment.LIVE) == "https://openapi.okx.com"
-
-
-def test_a_shared_host_sandbox_without_the_marker_is_refused(
-    opener: Callable[..., OkxConnector],
-) -> None:
-    mock = OkxMock()
-    config = ConnectorConfig(
-        connector_id="okx",
-        account="main",
-        environment=Environment.SANDBOX,
-        fields=dict(CREDS),
-    )
-    variant = type("NoMarkerOkx", (OkxConnector,), {"sandbox_headers": {}})
-    with pytest.raises(ConnectorConfigError) as caught:
-        variant(config)
-    assert caught.value.code == "CONNECTOR_CONFIG"
-    assert mock.requests == []
-
-
-def test_a_live_request_with_the_marker_is_refused(
-    opener: Callable[..., OkxConnector],
-) -> None:
+    """A live request goes to the shared host and carries no demo marker (C13)."""
     mock = OkxMock(environment=Environment.LIVE)
-
-    def leaky(self: OkxConnector, extra: Mapping[str, str] | None = None) -> dict[str, str]:
-        headers = OkxConnector.request_headers(self, extra)
-        headers["x-simulated-trading"] = "1"
-        return headers
-
-    variant = type("LeakyOkx", (OkxConnector,), {"request_headers": leaky})
-    config = ConnectorConfig(
-        connector_id="okx",
-        account="main",
-        environment=Environment.LIVE,
-        fields=dict(CREDS),
-    )
-    with pytest.raises(ConnectorConfigError) as caught:
-        variant(config)
-    assert caught.value.code == "CONNECTOR_CONFIG"
-    assert mock.requests == []
-
-
-def test_every_sandbox_request_carries_the_marker(
-    opener: Callable[..., OkxConnector],
-) -> None:
-    mock = OkxMock()
     connector = opener(mock)
-
-    async def go() -> None:
-        await login(connector)
-        await connector.instruments()
-        await connector.account()
-        await connector.submit(limit("host-1"))
-        await connector.cancel("host-1")
-        await connector.open_orders()
-        await connector.fills_since(None)
-
-    run(go())
-    assert mock.hosts
-    assert set(mock.hosts) == {"openapi.okx.com"}
-    assert mock.headers
-    for headers in mock.headers:
-        assert headers.get("x-simulated-trading") == "1"
-
-
-def test_every_live_request_omits_the_marker(
-    opener: Callable[..., OkxConnector],
-) -> None:
-    mock = OkxMock(environment=Environment.LIVE)
-    connector = opener(mock, environment=Environment.LIVE)
 
     async def go() -> None:
         await login(connector)
@@ -400,17 +296,70 @@ def test_every_live_request_omits_the_marker(
     assert mock.hosts
     assert set(mock.hosts) == {"openapi.okx.com"}
     assert mock.headers
+    marker_names = {name.lower() for name in OkxBase.sandbox_headers}
+    assert marker_names
     for headers in mock.headers:
-        assert "x-simulated-trading" not in headers
+        assert not marker_names & {name.lower() for name in headers}
+
+
+def test_a_live_config_outside_the_declared_host_is_refused() -> None:
+    foreign = ConnectorConfig(
+        connector_id="okx",
+        account="main",
+        environment=Environment.LIVE,
+        fields=dict(CREDS),
+        base_url="https://www.okx.com",
+    )
+    with pytest.raises(ConnectorConfigError) as caught:
+        OkxLive(foreign)
+    assert caught.value.code == "CONNECTOR_CONFIG"
+    assert caught.value.details["field"] == "base_url"
+
+
+def test_a_sandbox_config_is_refused_by_the_live_half() -> None:
+    config = ConnectorConfig(
+        connector_id="okx",
+        account="main",
+        environment=Environment.SANDBOX,
+        fields=dict(CREDS),
+    )
+    with pytest.raises(ConnectorEnvironmentUnavailable) as caught:
+        OkxLive(config)
+    assert caught.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
+    assert caught.value.details["served"] == ["LIVE"]
+    assert caught.value.details["install"] == "vector-trading"
+
+
+def test_a_live_request_with_the_marker_is_refused(
+    opener: Callable[..., OkxLive],
+) -> None:
+    mock = OkxMock(environment=Environment.LIVE)
+
+    def leaky(self: OkxLive, extra: Mapping[str, str] | None = None) -> dict[str, str]:
+        headers = OkxLive.request_headers(self, extra)
+        headers.update(OkxBase.sandbox_headers)
+        return headers
+
+    variant = type("LeakyOkx", (OkxLive,), {"request_headers": leaky})
+    config = ConnectorConfig(
+        connector_id="okx",
+        account="main",
+        environment=Environment.LIVE,
+        fields=dict(CREDS),
+    )
+    with pytest.raises(ConnectorConfigError) as caught:
+        variant(config)
+    assert caught.value.code == "CONNECTOR_CONFIG"
+    assert mock.requests == []
 
 
 # ---------------------------------------------------------------------- instruments and parsing
 
 
 def test_instruments_map_to_decimals_and_skip_unusable(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> list[Any]:
@@ -430,8 +379,8 @@ def test_instruments_map_to_decimals_and_skip_unusable(
             assert isinstance(getattr(instrument, name), Decimal), name
 
 
-def test_instruments_are_cached_for_an_hour(opener: Callable[..., OkxConnector]) -> None:
-    mock = OkxMock()
+def test_instruments_are_cached_for_an_hour(opener: Callable[..., OkxLive]) -> None:
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> None:
@@ -444,9 +393,9 @@ def test_instruments_are_cached_for_an_hour(opener: Callable[..., OkxConnector])
 
 
 def test_unknown_symbol_is_a_config_error_naming_the_field(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
     run(login(connector))
     with pytest.raises(ConnectorConfigError) as caught:
@@ -488,9 +437,9 @@ def test_order_and_fill_parsing_from_fixtures() -> None:
 
 
 def test_an_unlisted_status_word_stays_visible_as_unknown(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> list[Any]:
@@ -506,8 +455,8 @@ def test_an_unlisted_status_word_stays_visible_as_unknown(
 # ---------------------------------------------------------------------- clock
 
 
-def test_clock_offset_is_measured_and_applied(opener: Callable[..., OkxConnector]) -> None:
-    mock = OkxMock(clock_behind_ms=5000)
+def test_clock_offset_is_measured_and_applied(opener: Callable[..., OkxLive]) -> None:
+    mock = OkxMock(environment=Environment.LIVE, clock_behind_ms=5000)
     connector = opener(mock)
 
     async def go() -> list[Any]:
@@ -521,9 +470,9 @@ def test_clock_offset_is_measured_and_applied(opener: Callable[..., OkxConnector
 
 
 def test_a_rejected_timestamp_is_a_config_error_with_the_clock_fix_and_resyncs(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> None:
@@ -562,9 +511,9 @@ def test_client_order_id_mapping(client_id: str) -> None:
 
 
 def test_a_limit_order_is_sent_with_cash_plain_decimals_and_no_tgt_ccy(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> Any:
@@ -593,9 +542,9 @@ def test_a_limit_order_is_sent_with_cash_plain_decimals_and_no_tgt_ccy(
 
 
 def test_a_market_order_is_base_denominated_and_fills(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> tuple[Any, Any, list[Any]]:
@@ -626,7 +575,7 @@ def test_a_market_order_is_base_denominated_and_fills(
 
 
 def test_the_fixture_rejects_a_string_ban_amend() -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     response = mock._place_order(
         {
             "instId": "BTC-USDT",
@@ -644,8 +593,8 @@ def test_the_fixture_rejects_a_string_ban_amend() -> None:
     assert mock.writes == 0
 
 
-def test_day_is_sent_as_gtc_with_a_warning(opener: Callable[..., OkxConnector]) -> None:
-    mock = OkxMock()
+def test_day_is_sent_as_gtc_with_a_warning(opener: Callable[..., OkxLive]) -> None:
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> Any:
@@ -663,9 +612,9 @@ def test_day_is_sent_as_gtc_with_a_warning(opener: Callable[..., OkxConnector]) 
 
 
 def test_market_fok_is_refused_before_any_request(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> Any:
@@ -684,9 +633,9 @@ def test_market_fok_is_refused_before_any_request(
 
 
 def test_reduce_only_is_refused_before_any_request(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> None:
@@ -702,9 +651,9 @@ def test_reduce_only_is_refused_before_any_request(
 
 
 def test_submit_after_a_restart_does_not_send_a_second_order(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     first = opener(mock)
     second = opener(mock)
 
@@ -727,9 +676,9 @@ def test_submit_after_a_restart_does_not_send_a_second_order(
 
 
 def test_a_filled_order_is_not_resent_after_a_restart(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     first = opener(mock)
     second = opener(mock)
 
@@ -746,9 +695,9 @@ def test_a_filled_order_is_not_resent_after_a_restart(
 
 
 def test_same_id_other_content_after_a_restart_is_order_duplicate(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     first = opener(mock)
     second = opener(mock)
 
@@ -764,9 +713,9 @@ def test_same_id_other_content_after_a_restart_is_order_duplicate(
 
 
 def test_a_duplicate_sent_race_is_reconciled_not_rejected(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> Any:
@@ -780,9 +729,9 @@ def test_a_duplicate_sent_race_is_reconciled_not_rejected(
 
 
 def test_cancel_finds_an_order_this_session_never_sent_through_open_orders(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     mock.add_order(
         instId="BTC-USDT",
         clOrdId="external1",
@@ -802,9 +751,9 @@ def test_cancel_finds_an_order_this_session_never_sent_through_open_orders(
 
 
 def test_cancel_of_a_gone_order_is_order_unknown_never_a_canceled_state(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> tuple[Any, Any]:
@@ -867,10 +816,10 @@ def test_auth_messages_name_the_fix() -> None:
 
 
 def test_a_bad_passphrase_is_auth_failed_without_leaking_the_marker(
-    opener: Callable[..., OkxConnector], caplog: pytest.LogCaptureFixture
+    opener: Callable[..., OkxLive], caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
     wrong = {**CREDS, "passphrase": f"wrong-{MARKER}"}
 
@@ -893,9 +842,9 @@ def test_a_bad_passphrase_is_auth_failed_without_leaking_the_marker(
 
 
 def test_a_blocked_ip_is_auth_failed_with_the_allowlist_fix(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     mock.block_ip()
     connector = opener(mock)
 
@@ -909,8 +858,8 @@ def test_a_blocked_ip_is_auth_failed_with_the_allowlist_fix(
     assert "allowlist" in str(error)
 
 
-def test_doctor_names_an_ip_refusal(opener: Callable[..., OkxConnector]) -> None:
-    mock = OkxMock()
+def test_doctor_names_an_ip_refusal(opener: Callable[..., OkxLive]) -> None:
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> list[Any]:
@@ -925,9 +874,9 @@ def test_doctor_names_an_ip_refusal(opener: Callable[..., OkxConnector]) -> None
 
 
 def test_doctor_reports_a_read_only_key_and_the_environment(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock(perm="read_only")
+    mock = OkxMock(environment=Environment.LIVE, perm="read_only")
     connector = opener(mock)
 
     async def go() -> list[Any]:
@@ -943,8 +892,8 @@ def test_doctor_reports_a_read_only_key_and_the_environment(
     assert checks["environment"].ok is True
 
 
-def test_doctor_before_auth_does_not_raise(opener: Callable[..., OkxConnector]) -> None:
-    mock = OkxMock()
+def test_doctor_before_auth_does_not_raise(opener: Callable[..., OkxLive]) -> None:
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> list[Any]:
@@ -961,9 +910,9 @@ def test_doctor_before_auth_does_not_raise(opener: Callable[..., OkxConnector]) 
 
 
 def test_account_values_cash_positions_and_equity_from_total_index(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> Any:
@@ -989,9 +938,9 @@ def test_account_values_cash_positions_and_equity_from_total_index(
 
 
 def test_an_unpriced_balance_has_null_marks_not_a_guess(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     mock.account_body = fixture("balance_unpriced")["response"]["body"]
     connector = opener(mock)
 
@@ -1021,15 +970,15 @@ def test_an_unpriced_balance_has_null_marks_not_a_guess(
 
 
 @pytest.mark.parametrize("value", ["0", "101", "x"])
-def test_options_are_validated(opener: Callable[..., OkxConnector], value: str) -> None:
+def test_options_are_validated(opener: Callable[..., OkxLive], value: str) -> None:
     with pytest.raises(ConnectorConfigError):
-        opener(OkxMock(), options={"fills_page_size": value})
+        opener(OkxMock(environment=Environment.LIVE), options={"fills_page_size": value})
 
 
 def test_fills_cursor_is_strictly_after_and_a_foreign_cursor_is_refused(
-    opener: Callable[..., OkxConnector],
+    opener: Callable[..., OkxLive],
 ) -> None:
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock, options={"fills_page_size": "2"})
 
     async def go() -> tuple[Any, Any, Any, Any]:
@@ -1055,10 +1004,10 @@ def test_fills_cursor_is_strictly_after_and_a_foreign_cursor_is_refused(
 
 
 def test_the_marker_appears_in_no_output(
-    opener: Callable[..., OkxConnector], caplog: pytest.LogCaptureFixture
+    opener: Callable[..., OkxLive], caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    mock = OkxMock()
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> tuple[Any, ...]:
@@ -1087,8 +1036,8 @@ def test_the_marker_appears_in_no_output(
     assert MARKER not in caplog.text
 
 
-def test_close_forgets_the_credentials(opener: Callable[..., OkxConnector]) -> None:
-    mock = OkxMock()
+def test_close_forgets_the_credentials(opener: Callable[..., OkxLive]) -> None:
+    mock = OkxMock(environment=Environment.LIVE)
     connector = opener(mock)
 
     async def go() -> None:
@@ -1106,33 +1055,9 @@ def test_close_forgets_the_credentials(opener: Callable[..., OkxConnector]) -> N
 def test_no_error_class_is_added_here() -> None:
     from vector_trading.connectors.errors import ConnectorError
 
-    from . import errors as okx_errors
+    from . import live as okx_live
 
-    for value in vars(okx_errors).values():
+    for value in vars(okx_live).values():
         if isinstance(value, type) and issubclass(value, ConnectorError):
             assert value.__module__ == "vector_trading.connectors.errors"
-
-
-@pytest.mark.network
-def test_public_instruments_smoke() -> None:
-    async def go() -> list[str]:
-        config = ConnectorConfig(
-            connector_id="okx",
-            account="smoke",
-            environment=Environment.SANDBOX,
-            fields={},
-            options={},
-        )
-        http = httpx.AsyncClient(timeout=20.0)
-        connector = OkxConnector(config, http=http)
-        try:
-            await connector.connect()
-            instruments = await connector.instruments()
-            return [instrument.symbol for instrument in instruments]
-        finally:
-            await connector.close()
-            await http.aclose()
-
-    symbols = run(go())
-    assert "BTC-USDT" in symbols
-    assert len(symbols) > 10
+    assert not hasattr(okx_live, "ERROR_TABLE")

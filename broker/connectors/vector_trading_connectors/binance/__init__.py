@@ -1,11 +1,11 @@
-"""Binance spot connector (production and the spot testnet). See ``NOTES.md``.
+"""The Binance spot LIVE half; the sandbox half, wire mapping and mock are core's.
 
 ``CONNECTOR`` is the class; ``vector_trading_connectors.connectors()`` collects it. Do not add an
 entry point for it.
 """
 
-from .client import BinanceConnector
+from .live import BinanceLive
 
-CONNECTOR = BinanceConnector
+CONNECTOR = BinanceLive
 
-__all__ = ["CONNECTOR", "BinanceConnector"]
+__all__ = ["CONNECTOR", "BinanceLive"]

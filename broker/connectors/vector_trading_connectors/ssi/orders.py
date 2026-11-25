@@ -271,15 +271,18 @@ class SsiOrders:
             if record.venue_order_id is None:
                 ambiguous = self._ambiguity()
                 if client_order_id in ambiguous:
-                    ids = ambiguous[client_order_id]
-                    named = ", ".join(ids) if ids else "another identical submission"
-                    raise UnknownOrderState(
+                    candidates = self._candidate_clients(client_order_id)
+                    venue_ids = ambiguous[client_order_id]
+                    named = ", ".join(venue_ids) if venue_ids else "another identical submission"
+                    error = UnknownOrderState(
                         f"client order '{client_order_id}' cannot be attributed: SSI does not "
                         "return requestID, and its symbol, side, price and quantity also match "
                         f"{named}. Cancel by the venue order id shown by open_orders or in the "
                         "SSI portal.",
                         client_order_id=client_order_id,
                     )
+                    error.details["candidates"] = candidates
+                    raise error
                 raise UnknownOrderState(
                     f"SSI's order book does not show '{client_order_id}' yet, so it has no venue "
                     "order id to cancel. Poll open_orders; do not resubmit.",
@@ -399,6 +402,16 @@ class SsiOrders:
     @staticmethod
     def _record_key(record: _Record) -> tuple[str, str, Decimal, Decimal]:
         return (record.symbol, _buy_sell(record.side), record.price, record.qty)
+
+    def _candidate_clients(self, client_order_id: str) -> list[str]:
+        """The client ids whose submitted content this venue cannot tell apart (D9)."""
+        record = self._records.get(client_order_id)
+        if record is None:
+            return []
+        key = self._record_key(record)
+        return sorted(
+            other for other, item in self._records.items() if self._record_key(item) == key
+        )
 
     @staticmethod
     def _row_key(row: Mapping[str, Any]) -> tuple[str, str, Decimal, Decimal] | None:

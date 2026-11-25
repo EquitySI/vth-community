@@ -1,59 +1,75 @@
 # AGENTS.md: developer guide
 
-This repository holds venue connectors for `vector-trading`. One package, one subpackage per venue.
+This repository holds the **live halves** of venue connectors for `vector-trading`. One package,
+one subpackage per venue. The sandbox halves, the wire mapping and their fixtures ship in core
+(Spec 34).
 
 ## Read first
 
-- Core `specs/33_LIVE_CONNECTORS.md` (the contract), `specs/19_CODING_RULES.md` §3 and §9,
-  `specs/20_TESTING_AND_QUALITY.md`.
-- Core `vector_trading/connectors/{models,base,errors,registry,contract}.py`. Pinned core commit:
-  `1a27ea9` (the CI pin; Spec 33 C13).
+- Core `specs/33_LIVE_CONNECTORS.md` (the contract), `specs/34_SANDBOX_LIVE_SPLIT.md` (the half
+  model), `specs/19_CODING_RULES.md` §3 and §9, `specs/20_TESTING_AND_QUALITY.md`.
+- Core `vector_trading/connectors/{models,base,errors,registry,contract}.py` and
+  `vector_trading/connectors/venues/{binance,okx,dnse}/`. Pinned core commit:
+  `fc5598c` (the CI pin; Spec 33 C13). Core advertises `CONTRACT_REVISION = 2`.
 
 ## Rules
 
-- **Never edit the core here.** A missing capability is an issue on `EquitySI/vector-trading`, not a patch.
-  Do not copy core models; import them.
+- **Never edit the core here.** A missing capability is an issue on `EquitySI/vector-trading`, not a
+  patch. Do not copy core models; import them.
 - **No pandas, no numpy, no `requests`.** HTTP is `httpx` only (`httpx.AsyncClient`).
 - **`Decimal` for every price, quantity and amount.** Parse venue numbers from strings; never `float`.
   Timestamps are UTC and serialize ending in `Z`.
 - **A venue maps, signs and translates.** It does not decide whether an order is allowed: rounding,
   constraint checks, caps, halts and idempotency live in core (epic decision C7).
-- `print` is forbidden; use `logging`, and never log a field value.
+- **`print` is forbidden; use `logging`, and never log a field value.**
 - The package imports nothing from another venue, and `vector_trading_connectors/__init__.py` imports
   no venue at import time.
+
+## The half rule (Spec 34)
+
+- `<V>Live(<V>Base)` imports the base and the `wire.py` mapping from core
+  (`vector_trading.connectors.venues.<venue>`). It declares `environments=(LIVE,)`,
+  `base_urls[LIVE]` and `contract_revision = 2`; it defines none of the sealed names (`sign`, every
+  `parse_*`, `map_status`, `map_error`/`ERROR_TABLE`, the fills cursor, `HOSTS`, `MARKERS`).
+- `hosts` and `sandbox_headers` are inherited from the base, complete for the venue (C14). A
+  `SANDBOX` account is refused with `CONNECTOR_ENVIRONMENT_UNAVAILABLE`; a live request carries no
+  sandbox marker (C13).
+- Descriptor fields (`name`, `description`, `fields`, `auth_steps`, capabilities except
+  `environments`) must equal the core half's: `describe_all()` refuses a disagreement.
+- SSI is the exception: it has no sandbox API, so it stays a whole LIVE-only `Connector` here. It
+  declares `environments=(LIVE,)`, a non-empty `hosts[LIVE]`, `base_urls[LIVE]`, empty
+  `sandbox_headers` and `contract_revision = 2`.
 
 ## Venue layout
 
 ```
 vector_trading_connectors/<venue>/
-  __init__.py     CONNECTOR = <the Connector class>
-  client.py       the Connector subclass, signed httpx calls
-  models.py       venue-specific parsing into core models
-  errors.py       venue error code -> core ConnectorError mapping (the error table is closed)
-  NOTES.md        base URLs, pinned source, signing, auth steps, rate limits, permissions, field map
-  fixtures/       sanitized recorded request/response pairs
-  testing.py      ContractCase(ConnectorContract): credentials, answers, fixture transport
-  test_<venue>.py venue tests (fixtures through httpx.MockTransport)
+  __init__.py     CONNECTOR = <V>Live
+  live.py         the live half: `<V>Live(<V>Base)`, environments, base_urls, contract_revision
+  testing.py      ContractCase over core's mock and fixtures, with a LIVE config
+  test_<venue>.py live-half tests (core fixtures through httpx.MockTransport)
 ```
 
-Start from `docs/venue-template/`. The single entry point is `cn` in `pyproject.toml`; `connectors()` picks
-up any subpackage that exists. **Do not add a per-venue entry point or edit `pyproject.toml` for a venue.**
+There is no `wire.py`, `models.py`, `errors.py`, `fixtures/` or sandbox class here. A whole
+connector (SSI) keeps its own modules and `client.py` because it has no core base.
 
-## Fixtures
+Start from core's `docs/venue-template/` in the `live` mode (this repository keeps only a pointer);
+`docs/ADD_A_CONNECTOR.md` has the checklist. The single entry point is `cn` in `pyproject.toml`;
+`connectors()` picks up any subpackage that exists. **Do not add a per-venue entry point or edit
+`pyproject.toml` for a venue.**
 
-- Recorded request/response pairs, sanitized: no key, secret, token, signature, account number, email,
-  or IP. Replace with obvious placeholders.
-- Tests use `httpx.MockTransport`; they never call a live host. A test that calls a sandbox by hand
-  carries `@pytest.mark.network` and is excluded from `make check`.
+## Fixtures and tests
 
-## The contract requirement
-
-Every venue passes `vector_trading.connectors.contract.ConnectorContract`. `tests/test_contract.py`
-discovers each class through the entry point and runs `<venue>.testing.ContractCase`. A venue without
-that class, or one that fails it, fails the suite. A venue that cannot pass does not ship.
-
-A venue's own tests live beside it as `test_<venue>.py`; `make check` collects them along with `tests/`,
-and `tests/test_contract.py` only proves the contract case.
+- Core owns the fixtures, the mock and the mapping. A venue test imports the core mock (for example
+  `vector_trading.connectors.venues.binance.testing.BinanceMock`) and replays core's fixtures
+  through `httpx.MockTransport`; it never calls a live host.
+- There is no `@pytest.mark.network` test in this repository. A test that would call a live host
+  belongs in a manual run, not `make check`.
+- `testing.py` subclasses core's `ContractCase`, switches the config to `LIVE`, and overrides
+  `test_22d` with a mock transport so the base-URL probe cannot reach a real host. Behaviours 1,
+  22, 27 and 28 run unmodified; do not scope or replace core's checks.
+- A redaction test uses `ConnectorContract.secret_marker` and proves the marker is in no `str`,
+  `repr`, error, `details`, log line or serialized model.
 
 ## Security
 
@@ -66,7 +82,7 @@ and `tests/test_contract.py` only proves the contract case.
 ## Verify
 
 ```
-export VT_CORE_PATH=<path to a vector-trading checkout>
+export VT_CORE_PATH=<path to a vector-trading checkout at the pinned commit>
 make install-core && make install
 make check
 ```
