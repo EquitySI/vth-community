@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vector-trading-exec"
+version = "0.1.0"
+description = "Execution algorithms for vector-trading, one module per algorithm, one entry point."
+readme = "README.md"
+requires-python = ">=3.11"
+# Empty on purpose: an algorithm is pure scheduling over the core's frozen models. It opens no
+# socket and has no service handle. The core is private and unpublished; `make install-core`
+# installs it from a checkout, and `.github/workflows/check.yml` pins the proven commit.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+]
+
+# The single entry point (Spec 35 section 12). `algorithms()` imports each public module in the
+# package and returns its algorithm. Never add a per-algorithm entry point.
+[project.entry-points."vector_trading.execution"]
+xa = "vector_trading_exec:algorithms"
+
+[tool.setuptools.packages.find]
+include = ["vector_trading_exec*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "DTZ", "T20", "PT", "S"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "T201", "RUF015", "E501", "PT018", "S603"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+strict = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests", "vector_trading_exec"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"
+markers = [
+    "network: calls a real venue by hand (no test here uses it; excluded from make check)",
+]
