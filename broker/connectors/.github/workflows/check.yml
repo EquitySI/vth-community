@@ -13,24 +13,27 @@ jobs:
         with:
           python-version: "3.12"
       # The core is private and unpublished: installed from this exact commit.
-      # Pin:     db4a184d7262746aeb2bc495f603d16c1413a11a -> fc5598cc30a570a1c7417c69681e28795f96ffa5
-      # Subject: fix(cnx-02b): scope behaviour 27 registry scan and support LIVE-only halves (#214)
+      # Pin:     fc5598cc30a570a1c7417c69681e28795f96ffa5 -> 7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c
+      # Subject: feat(exe-05): read the touch from the core venues (#217)
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
       # the installed core actually carries the contract these live halves target.
       # Pin rationale: this commit carries the three sandbox halves and their
       # `venues/<venue>/{wire,base}.py` modules, the (id, environment) registry key,
-      # `CONTRACT_REVISION = 2`, the LIVE-only behaviour 01/22 probes, and a behaviour 27
-      # scanner that merges only the class's own venue. These live halves import the bases and
-      # rely on all four: a bump needs a venue change (not a documentation change) and the
-      # installed-core probe below must still pass. Do not pin backwards: core before
-      # db4a184 has no sandbox half and this package would redefine the mapping.
+      # `CONTRACT_REVISION = 2`, the LIVE-only behaviour 01/22 probes, a behaviour 27 scanner
+      # that merges only the class's own venue, and the touch: `Connector.quote()`,
+      # `Capabilities.supports_quote = true` on each core half, and the
+      # `book_ticker`/`ticker`/`quotes_latest` fixtures the live halves replay for it. These
+      # live halves import the bases and rely on all of them: a bump needs a venue change (not a
+      # documentation change) and the installed-core probe below must still pass. Do not pin
+      # backwards: core before db4a184 has no sandbox half and this package would redefine the
+      # mapping, and core before 7ef27eb declares no touch for a LIVE half.
       # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
-      - name: Install core at pinned SHA fc5598c
+      - name: Install core at pinned SHA 7ef27eb
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
           git config --global url."https://x-access-token:${CORE_TOKEN}@github.com/".insteadOf "https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@fc5598cc30a570a1c7417c69681e28795f96ffa5"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c"
       - name: Verify the core carries the half contract
         run: |
           python - <<'PY'
@@ -61,21 +64,24 @@ jobs:
                   "registry refuses a mismatch. Bump the pin in .github/workflows/check.yml."
               )
 
-          required = ("hosts", "sandbox_headers", "contract_revision")
+          required = ("hosts", "sandbox_headers", "contract_revision", "quote")
           missing = [name for name in required if not hasattr(connectors.Connector, name)]
           if missing:
               raise SystemExit(
                   "stale core pin: vector_trading.connectors.Connector has no "
                   f"{', '.join(missing)}; the core at this commit predates the half contract "
-                  "these venues target (Spec 34 C14/C18). Bump the pinned SHA in "
+                  "these venues target (Spec 34 C14/C18, Spec 35 C20). Bump the pinned SHA in "
                   ".github/workflows/check.yml."
               )
 
           from vector_trading.connectors.models import Environment
           from vector_trading.connectors.venues import KNOWN_HALVES
           from vector_trading.connectors.venues.binance.base import BinanceBase
+          from vector_trading.connectors.venues.binance.sandbox import BinanceSandbox
           from vector_trading.connectors.venues.dnse.base import DnseBase
+          from vector_trading.connectors.venues.dnse.sandbox import DnseSandbox
           from vector_trading.connectors.venues.okx.base import OkxBase
+          from vector_trading.connectors.venues.okx.sandbox import OkxSandbox
 
           for cls, venue in ((BinanceBase, "binance"), (OkxBase, "okx"), (DnseBase, "dnse")):
               for environment in (Environment.SANDBOX, Environment.LIVE):
@@ -85,6 +91,18 @@ jobs:
                           "the complete venue host table on the base, and this repository's live "
                           "half inherits it."
                       )
+          for half, venue in (
+              (BinanceSandbox, "binance"),
+              (OkxSandbox, "okx"),
+              (DnseSandbox, "dnse"),
+          ):
+              if not half.capabilities.supports_quote:
+                  raise SystemExit(
+                      f"stale core pin: {venue} declares supports_quote false; this repository's "
+                      "live half declares the touch true and inherits quote() from the same base, "
+                      "and the halves of one id must agree (Spec 34, section 2.2). Bump the "
+                      "pinned SHA in .github/workflows/check.yml."
+                  )
           for venue in ("binance", "okx", "dnse"):
               if KNOWN_HALVES.get(venue, {}).get(Environment.SANDBOX) != "vector-trading":
                   raise SystemExit(
@@ -94,7 +112,7 @@ jobs:
                   raise SystemExit(
                       f"KNOWN_HALVES['{venue}'][LIVE] does not name this distribution"
                   )
-          print("core contract ok: bases, complete hosts, registry keys and revision 2")
+          print("core contract ok: bases, complete hosts, registry keys, revision 2 and the touch")
           PY
       - run: pip install -e ".[dev]"
       - run: make check

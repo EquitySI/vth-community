@@ -47,6 +47,7 @@ class ExampleLive(ExampleBase):
     auth_steps = (...)               # byte-identical to the core sandbox half
     capabilities = Capabilities(
         ...,
+        supports_quote=True,          # the venue publishes a touch; SSI leaves it False
         environments=(Environment.LIVE,),
     )
     contract_revision = 2
@@ -71,6 +72,10 @@ Rules:
 - **Descriptors agree with core.** `describe_all()` refuses halves of one id that disagree on
   `name`, `description`, `fields`, `auth_steps` or a capability other than `environments`. Keep
   them identical to the core half, even where the text mentions the sandbox.
+- **Declare the touch.** `supports_quote` is part of `venue.toml`'s `[capabilities]`: `true` when
+  the venue publishes a touch the core base serves with `quote()` (do not reimplement it here),
+  `false` when it publishes none. The flag is the declaration that keeps a LIVE `best-bid-ask`
+  from refusing `EXEC_NO_QUOTE`; `pytest -q -k "quote and live"` proves it.
 
 ## 4. Hosts and the environment fence
 
@@ -151,6 +156,8 @@ The full policy is in [`docs/SECURITY.md`](SECURITY.md).
 - [ ] `ConnectorContract` runs for the venue through `tests/test_contract.py`.
 - [ ] The half defines none of the sealed names; core's `wire.py` is the only mapping.
 - [ ] `hosts`, `sandbox_headers` and `base_urls` are truthful; `base_urls` names only `LIVE`.
+- [ ] `supports_quote` matches the venue: `true` only when the core base serves `quote()` and the
+      venue publishes a touch; `false` (SSI) is a declaration, not an omission.
 - [ ] `Decimal` for every price, quantity and amount; no `float`; `httpx` only; no
       pandas/numpy/requests.
 - [ ] Status mapping keeps unknown words `UNKNOWN`; an already-gone order is `ORDER_UNKNOWN`, never

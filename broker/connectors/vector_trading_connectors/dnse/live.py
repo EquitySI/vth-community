@@ -33,8 +33,11 @@ class DnseLive(DnseBase):
     description: ClassVar[str] = _CoreHalf.description
     fields: ClassVar = _CoreHalf.fields
     auth_steps: ClassVar = _CoreHalf.auth_steps
+    #: ``quote()`` is the base's; the same venue read answers in either environment, so the LIVE
+    #: half declares the touch core's ``quotes/latest`` serves (Spec 35 C20) and ``best-bid-ask``
+    #: does not refuse ``EXEC_NO_QUOTE`` for a LIVE account.
     capabilities: ClassVar[Capabilities] = replace(
-        _CoreHalf.capabilities, environments=(Environment.LIVE,)
+        _CoreHalf.capabilities, environments=(Environment.LIVE,), supports_quote=True
     )
     contract_revision: ClassVar[int] = 2
     #: The production host, from the complete table the base inherits (C14); no marker (C13).

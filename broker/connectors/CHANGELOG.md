@@ -12,8 +12,14 @@ package version follows Semantic Versioning.
   (`vector_trading.connectors.venues.<venue>`), declares `environments=(LIVE,)`,
   `base_urls[LIVE]` and `contract_revision = 2`, and inherits the complete `hosts` and
   `sandbox_headers` table (C14). Descriptors stay byte-identical to the core halves.
-- The CI core pin is `fc5598c`, the commit that carries the three sandbox halves, the
-  `(id, environment)` registry, `CONTRACT_REVISION = 2` and the same-venue behaviour-27 scanner. It
+- The live halves declare the touch they inherit: `binance`, `okx` and `dnse` publish
+  `supports_quote = True` and keep core's `quote()` and fixture, so a LIVE `best-bid-ask` is no
+  longer refused `EXEC_NO_QUOTE` while the same venue's sandbox half serves a touch. `ssi` stays
+  `False`: FastConnect Trading publishes no touch, and the flag is asserted so a copy-paste cannot
+  invent one.
+- The CI core pin is `7ef27eb`, the merge of core #217: it carries `Connector.quote()`,
+  `Capabilities.supports_quote = true` on the three core halves and the touch fixtures the live
+  halves replay, on top of the halves, registry key and revision 2 that `fc5598c` brought. It
   supersedes the pin note in 0.1.0.
 - `ssi` declares `contract_revision = 2` and stays a whole LIVE-only connector. Its unattributable
   cancel now lists `details.candidates` (Spec 33 D9), and its base-URL contract probe uses the
