@@ -86,3 +86,24 @@ export VT_CORE_PATH=<path to a vector-trading checkout at the pinned commit>
 make install-core && make install
 make check
 ```
+
+One command checks one exact commit in a clean checkout and records the result as the commit
+status `local/make-check`:
+
+```
+scripts/check_head.sh [--no-post] <40-hex sha>
+```
+
+It reads the repository from `gh`, and the core and its pin from the pinned URL in that commit's
+`.github/workflows/check.yml`. It runs only a commit on one of this repository's own branches, and
+`--no-post` posts nothing. The states:
+
+- `success` (exit 0): `make check` exited 0 at that commit.
+- `failure` (exit 1): this repository's `make install` or `make check` failed, or `CORE_REVISION`
+  differs from the pin: the code is wrong.
+- `error` (exit 3): it could not run: the core did not install, a download or the network failed,
+  or a step outside the code broke. Exit 2 means it refused and posted nothing.
+
+While hosted jobs do not start, each pull request head and each new `main` head is checked with it.
+A `check` job with 0 steps and the annotation "The job was not started" never ran the code: it is
+no result.
