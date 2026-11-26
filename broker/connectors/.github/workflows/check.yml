@@ -2,13 +2,29 @@ name: check
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require the core credential
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: bash scripts/require_core_token.sh
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -32,7 +48,10 @@ jobs:
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
-          git config --global url."https://x-access-token:${CORE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          trap 'echo "::error title=Core install failed::CORE_TOKEN is set, but the core could not be installed at the pinned commit (token expired or without read access to the core repository, or the commit is gone). This is not a failure of the code in this repository."' ERR
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/"
           pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c"
       - name: Verify the core carries the half contract
         run: |
