@@ -96,8 +96,8 @@ trap 'exit 3' INT TERM HUP
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 STEP="read the repository name"
 REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
-STEP="fetch origin"
-git fetch --quiet origin
+STEP="fetch the branches of origin"
+git fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
 
 if ! git cat-file -e "${SHA}^{commit}" 2>/dev/null \
     || [[ -z "$(git for-each-ref --contains "$SHA" refs/remotes/origin)" ]]; then
