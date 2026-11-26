@@ -13,14 +13,21 @@
 # "make check exit <n> at <sha7>, core <pin7>; local run, not Actions" (`-` when not known).
 set -euo pipefail
 
+# The result must come from the commit alone: these let the caller's shell make `make` or pytest
+# skip or ignore a check, or make Python import code from outside the checkout.
+unset MAKEFLAGS GNUMAKEFLAGS MAKEFILES PYTEST_ADDOPTS PYTHONPATH
+
 CONTEXT="local/make-check"
 PIN_PATTERN='git\+https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+@[0-9a-f]{40}'
-# pip and urllib3 messages that mean a download failed, not the package.
+# pip and urllib3 messages that mean a download failed, not the package. A 404 from the package
+# index (a missing or misspelled dependency) matches none of them: that is the code.
 NETWORK_PATTERN='NewConnectionError|ConnectTimeoutError|ReadTimeoutError|ProxyError|SSLError'
 NETWORK_PATTERN+='|ConnectionError|ProtocolError|IncompleteRead|Max retries exceeded'
 NETWORK_PATTERN+='|Failed to establish a new connection|Connection refused|Connection reset'
 NETWORK_PATTERN+='|Network is unreachable|Temporary failure in name resolution'
-NETWORK_PATTERN+='|Name or service not known|Could not fetch URL|Read timed out'
+NETWORK_PATTERN+='|Name or service not known|Read timed out|RemoteDisconnected|NameResolutionError'
+NETWORK_PATTERN+='|error: (connection-failed|incomplete-download)|HTTP error [0-9]{3} while getting'
+NETWORK_PATTERN+='|(403|429) Client Error|5[0-9]{2} Server Error'
 
 usage() {
     echo "usage: scripts/check_head.sh [--no-post] <40-hex sha>" >&2
@@ -95,12 +102,17 @@ trap 'exit 3' INT TERM HUP
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 STEP="read the repository name"
-REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+# Name origin: left to itself, gh prefers an `upstream` remote, whose branches are not checked.
+ORIGIN="$(git remote get-url origin)"
+REPO="$(gh repo view "$ORIGIN" --json nameWithOwner --jq .nameWithOwner)"
 STEP="fetch the branches of origin"
-git fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
+# Only this script writes these refs, and --prune keeps them equal to the branches origin has
+# now. refs/remotes/origin can hold deleted branches, or pull request heads under a local refspec.
+BRANCHES="refs/check-head/origin"
+git fetch --quiet --prune --no-tags origin "+refs/heads/*:${BRANCHES}/*"
 
 if ! git cat-file -e "${SHA}^{commit}" 2>/dev/null \
-    || [[ -z "$(git for-each-ref --contains "$SHA" refs/remotes/origin)" ]]; then
+    || [[ -z "$(git for-each-ref --contains "$SHA" "$BRANCHES")" ]]; then
     echo "check_head: refused: ${SHA} is on no branch of ${REPO} (a fork pull request head is" \
         "never run with this machine's GitHub login)" >&2
     DONE=1
@@ -150,8 +162,9 @@ if ! VT_CORE_PATH="$T/core" make -C "$T/src" install-core; then
     finish error 3
 fi
 
-if ! make -C "$T/src" install 2>&1 | tee "$T/install.log"; then
-    if grep -qE "$NETWORK_PATTERN" "$T/install.log"; then
+if ! PIP_LOG="$T/pip.log" make -C "$T/src" install 2>&1 | tee "$T/install.log"; then
+    # pip names some causes only in its debug log, for example an index that answers 503.
+    if grep -qsE "$NETWORK_PATTERN" "$T/install.log" "$T/pip.log"; then
         echo "check_head: make install failed on a download or network error" >&2
         finish error 3
     fi
