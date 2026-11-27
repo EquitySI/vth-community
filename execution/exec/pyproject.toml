@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,8 +8,9 @@ version = "0.1.0"
 description = "Execution algorithms for vector-trading, one module per algorithm, one entry point."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
 # Empty on purpose: an algorithm is pure scheduling over the core's frozen models. It opens no
-# socket and has no service handle. The core is private and unpublished; `make install-core`
+# socket and has no service handle. The core is not a dependency here: `make install-core`
 # installs it from a checkout, and `.github/workflows/check.yml` pins the proven commit.
 dependencies = []
 
