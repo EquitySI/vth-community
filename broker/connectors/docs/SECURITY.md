@@ -79,9 +79,9 @@ error table. Do not add a credential-shaped value to an error while improving a 
 
 1. **Rotate first.** Revoke the exposed key or token at the venue, then re-issue it. A leaked
    trading key is a money risk; do not wait for the repository to be cleaned.
-2. **Do not paste the value.** Report the path, commit, or fixture name privately: use GitHub's
-   private security advisory for `EquitySI/connector-contrib`, or contact the maintainers directly.
-   Do not open a public issue containing the secret.
+2. **Do not paste the value.** Report the path, commit, or fixture name privately: open the
+   repository's Security tab and choose "Report a vulnerability". Do not open a public issue
+   containing the secret.
 3. **Remove and verify.** Replace the value with a placeholder in the working tree and in history as
    directed by the maintainers, then confirm the old value is revoked at the venue. A rewritten
    commit is not a rotation.
