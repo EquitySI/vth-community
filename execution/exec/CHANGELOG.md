@@ -1,3 +1,9 @@
+# Unreleased
+
+- Rename: the repository is `EquitySI/vth-exec-contrib`, the core is installed from `EquitySI/vth`
+  at the same pinned commit, and the command is `vth` (the core keeps `pbt` as an alias until
+  0.3.0). At the pinned core `aa92738`, `vth` is not yet a command: the core still installs `pbt`.
+
 # 0.1.0
 
 - Add the `vector-trading-exec` distribution: `vector_trading_exec.algorithms()` and the single

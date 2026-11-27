@@ -34,7 +34,7 @@ jobs:
       # This is the first main commit with the ExecutionAlgo seam, the frozen execution models
       # and execution/testing.py (ScriptedSource, FakeClock, run_algo). A bump must keep
       # EXEC_CONTRACT_REVISION = 1 or update this package's contract_revision in the same PR.
-      # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
+      # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
       - name: Install core at pinned SHA aa92738
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
@@ -43,7 +43,7 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@aa927387e1fe6b86bd3fb438d22d769edc87d0a4"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@aa927387e1fe6b86bd3fb438d22d769edc87d0a4"
       - name: Verify the installed core carries the execution contract
         run: |
           python - <<'PY'

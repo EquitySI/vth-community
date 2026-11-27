@@ -18,7 +18,7 @@ harness.
 ## Rules
 
 - **Never edit the core here.** A missing capability or seam is an issue on
-  [`EquitySI/vector-trading`](https://github.com/EquitySI/vector-trading), not a patch. Do not
+  [`EquitySI/vth`](https://github.com/EquitySI/vth), not a patch. Do not
   copy core models; import them.
 - **An algorithm may not reach a connector or a clock.** No connector handle, no service, no
   `MarketSource`, no clock, no sleeper, no network, no filesystem, no logging. The only inputs are

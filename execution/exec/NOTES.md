@@ -97,4 +97,4 @@ a silently larger tip and not a remainder dropped into the previous clip.
 - The core at the pinned commit has the `ExecutionAlgo` protocol, the models and `run_algo`, but
   not the entry-point loader (`discover_algos`/`lint_algo`, Spec 35 §12). The package's entry
   point is therefore proven by `importlib.metadata` and by running the algorithm through
-  `run_algo`; `pbt exec run --algo iceberg` needs the core loader to land first.
+  `run_algo`; `vth exec run --algo iceberg` needs the core loader to land first.

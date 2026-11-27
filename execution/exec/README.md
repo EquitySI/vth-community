@@ -52,7 +52,7 @@ The algorithm's `contract_revision` is core's `EXEC_CONTRACT_REVISION`, currentl
 bump is a change here: update `CORE_REVISION` and the workflow SHA, re-run `make check`, and say
 what changed. Core's loader refuses a revision above or below its own with `EXEC_PLUGIN` naming
 both numbers. The core is never edited here; a missing seam is an issue on
-[`EquitySI/vector-trading`](https://github.com/EquitySI/vector-trading).
+[`EquitySI/vth`](https://github.com/EquitySI/vth).
 
 Core must not import this package: uninstall `vector-trading-exec` and core's own suite still
 passes. The verification is in the report for the card and in the workflow's
