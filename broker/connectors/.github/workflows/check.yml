@@ -43,7 +43,7 @@ jobs:
       # documentation change) and the installed-core probe below must still pass. Do not pin
       # backwards: core before db4a184 has no sandbox half and this package would redefine the
       # mapping, and core before 7ef27eb declares no touch for a LIVE half.
-      # Note: needs a token able to read EquitySI/vector-trading (CORE_TOKEN secret).
+      # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
       - name: Install core at pinned SHA 7ef27eb
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
@@ -52,7 +52,7 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vector-trading@7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c"
       - name: Verify the core carries the half contract
         run: |
           python - <<'PY'

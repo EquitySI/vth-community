@@ -119,7 +119,7 @@ a silent renewal. The code itself is never stored by this connector.
 The card asked for `expires_at = now + 8 h` on the account session. The connector tracks the
 venue-issued expiry and reports it in `doctor()`, but the account document's `session.expires_at`
 is written by the core `AuthMachine` (it stores `None` on completion). That is a core gap in D4/C8,
-not something a connector can write; it needs an issue on `EquitySI/vector-trading`.
+not something a connector can write; it needs an issue on `EquitySI/vth`.
 
 ## Endpoints used
 

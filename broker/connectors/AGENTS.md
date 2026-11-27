@@ -10,11 +10,11 @@ one subpackage per venue. The sandbox halves, the wire mapping and their fixture
   model), `specs/19_CODING_RULES.md` §3 and §9, `specs/20_TESTING_AND_QUALITY.md`.
 - Core `vector_trading/connectors/{models,base,errors,registry,contract}.py` and
   `vector_trading/connectors/venues/{binance,okx,dnse}/`. Pinned core commit:
-  `fc5598c` (the CI pin; Spec 33 C13). Core advertises `CONTRACT_REVISION = 2`.
+  `7ef27eb` (the CI pin; Spec 33 C13). Core advertises `CONTRACT_REVISION = 2`.
 
 ## Rules
 
-- **Never edit the core here.** A missing capability is an issue on `EquitySI/vector-trading`, not a
+- **Never edit the core here.** A missing capability is an issue on `EquitySI/vth`, not a
   patch. Do not copy core models; import them.
 - **No pandas, no numpy, no `requests`.** HTTP is `httpx` only (`httpx.AsyncClient`).
 - **`Decimal` for every price, quantity and amount.** Parse venue numbers from strings; never `float`.

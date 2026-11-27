@@ -7,6 +7,8 @@ package version follows Semantic Versioning.
 
 ### Changed
 
+- The core repository is `EquitySI/vth` (CI installs it from there at the same pin) and the core
+  command is `vth`.
 - The package ships **live halves only**. `binance`, `okx` and `dnse` are now
   `<V>Live(<V>Base)`: each imports the base and the wire mapping from core
   (`vector_trading.connectors.venues.<venue>`), declares `environments=(LIVE,)`,

@@ -3,7 +3,7 @@
 Read [`AGENTS.md`](../AGENTS.md), then Spec 33 (the connector contract) and Spec 34 (the
 sandbox/live split) in a `vector-trading` checkout. This repository ships **live halves only**: the
 sandbox half, the wire mapping, the fixtures and the mock come from core. Never edit core here; a
-missing capability is an issue on `EquitySI/vector-trading`.
+missing capability is an issue on `EquitySI/vth`.
 
 ## 1. Render the live half from core's template
 

@@ -46,8 +46,8 @@ make install               # pip install -e ".[dev]"
 shows both halves of each id:
 
 ```bash
-pbt connectors list
-pbt connectors show binance     # core SANDBOX line + external LIVE line
+vth connectors list
+vth connectors show binance     # core SANDBOX line + external LIVE line
 ```
 
 ## Safety
