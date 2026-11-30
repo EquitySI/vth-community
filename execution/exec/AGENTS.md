@@ -12,7 +12,7 @@ harness.
 - Core `specs/19_CODING_RULES.md` §3 and §9, `specs/20_TESTING_AND_QUALITY.md`.
 - Core `vector_trading/services/execution/{models,plan,testing}.py` and
   `vector_trading/services/execution/algos/base.py`.
-- Pinned core commit: `CORE_REVISION` (currently `aa92738`, EXE-02 on `main`). Contract revision
+- Pinned core commit: `CORE_REVISION` (currently `b9f88d8`, EXE-06 on `main`). Contract revision
   **1**.
 
 ## Rules

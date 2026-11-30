@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Any, Protocol, cast
+from typing import Any, Protocol
 
 from vector_trading.services.execution import (
     EXEC_CONTRACT_REVISION,
@@ -25,6 +25,7 @@ from vector_trading.services.execution import (
     ExecutionSliceTooSmall,
     Finish,
     HistoryPlanner,
+    OrderType,
     ParentOrder,
     ParentState,
     PriceRule,
@@ -32,6 +33,7 @@ from vector_trading.services.execution import (
     Send,
     Slice,
     Snapshot,
+    TimeInForce,
     Wait,
 )
 
@@ -91,19 +93,13 @@ def _clip_count(qty: Decimal, clip: Decimal) -> int:
 
 
 def _tip(index: int, qty: Decimal, price: Decimal) -> Child:
-    """The LIMIT/GTC tip; core's ``Child`` normalizes the enum member strings.
-
-    Spec 35 section 12 forbids an external algorithm from importing
-    ``vector_trading.connectors``, and the execution package does not re-export ``OrderType``
-    and ``TimeInForce``. The strings are the values core's ``Child`` coerces; if core exports
-    the enums, replace the casts with the members.
-    """
+    """The LIMIT/GTC tip; core's ``Child`` normalizes the enum member strings."""
     return Child(
         index=index,
         qty=qty,
         price=price,
-        order_type=cast(Any, "LIMIT"),
-        tif=cast(Any, "GTC"),
+        order_type=OrderType.LIMIT,
+        tif=TimeInForce.GTC,
     )
 
 

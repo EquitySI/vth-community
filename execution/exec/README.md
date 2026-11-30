@@ -34,16 +34,18 @@ second value in the group. Core validates the returned algorithm's `name`, `vers
 
 The algorithm package imports only `vector_trading.services.execution` (the seam, models, errors
 and test helpers). Spec 35 §12's lint refuses `vector_trading.connectors`, `httpx`, `socket`,
-`time`, `random` and calls to `datetime.now`; `tests/test_package.py` runs that AST check on every
-file in this package, including `from vector_trading import connectors` (plain and aliased) and
-`from vector_trading.connectors import ...`. `lint_algo` is a review gate, not isolation:
+`time`, `random` and calls to `datetime.now`; `tests/test_package.py` runs the core's `lint_algo`
+on every file in this package, and checks that it refuses `from vector_trading import connectors`
+(plain and aliased) and `from vector_trading.connectors import ...`. The core's loader runs the
+same `lint_algo` before it accepts the algorithm. `lint_algo` is a review gate, not isolation:
 `import vector_trading` followed by attribute access, or a dynamic import, can still reach a
 connector, and a hostile package needs a process boundary (Spec 35 §12).
 
 ## The core pin
 
-This package is proven against core commit **`aa927387e1fe6b86bd3fb438d22d769edc87d0a4`** (short
-`aa92738`, EXE-02 on `main`). The pin is:
+This package is proven against core commit **`b9f88d8bd2e6f875ed53dca5753a318942fb42b0`** (short
+`b9f88d8`, EXE-06 on `main`: the external algorithm loader `discover_algos`, `lint_algo`, and the
+`OrderType` and `TimeInForce` exports). The pin is:
 
 - `CORE_REVISION` — the full SHA, read by `make core-revision`;
 - `.github/workflows/check.yml` — installs exactly that commit and refuses a different one.

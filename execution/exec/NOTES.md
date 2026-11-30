@@ -90,11 +90,11 @@ a silently larger tip and not a remainder dropped into the previous clip.
 - An external algorithm may not import `vector_trading.connectors` (Spec 35 §12). The subset of
   core's `Constraints` this algorithm reads is declared as the structural
   `InstrumentConstraints` protocol in `iceberg.py`; core's frozen model satisfies it.
-- The execution package does not re-export `OrderType` and `TimeInForce`, which a `Child` needs.
-  Core's `Child` coerces the enum member strings, so `_tip` passes `"LIMIT"`/`"GTC"` through
-  `cast(Any, ...)` with a comment. If core exports the enums, replace the casts with the members.
-  This is a seam gap, not a strategy decision; it is reported on the card.
-- The core at the pinned commit has the `ExecutionAlgo` protocol, the models and `run_algo`, but
-  not the entry-point loader (`discover_algos`/`lint_algo`, Spec 35 §12). The package's entry
-  point is therefore proven by `importlib.metadata` and by running the algorithm through
-  `run_algo`; `vth exec run --algo iceberg` needs the core loader to land first.
+- `_tip` builds each child with `OrderType.LIMIT` and `TimeInForce.GTC`, which the core's
+  `vector_trading.services.execution` exports from the pinned commit on; no enum is cast from a
+  string.
+- The core loader finds `iceberg` through the `xa` entry point: `discover_algos()` returns it,
+  after running `lint_algo` on its source, and `vth exec run --algo iceberg` resolves it.
+  `tests/test_package.py` proves the discovery. The core's `vth exec run` has no flag for
+  `clip_qty`, so a run from the command line is refused with `EXEC_PARAM` naming `clip_qty`;
+  passing the option is a core change.

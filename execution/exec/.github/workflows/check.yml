@@ -29,13 +29,14 @@ jobs:
         with:
           python-version: "3.12"
       # The core is private and unpublished: installed from this exact commit.
-      # Pin:     aa927387e1fe6b86bd3fb438d22d769edc87d0a4 -> aa92738
-      # Subject: EXE-02: core executors — market, limit, best-bid-ask, TWAP, VWAP (#212)
-      # This is the first main commit with the ExecutionAlgo seam, the frozen execution models
-      # and execution/testing.py (ScriptedSource, FakeClock, run_algo). A bump must keep
+      # Pin:     b9f88d8bd2e6f875ed53dca5753a318942fb42b0 -> b9f88d8
+      # Subject: feat(exe-06): load external execution algorithms through the Spec 35 section 12 seam
+      # This is the first main commit with the external algorithm loader: discover_algos,
+      # lint_algo, and the OrderType and TimeInForce exports of vector_trading.services.execution,
+      # on top of the ExecutionAlgo seam, the frozen models and execution/testing.py. A bump must keep
       # EXEC_CONTRACT_REVISION = 1 or update this package's contract_revision in the same PR.
       # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
-      - name: Install core at pinned SHA aa92738
+      - name: Install core at pinned SHA b9f88d8
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
@@ -43,7 +44,7 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vth@aa927387e1fe6b86bd3fb438d22d769edc87d0a4"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@b9f88d8bd2e6f875ed53dca5753a318942fb42b0"
       - name: Verify the installed core carries the execution contract
         run: |
           python - <<'PY'
@@ -78,6 +79,10 @@ jobs:
               "ScriptedSource",
               "FakeClock",
               "run_algo",
+              "OrderType",
+              "TimeInForce",
+              "discover_algos",
+              "lint_algo",
           ):
               if not hasattr(execution, name):
                   raise SystemExit(f"stale core pin: execution.{name} is missing")
