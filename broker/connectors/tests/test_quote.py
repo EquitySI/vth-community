@@ -31,6 +31,15 @@ from vector_trading_connectors.binance.testing import (
     BinanceMock,
 )
 from vector_trading_connectors.binance.testing import fixture as binance_fixture
+from vector_trading_connectors.bybit.live import BybitLive
+from vector_trading_connectors.bybit.testing import (
+    API_KEY as BYBIT_KEY,
+)
+from vector_trading_connectors.bybit.testing import (
+    API_SECRET as BYBIT_SECRET,
+)
+from vector_trading_connectors.bybit.testing import fixture as bybit_fixture
+from vector_trading_connectors.bybit.testing import live_mock as bybit_live_mock
 from vector_trading_connectors.dnse.live import DnseLive
 from vector_trading_connectors.dnse.testing import (
     API_KEY as DNSE_KEY,
@@ -106,6 +115,17 @@ def _dnse() -> tuple[Connector, Any, httpx.AsyncClient]:
     return connector, mock, http
 
 
+def _bybit() -> tuple[Connector, Any, httpx.AsyncClient]:
+    mock = bybit_live_mock()  # answers only as api.bybit.com
+    http = httpx.AsyncClient(transport=httpx.MockTransport(mock.handler))
+    connector = BybitLive(
+        _config("bybit", {"api_key": BYBIT_KEY, "api_secret": BYBIT_SECRET}),
+        http=http,
+        clock=mock.client_clock,
+    )
+    return connector, mock, http
+
+
 def _binance_touch() -> Touch:
     body = binance_fixture("book_ticker")["response"]["body"]
     return (
@@ -123,6 +143,16 @@ def _okx_touch() -> Touch:
         Decimal(str(row["askPx"])),
         Decimal(str(row["bidSz"])),
         Decimal(str(row["askSz"])),
+    )
+
+
+def _bybit_touch() -> Touch:
+    row = bybit_fixture("tickers")["response"]["body"]["result"]["list"][0]
+    return (
+        Decimal(str(row["bid1Price"])),
+        Decimal(str(row["ask1Price"])),
+        Decimal(str(row["bid1Size"])),
+        Decimal(str(row["ask1Size"])),
     )
 
 
@@ -154,6 +184,7 @@ CASES = (
     Case("binance", BinanceLive, "BTCUSDT", _binance, _binance_touch),
     Case("okx", OkxLive, "BTC-USDT", _okx, _okx_touch),
     Case("dnse", DnseLive, "ACB", _dnse, _dnse_touch),
+    Case("bybit", BybitLive, "BTCUSDT", _bybit, _bybit_touch),
 )
 
 

@@ -9,8 +9,8 @@ one subpackage per venue. The sandbox halves, the wire mapping and their fixture
 - Core `specs/33_LIVE_CONNECTORS.md` (the contract), `specs/34_SANDBOX_LIVE_SPLIT.md` (the half
   model), `specs/19_CODING_RULES.md` §3 and §9, `specs/20_TESTING_AND_QUALITY.md`.
 - Core `vector_trading/connectors/{models,base,errors,registry,contract}.py` and
-  `vector_trading/connectors/venues/{binance,okx,dnse}/`. Pinned core commit:
-  `7ef27eb` (the CI pin; Spec 33 C13). Core advertises `CONTRACT_REVISION = 2`.
+  `vector_trading/connectors/venues/{binance,okx,dnse,bybit}/`. Pinned core commit:
+  `fa6c01e` (the CI pin; Spec 33 C13). Core advertises `CONTRACT_REVISION = 2`.
 
 ## Rules
 

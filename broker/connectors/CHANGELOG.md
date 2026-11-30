@@ -5,6 +5,14 @@ package version follows Semantic Versioning.
 
 ## Unreleased
 
+### Added
+
+- `bybit`: the Bybit v5 spot LIVE half, `BybitLive(BybitBase)`, on `https://api.bybit.com` only.
+  It imports the base, the wire mapping, the mock and the fixtures from core, declares
+  `environments=(LIVE,)`, `supports_quote = True` and `contract_revision = 2`, and takes its
+  descriptor from core's `BybitSandbox`. The CI core pin is `fa6c01e` (CNX-07), the first core
+  commit with the Bybit sandbox half; CI checks `bybit` with the other venues.
+
 ### Changed
 
 - The core repository is `EquitySI/vth` (CI installs it from there at the same pin) and the core

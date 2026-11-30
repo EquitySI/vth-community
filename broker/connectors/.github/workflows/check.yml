@@ -29,11 +29,12 @@ jobs:
         with:
           python-version: "3.12"
       # The core is private and unpublished: installed from this exact commit.
-      # Pin:     fc5598cc30a570a1c7417c69681e28795f96ffa5 -> 7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c
-      # Subject: feat(exe-05): read the touch from the core venues (#217)
+      # Pin:     7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c -> fa6c01ee80ecabd23d03c14b042150914a8fd658
+      # Subject: fix(cnx-07): hold a bybit order id from before its create until a clear answer
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
       # the installed core actually carries the contract these live halves target.
-      # Pin rationale: this commit carries the three sandbox halves and their
+      # Pin rationale: this commit carries the four sandbox halves (binance, okx, dnse and,
+      # since CNX-07, bybit with `BybitBase` and its `wire.py`) and their
       # `venues/<venue>/{wire,base}.py` modules, the (id, environment) registry key,
       # `CONTRACT_REVISION = 2`, the LIVE-only behaviour 01/22 probes, a behaviour 27 scanner
       # that merges only the class's own venue, and the touch: `Connector.quote()`,
@@ -42,9 +43,10 @@ jobs:
       # live halves import the bases and rely on all of them: a bump needs a venue change (not a
       # documentation change) and the installed-core probe below must still pass. Do not pin
       # backwards: core before db4a184 has no sandbox half and this package would redefine the
-      # mapping, and core before 7ef27eb declares no touch for a LIVE half.
+      # mapping, core before 7ef27eb declares no touch for a LIVE half, and core before fa6c01e
+      # has no bybit sandbox half, base or wire mapping for the bybit live half to import.
       # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
-      - name: Install core at pinned SHA 7ef27eb
+      - name: Install core at pinned SHA fa6c01e
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
@@ -52,7 +54,7 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vth@7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@fa6c01ee80ecabd23d03c14b042150914a8fd658"
       - name: Verify the core carries the half contract
         run: |
           python - <<'PY'
@@ -97,12 +99,19 @@ jobs:
           from vector_trading.connectors.venues import KNOWN_HALVES
           from vector_trading.connectors.venues.binance.base import BinanceBase
           from vector_trading.connectors.venues.binance.sandbox import BinanceSandbox
+          from vector_trading.connectors.venues.bybit.base import BybitBase
+          from vector_trading.connectors.venues.bybit.sandbox import BybitSandbox
           from vector_trading.connectors.venues.dnse.base import DnseBase
           from vector_trading.connectors.venues.dnse.sandbox import DnseSandbox
           from vector_trading.connectors.venues.okx.base import OkxBase
           from vector_trading.connectors.venues.okx.sandbox import OkxSandbox
 
-          for cls, venue in ((BinanceBase, "binance"), (OkxBase, "okx"), (DnseBase, "dnse")):
+          for cls, venue in (
+              (BinanceBase, "binance"),
+              (OkxBase, "okx"),
+              (DnseBase, "dnse"),
+              (BybitBase, "bybit"),
+          ):
               for environment in (Environment.SANDBOX, Environment.LIVE):
                   if not cls.hosts.get(environment):
                       raise SystemExit(
@@ -114,6 +123,7 @@ jobs:
               (BinanceSandbox, "binance"),
               (OkxSandbox, "okx"),
               (DnseSandbox, "dnse"),
+              (BybitSandbox, "bybit"),
           ):
               if not half.capabilities.supports_quote:
                   raise SystemExit(
@@ -122,7 +132,7 @@ jobs:
                       "and the halves of one id must agree (Spec 34, section 2.2). Bump the "
                       "pinned SHA in .github/workflows/check.yml."
                   )
-          for venue in ("binance", "okx", "dnse"):
+          for venue in ("binance", "okx", "dnse", "bybit"):
               if KNOWN_HALVES.get(venue, {}).get(Environment.SANDBOX) != "vector-trading":
                   raise SystemExit(
                       f"KNOWN_HALVES['{venue}'][SANDBOX] does not name the core distribution"
