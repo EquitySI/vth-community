@@ -204,6 +204,70 @@ def test_describe_all_accepts_both_halves_and_the_registry_keys_live_here() -> N
     assert row["halves"][1]["module"] == BybitLive.__module__
 
 
+# ---------------------------------------------------------------------- what a LIVE account reads
+
+#: Demo-only wording core used before 82e3c31; a LIVE account must never be shown it.
+DEMO_ONLY = (
+    "not served",
+    "does not work",
+    "enter the demo trading key",
+    "demo trading needs",
+    "a sandbox account needs a key",
+)
+
+
+def _live_texts() -> dict[str, str]:
+    texts = {
+        "description": BybitLive.description,
+        "capabilities.notes": BybitLive.capabilities.notes,
+    }
+    for spec in BybitLive.fields:
+        texts[f"fields.{spec.name}.help"] = spec.help
+    for step in BybitLive.auth_steps:
+        texts[f"auth_steps.{step.id}.title"] = step.title
+        texts[f"auth_steps.{step.id}.description"] = step.description
+        for spec in step.fields:
+            texts[f"auth_steps.{step.id}.{spec.name}.help"] = spec.help
+    return texts
+
+
+def test_the_descriptor_never_tells_a_live_account_it_is_unserved_or_demo_only() -> None:
+    for where, text in _live_texts().items():
+        for phrase in DEMO_ONLY:
+            assert phrase not in text.lower(), f"{where} says {phrase!r}"
+    texts = _live_texts()
+    for where in (
+        "fields.api_key.help",
+        "auth_steps.credentials.description",
+        "capabilities.notes",
+    ):
+        assert "mainnet" in texts[where], where
+        assert "LIVE" in texts[where], where
+
+
+def test_live_key_and_account_errors_name_the_mainnet_not_only_demo() -> None:
+    venue = live_mock()
+    connector, _ = make(venue)
+
+    async def go() -> tuple[str, str]:
+        await connector.connect()
+        with pytest.raises(AuthFailed) as rejected:
+            await connector.auth({"api_key": API_KEY, "api_secret": f"wrong-{MARKER}"})
+        account_type = {"retCode": 10028, "retMsg": "x", "result": {}}
+        venue.reply_next(httpx.Response(200, json=account_type))
+        with pytest.raises(ConnectorConfigError) as refused:
+            await connector.auth({"api_key": API_KEY, "api_secret": API_SECRET})
+        return str(rejected.value), str(refused.value)
+
+    rejected, refused = run(go())
+    assert "mainnet" in rejected
+    assert "LIVE" in rejected
+    assert "LIVE" in refused
+    for text in (rejected, refused):
+        for phrase in DEMO_ONLY:
+            assert phrase not in text.lower(), phrase
+
+
 # ---------------------------------------------------------------------- the host fence
 
 

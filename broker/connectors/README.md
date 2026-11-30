@@ -54,14 +54,12 @@ vth connectors show bybit       # the same pair for Bybit
 
 ## Safety
 
-The `bybit` field help and auth step come from core's sandbox half, which the LIVE half must
-match: they ask for a *demo trading* key and say a mainnet key does not work. That text is written
-for the SANDBOX half. A LIVE `bybit` account needs a **mainnet** key, created on Bybit's mainnet
-API management page (<https://www.bybit.com/app/user/api-management>, per the Bybit v5
-Integration Guidance), with Read and Orders permissions. Bybit's Demo Trading page says demo
-trading is "an isolated module" with its own user id, and a key created there is for
-`api-demo.bybit.com`; a testnet key is created on `testnet.bybit.com` for
-`api-testnet.bybit.com`. The LIVE half refuses both hosts.
+Which Bybit key to use: a LIVE `bybit` account (this package, `api.bybit.com`) takes a mainnet
+key, created at <https://www.bybit.com/app/user/api-management> (Bybit v5 Integration Guidance).
+A SANDBOX account (core, `api-demo.bybit.com`) takes a key created in Demo Trading; Bybit's Demo
+Trading page calls demo trading an isolated module whose keys connect to `api-demo.bybit.com`.
+Testnet keys are created on `testnet.bybit.com` for `api-testnet.bybit.com`, a host neither half
+uses.
 
 Not financial advice. A live submit or cancel is irreversible: an exchange order that has reached the
 matching engine cannot be recalled by this package. The dry-run gate, `live_enabled` and

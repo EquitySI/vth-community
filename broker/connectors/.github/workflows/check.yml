@@ -29,8 +29,8 @@ jobs:
         with:
           python-version: "3.12"
       # The core is private and unpublished: installed from this exact commit.
-      # Pin:     7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c -> fa6c01ee80ecabd23d03c14b042150914a8fd658
-      # Subject: fix(cnx-07): hold a bybit order id from before its create until a clear answer
+      # Pin:     7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c -> 82e3c31bf6992099f4fe4fae2720219a67103f50
+      # Subject: fix(cnx-07): word the bybit key text for SANDBOX and LIVE
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
       # the installed core actually carries the contract these live halves target.
       # Pin rationale: this commit carries the four sandbox halves (binance, okx, dnse and,
@@ -43,10 +43,12 @@ jobs:
       # live halves import the bases and rely on all of them: a bump needs a venue change (not a
       # documentation change) and the installed-core probe below must still pass. Do not pin
       # backwards: core before db4a184 has no sandbox half and this package would redefine the
-      # mapping, core before 7ef27eb declares no touch for a LIVE half, and core before fa6c01e
-      # has no bybit sandbox half, base or wire mapping for the bybit live half to import.
+      # mapping, core before 7ef27eb declares no touch for a LIVE half, core before fa6c01e
+      # has no bybit sandbox half, base or wire mapping for the bybit live half to import, and
+      # core before 82e3c31 words the bybit descriptor for demo trading only: the LIVE half
+      # inherits it, so a LIVE account would be told to use a demo key.
       # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
-      - name: Install core at pinned SHA fa6c01e
+      - name: Install core at pinned SHA 82e3c31
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
@@ -54,7 +56,7 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vth@fa6c01ee80ecabd23d03c14b042150914a8fd658"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@82e3c31bf6992099f4fe4fae2720219a67103f50"
       - name: Verify the core carries the half contract
         run: |
           python - <<'PY'
