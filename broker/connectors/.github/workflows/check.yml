@@ -29,26 +29,19 @@ jobs:
         with:
           python-version: "3.12"
       # The core is private and unpublished: installed from this exact commit.
-      # Pin:     7ef27ebcabad74bb2cc25a40ec3b6f4c1622ee5c -> 82e3c31bf6992099f4fe4fae2720219a67103f50
-      # Subject: fix(cnx-07): word the bybit key text for SANDBOX and LIVE
+      # Pin:     82e3c31bf6992099f4fe4fae2720219a67103f50 -> e2b119a98b6b14fce8192494c4ffa093513a5503
+      # Subject: docs(next-12): describe the sandbox connectors in specs and the guide
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
-      # the installed core actually carries the contract these live halves target.
-      # Pin rationale: this commit carries the four sandbox halves (binance, okx, dnse and,
-      # since CNX-07, bybit with `BybitBase` and its `wire.py`) and their
-      # `venues/<venue>/{wire,base}.py` modules, the (id, environment) registry key,
-      # `CONTRACT_REVISION = 2`, the LIVE-only behaviour 01/22 probes, a behaviour 27 scanner
-      # that merges only the class's own venue, and the touch: `Connector.quote()`,
-      # `Capabilities.supports_quote = true` on each core half, and the
-      # `book_ticker`/`ticker`/`quotes_latest` fixtures the live halves replay for it. These
-      # live halves import the bases and rely on all of them: a bump needs a venue change (not a
-      # documentation change) and the installed-core probe below must still pass. Do not pin
-      # backwards: core before db4a184 has no sandbox half and this package would redefine the
-      # mapping, core before 7ef27eb declares no touch for a LIVE half, core before fa6c01e
-      # has no bybit sandbox half, base or wire mapping for the bybit live half to import, and
-      # core before 82e3c31 words the bybit descriptor for demo trading only: the LIVE half
-      # inherits it, so a LIVE account would be told to use a demo key.
+      # the installed core actually carries the contract these live connectors target.
+      # Pin rationale: this commit holds NEXT-12 (D-115, Spec 34 section 12): a venue connector
+      # serves one environment, core's are `<venue>-sandbox` and this package's are `<venue>`,
+      # `KNOWN_LIVE` names this distribution, and a stored pre-split SANDBOX account resolves to
+      # core's sandbox connector. It also carries `Connector.instrument()` (the caps currency
+      # check of a live order) and the four venue bases and `wire.py` modules these connectors
+      # import. Do not pin backwards: core before it registers its sandbox classes under the
+      # venue ids, so these connectors' own descriptors would be refused as disagreeing halves.
       # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
-      - name: Install core at pinned SHA 82e3c31
+      - name: Install core at pinned SHA e2b119a
         env:
           CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
         run: |
@@ -56,8 +49,8 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vth@82e3c31bf6992099f4fe4fae2720219a67103f50"
-      - name: Verify the core carries the half contract
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@e2b119a98b6b14fce8192494c4ffa093513a5503"
+      - name: Verify the core carries the connector split
         run: |
           python - <<'PY'
           import importlib.metadata
@@ -83,22 +76,22 @@ jobs:
           if revision != 2:
               raise SystemExit(
                   f"stale core pin: vector_trading.connectors.CONTRACT_REVISION is {revision!r}, "
-                  "not 2; the live halves declare contract_revision = 2 (Spec 34 C18) and the "
-                  "registry refuses a mismatch. Bump the pin in .github/workflows/check.yml."
+                  "not 2; the live connectors declare contract_revision = 2 (Spec 34 C18) and "
+                  "the registry refuses a mismatch. Bump the pin in .github/workflows/check.yml."
               )
 
-          required = ("hosts", "sandbox_headers", "contract_revision", "quote")
+          required = ("hosts", "sandbox_headers", "contract_revision", "quote", "instrument")
           missing = [name for name in required if not hasattr(connectors.Connector, name)]
           if missing:
               raise SystemExit(
                   "stale core pin: vector_trading.connectors.Connector has no "
-                  f"{', '.join(missing)}; the core at this commit predates the half contract "
-                  "these venues target (Spec 34 C14/C18, Spec 35 C20). Bump the pinned SHA in "
-                  ".github/workflows/check.yml."
+                  f"{', '.join(missing)}; the core at this commit predates the contract "
+                  "these venues target (Spec 34 C14/C18, Spec 35 C20, Spec 33 D8). Bump "
+                  "the pinned SHA in .github/workflows/check.yml."
               )
 
           from vector_trading.connectors.models import Environment
-          from vector_trading.connectors.venues import KNOWN_HALVES
+          from vector_trading.connectors.venues import KNOWN_LIVE
           from vector_trading.connectors.venues.binance.base import BinanceBase
           from vector_trading.connectors.venues.binance.sandbox import BinanceSandbox
           from vector_trading.connectors.venues.bybit.base import BybitBase
@@ -119,31 +112,25 @@ jobs:
                       raise SystemExit(
                           f"{venue}/{cls.__name__} has no hosts[{environment.value}]; C14 needs "
                           "the complete venue host table on the base, and this repository's live "
-                          "half inherits it."
+                          "connector inherits it."
                       )
-          for half, venue in (
+          for sandbox, venue in (
               (BinanceSandbox, "binance"),
               (OkxSandbox, "okx"),
               (DnseSandbox, "dnse"),
               (BybitSandbox, "bybit"),
           ):
-              if not half.capabilities.supports_quote:
+              served = sandbox.capabilities.environments
+              if sandbox.id != f"{venue}-sandbox" or served != (Environment.SANDBOX,):
                   raise SystemExit(
-                      f"stale core pin: {venue} declares supports_quote false; this repository's "
-                      "live half declares the touch true and inherits quote() from the same base, "
-                      "and the halves of one id must agree (Spec 34, section 2.2). Bump the "
-                      "pinned SHA in .github/workflows/check.yml."
+                      f"stale core pin: core's {venue} sandbox connector is "
+                      f"'{sandbox.id}' and does not serve SANDBOX alone as '{venue}-sandbox'; "
+                      "this repository's connector takes the venue id (Spec 34, section 12)."
                   )
-          for venue in ("binance", "okx", "dnse", "bybit"):
-              if KNOWN_HALVES.get(venue, {}).get(Environment.SANDBOX) != "vector-trading":
-                  raise SystemExit(
-                      f"KNOWN_HALVES['{venue}'][SANDBOX] does not name the core distribution"
-                  )
-              if KNOWN_HALVES[venue].get(Environment.LIVE) != "vector-trading-connectors":
-                  raise SystemExit(
-                      f"KNOWN_HALVES['{venue}'][LIVE] does not name this distribution"
-                  )
-          print("core contract ok: bases, complete hosts, registry keys, revision 2 and the touch")
+          for venue in ("binance", "okx", "dnse", "bybit", "ssi"):
+              if KNOWN_LIVE.get(venue) != "vector-trading-connectors":
+                  raise SystemExit(f"KNOWN_LIVE['{venue}'] does not name this distribution")
+          print("core contract ok: bases, complete hosts, revision 2 and the connector split")
           PY
       - run: pip install -e ".[dev]"
       - run: make check

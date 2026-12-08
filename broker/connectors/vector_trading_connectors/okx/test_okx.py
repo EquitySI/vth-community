@@ -327,7 +327,7 @@ def test_a_sandbox_config_is_refused_by_the_live_half() -> None:
         OkxLive(config)
     assert caught.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
     assert caught.value.details["served"] == ["LIVE"]
-    assert caught.value.details["install"] == "vector-trading"
+    assert caught.value.details["install"] is None  # sandbox is core's
 
 
 def test_a_live_request_with_the_marker_is_refused(

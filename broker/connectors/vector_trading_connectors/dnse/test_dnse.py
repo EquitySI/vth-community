@@ -292,7 +292,7 @@ def test_hosts_are_environment_scoped_and_live_is_unmarked() -> None:
         )
     assert refused.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
     assert refused.value.details["served"] == ["LIVE"]
-    assert refused.value.details["install"] == "vector-trading"
+    assert refused.value.details["install"] is None  # sandbox is core's
     assert DnseLive.sandbox_headers == {}
 
 

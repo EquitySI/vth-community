@@ -10,11 +10,30 @@ from __future__ import annotations
 import importlib
 import sys
 from importlib import metadata
+from pathlib import Path
 from typing import Any
 
+import pytest
+from vector_trading.connectors import registry
 from vector_trading.connectors.contract import ConnectorContract
+from vector_trading.connectors.errors import ConnectorEnvironmentUnavailable
+from vector_trading.connectors.models import Environment, FieldSpec
+from vector_trading.connectors.service import ConnectorService
+from vector_trading.connectors.venues import KNOWN_LIVE, split
+from vector_trading.connectors.venues.binance.sandbox import BinanceSandbox
+from vector_trading.connectors.venues.bybit.sandbox import BybitSandbox
+from vector_trading.connectors.venues.dnse.sandbox import DnseSandbox
+from vector_trading.connectors.venues.okx.sandbox import OkxSandbox
 
 GROUP = "vector_trading.connectors"
+
+#: Each venue that has a test environment, and core's connector for it (test money only).
+CORE_SANDBOX: dict[str, type[Any]] = {
+    "binance": BinanceSandbox,
+    "bybit": BybitSandbox,
+    "dnse": DnseSandbox,
+    "okx": OkxSandbox,
+}
 
 
 def discover_classes() -> list[type[Any]]:
@@ -75,3 +94,92 @@ def test_discovered_classes_are_connectors() -> None:
 
     for cls in CLASSES:
         assert issubclass(cls, Connector), cls
+
+
+# ---------------------------------------------------------------------- one id, one environment
+
+
+def _by_id() -> dict[str, type[Any]]:
+    return {cls.id: cls for cls in CLASSES}
+
+
+def test_the_package_ships_exactly_the_live_ids_core_knows() -> None:
+    assert sorted(_by_id()) == sorted(KNOWN_LIVE)
+    assert set(KNOWN_LIVE.values()) == {"vector-trading-connectors"}
+
+
+@pytest.mark.parametrize("venue", sorted(KNOWN_LIVE))
+def test_a_live_connector_serves_only_live_under_the_venue_id(venue: str) -> None:
+    cls = _by_id()[venue]
+    assert cls.capabilities.environments == (Environment.LIVE,)
+    split.validate(cls)
+    assert split.kind_and_venue(cls) == ("live", venue)
+    assert set(cls.base_urls) == {Environment.LIVE}
+    assert registry.resolve(venue, Environment.LIVE) is cls
+    assert registry.default_environment(venue) is Environment.LIVE
+    assert "sandbox" not in f"{cls.name} {cls.description}".lower()
+
+
+@pytest.mark.parametrize("venue", sorted(KNOWN_LIVE))
+def test_a_new_sandbox_account_never_gets_a_live_connector(venue: str, tmp_path: Path) -> None:
+    with pytest.raises(ConnectorEnvironmentUnavailable) as caught:
+        registry.resolve(venue, Environment.SANDBOX)
+    assert caught.value.details["served"] == ["LIVE"]
+    if venue in CORE_SANDBOX:
+        assert f"{venue}-sandbox" in str(caught.value)
+
+    service = ConnectorService(tmp_path)
+    with pytest.raises(ConnectorEnvironmentUnavailable):
+        service.add_account(f"{venue}:test", environment=Environment.SANDBOX, fields={})
+    assert service.store.load(venue, "test") is None
+
+
+@pytest.mark.parametrize("venue", sorted(CORE_SANDBOX))
+def test_an_account_made_before_the_split_stays_on_core_sandbox(venue: str) -> None:
+    """A stored ``(venue, SANDBOX)`` document must never reach the live class (Spec 34, 12.4)."""
+    resolved = registry.resolve_account(venue, Environment.SANDBOX)
+    assert issubclass(resolved, CORE_SANDBOX[venue])
+    assert not issubclass(resolved, _by_id()[venue])
+    assert resolved.capabilities.environments == (Environment.SANDBOX,)
+
+
+@pytest.mark.parametrize("venue", sorted(CORE_SANDBOX))
+def test_the_live_id_and_the_sandbox_id_do_not_cross(venue: str) -> None:
+    sandbox = f"{venue}-sandbox"
+    assert registry.resolve(sandbox, Environment.SANDBOX) is CORE_SANDBOX[venue]
+    with pytest.raises(ConnectorEnvironmentUnavailable):
+        registry.resolve(sandbox, Environment.LIVE)
+
+
+def _field_shape(spec: FieldSpec) -> dict[str, Any]:
+    """Everything of a field that decides what is asked and stored; the wording is left out."""
+    shape = spec.to_dict()
+    shape.pop("help", None)
+    return shape
+
+
+@pytest.mark.parametrize("venue", sorted(CORE_SANDBOX))
+def test_a_live_descriptor_asks_and_offers_what_core_does(venue: str) -> None:
+    """The live connector writes its own words, not its own rules.
+
+    It shares a base with core's sandbox connector, so the credential fields, the auth plan and
+    every capability but the environment and the notes stay equal.
+    """
+    live = _by_id()[venue]
+    core = CORE_SANDBOX[venue]
+    assert [_field_shape(item) for item in live.fields] == [
+        _field_shape(item) for item in core.fields
+    ]
+    assert [(step.id, step.kind) for step in live.auth_steps] == [
+        (step.id, step.kind) for step in core.auth_steps
+    ]
+    for mine, theirs in zip(live.auth_steps, core.auth_steps, strict=True):
+        assert [_field_shape(item) for item in mine.fields] == [
+            _field_shape(item) for item in theirs.fields
+        ]
+    offered = live.capabilities.to_dict()
+    reference = core.capabilities.to_dict()
+    for key in ("environments", "notes"):
+        offered.pop(key)
+        reference.pop(key)
+    assert offered == reference

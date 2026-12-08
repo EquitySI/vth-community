@@ -175,33 +175,29 @@ def test_the_module_defines_no_sealed_name_and_no_function() -> None:
     assert_single_source(BybitLive)
 
 
-def test_the_descriptor_is_the_core_half_except_environments() -> None:
-    assert BybitLive.name == BybitSandbox.name
-    assert BybitLive.description == BybitSandbox.description
-    assert BybitLive.fields == BybitSandbox.fields
-    assert BybitLive.auth_steps == BybitSandbox.auth_steps
-    live = BybitLive.capabilities.to_dict()
-    core = BybitSandbox.capabilities.to_dict()
-    assert live.pop("environments") == ["LIVE"]
-    assert core.pop("environments") == ["SANDBOX"]
-    assert live == core
+def test_the_descriptor_is_its_own_and_names_no_test_environment_in_its_name() -> None:
+    assert BybitLive.name == "Bybit"
+    assert BybitLive.name != BybitSandbox.name
+    assert BybitLive.description != BybitSandbox.description
+    assert BybitLive.capabilities.environments == (Environment.LIVE,)
     assert [(f.name, f.kind.value, f.secret) for f in BybitLive.fields] == [
         ("api_key", "text", False),
         ("api_secret", "secret", True),
     ]
+    for where, text in _live_texts().items():
+        assert "sandbox" not in text.lower(), where
 
 
-def test_describe_all_accepts_both_halves_and_the_registry_keys_live_here() -> None:
+def test_the_registry_lists_the_live_id_apart_from_the_sandbox_id() -> None:
     assert registry.resolve("bybit", Environment.LIVE) is BybitLive
-    assert registry.resolve("bybit", Environment.SANDBOX) is BybitSandbox
+    assert registry.resolve("bybit-sandbox", Environment.SANDBOX) is BybitSandbox
     rows = {row["id"]: row for row in registry.describe_all()}
     row = rows["bybit"]
-    assert row["capabilities"]["environments"] == ["SANDBOX", "LIVE"]
-    assert [(half["environment"], half["side"]) for half in row["halves"]] == [
-        ("SANDBOX", "core"),
-        ("LIVE", "external"),
-    ]
-    assert row["halves"][1]["module"] == BybitLive.__module__
+    assert (row["kind"], row["venue"], row["installed"]) == ("live", "bybit", True)
+    assert row["capabilities"]["environments"] == ["LIVE"]
+    assert [(half["environment"], half["side"]) for half in row["halves"]] == [("LIVE", "external")]
+    assert row["halves"][0]["module"] == BybitLive.__module__
+    assert rows["bybit-sandbox"]["kind"] == "sandbox"
 
 
 # ---------------------------------------------------------------------- what a LIVE account reads
@@ -277,7 +273,7 @@ def test_a_sandbox_account_is_refused_by_the_live_half() -> None:
         make(venue, environment=Environment.SANDBOX)
     assert caught.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
     assert caught.value.details["served"] == ["LIVE"]
-    assert caught.value.details["install"] == "vector-trading"
+    assert caught.value.details["install"] is None  # sandbox is core's
     assert venue.requests == []
 
 

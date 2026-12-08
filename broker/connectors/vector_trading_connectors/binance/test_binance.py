@@ -1143,7 +1143,7 @@ def test_a_sandbox_config_is_refused_by_the_live_half() -> None:
         make(environment=Environment.SANDBOX)
     assert caught.value.code == "CONNECTOR_ENVIRONMENT_UNAVAILABLE"
     assert caught.value.details["served"] == ["LIVE"]
-    assert caught.value.details["install"] == "vector-trading"
+    assert caught.value.details["install"] is None  # sandbox is core's
 
 
 def test_a_live_base_url_with_a_trailing_slash_uses_single_slash_paths() -> None:
