@@ -1,16 +1,17 @@
 # AGENTS.md: developer guide
 
-This repository holds the **live halves** of venue connectors for `vector-trading`. One package,
-one subpackage per venue. The sandbox halves, the wire mapping and their fixtures ship in core
-(Spec 34).
+This repository holds the **live connectors** of `vector-trading`: `binance`, `okx`, `bybit`,
+`dnse` and `ssi`. One package, one subpackage per venue. The sandbox connectors
+(`<venue>-sandbox`), the wire mapping and their fixtures ship in core (Spec 34, D-115).
 
 ## Read first
 
-- Core `specs/33_LIVE_CONNECTORS.md` (the contract), `specs/34_SANDBOX_LIVE_SPLIT.md` (the half
-  model), `specs/19_CODING_RULES.md` §3 and §9, `specs/20_TESTING_AND_QUALITY.md`.
+- Core `specs/33_LIVE_CONNECTORS.md` (the contract), `specs/34_SANDBOX_LIVE_SPLIT.md` (the split;
+  section 12 replaces the shared id of sections 2 to 5), `specs/37_PLUGIN_PACKAGES.md`,
+  `specs/19_CODING_RULES.md` §3 and §9, `specs/20_TESTING_AND_QUALITY.md`.
 - Core `vector_trading/connectors/{models,base,errors,registry,contract}.py` and
   `vector_trading/connectors/venues/{binance,okx,dnse,bybit}/`. Pinned core commit:
-  `82e3c31` (the CI pin; Spec 33 C13). Core advertises `CONTRACT_REVISION = 2`.
+  `e2b119a` (the CI pin; NEXT-12). Core advertises `CONTRACT_REVISION = 2`.
 
 ## Rules
 
@@ -25,29 +26,35 @@ one subpackage per venue. The sandbox halves, the wire mapping and their fixture
 - The package imports nothing from another venue, and `vector_trading_connectors/__init__.py` imports
   no venue at import time.
 
-## The half rule (Spec 34)
+## The live connector rule (Spec 34, section 12)
 
+- A live connector serves **only `LIVE`** under the venue id (`binance`); its id never ends in
+  `-sandbox` and no sandbox class or sandbox host is written here. A `SANDBOX` account is refused
+  with `CONNECTOR_ENVIRONMENT_UNAVAILABLE`; test money is core's `<venue>-sandbox`.
 - `<V>Live(<V>Base)` imports the base and the `wire.py` mapping from core
-  (`vector_trading.connectors.venues.<venue>`). It declares `environments=(LIVE,)`,
-  `base_urls[LIVE]` and `contract_revision = 2`; it defines none of the sealed names (`sign`, every
-  `parse_*`, `map_status`, `map_error`/`ERROR_TABLE`, the fills cursor, `HOSTS`, `MARKERS`).
-- `hosts` and `sandbox_headers` are inherited from the base, complete for the venue (C14). A
-  `SANDBOX` account is refused with `CONNECTOR_ENVIRONMENT_UNAVAILABLE`; a live request carries no
-  sandbox marker (C13).
-- Descriptor fields (`name`, `description`, `fields`, `auth_steps`, capabilities except
-  `environments`) must equal the core half's: `describe_all()` refuses a disagreement.
-- SSI is the exception: it has no sandbox API, so it stays a whole LIVE-only `Connector` here. It
-  declares `environments=(LIVE,)`, a non-empty `hosts[LIVE]`, `base_urls[LIVE]`, empty
-  `sandbox_headers` and `contract_revision = 2`.
+  (`vector_trading.connectors.venues.<venue>`), and nothing from core's `sandbox` module. It
+  declares `environments=(LIVE,)`, `base_urls[LIVE]` and `contract_revision = 2`; it defines none
+  of the sealed names (`sign`, every `parse_*`, `map_status`, `map_error`/`ERROR_TABLE`, the fills
+  cursor, `HOSTS`, `MARKERS`).
+- `hosts` and `sandbox_headers` are inherited from the base, complete for the venue (C14). A live
+  request carries no sandbox marker (C13).
+- The descriptor is the connector's own: `name`, `description`, field help, auth step text and
+  capability notes are written here, and `name` and `description` never say "sandbox".
+- The rules behind the words stay core's: the credential field names and kinds, the auth steps and
+  every capability except `environments` and `notes` equal those of core's `<V>Sandbox`
+  (`tests/test_contract.py` checks it).
+- SSI has no test environment: it is a whole `Connector` here. It declares `environments=(LIVE,)`,
+  a non-empty `hosts[LIVE]`, `base_urls[LIVE]`, empty `sandbox_headers` and
+  `contract_revision = 2`.
 
 ## Venue layout
 
 ```
 vector_trading_connectors/<venue>/
   __init__.py     CONNECTOR = <V>Live
-  live.py         the live half: `<V>Live(<V>Base)`, environments, base_urls, contract_revision
+  live.py         `<V>Live(<V>Base)`: its descriptor, base_urls, contract_revision
   testing.py      ContractCase over core's mock and fixtures, with a LIVE config
-  test_<venue>.py live-half tests (core fixtures through httpx.MockTransport)
+  test_<venue>.py live connector tests (core fixtures through httpx.MockTransport)
 ```
 
 There is no `wire.py`, `models.py`, `errors.py`, `fixtures/` or sandbox class here. A whole

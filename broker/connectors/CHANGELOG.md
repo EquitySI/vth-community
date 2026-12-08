@@ -5,6 +5,21 @@ package version follows Semantic Versioning.
 
 ## Unreleased
 
+### Changed: live connectors serve only LIVE accounts (NEXT-13)
+
+- `binance`, `okx`, `bybit`, `dnse` and `ssi` are connectors of their own that serve only `LIVE`
+  (core D-115). Test money is core's `binance-sandbox`, `okx-sandbox`, `bybit-sandbox` and
+  `dnse-sandbox`, each a separate connector with its own accounts.
+- `binance`, `okx`, `bybit` and `dnse` write their own descriptor instead of taking it from core's
+  sandbox class, so no live name or description says "sandbox". The names stay `Binance Spot`,
+  `OKX Spot`, `Bybit` and `DNSE OpenAPI`; field help, auth step text and capability notes now speak
+  of the live account only. Credential field names and kinds, auth steps, order types, times in
+  force and every other capability are unchanged, as are signing, order mapping, the fills cursor
+  and the host tables.
+- The CI core pin is `e2b119a` (NEXT-12), and CI checks the split: core's sandbox connectors are
+  `<venue>-sandbox` and `KNOWN_LIVE` names this distribution. A core older than the pin is not
+  supported. An account made before the split with `SANDBOX` is served by core's sandbox connector.
+
 ### Added
 
 - `bybit`: the Bybit v5 spot LIVE half, `BybitLive(BybitBase)`, on `https://api.bybit.com` only.
