@@ -26,6 +26,25 @@ dev = [
 [project.entry-points."vector_trading.connectors"]
 cn = "vector_trading_connectors:connectors"
 
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "connector"
+contract_revision = 2
+hosts = [
+    "api.binance.com",
+    "api-gcp.binance.com",
+    "api1.binance.com",
+    "api2.binance.com",
+    "api3.binance.com",
+    "api4.binance.com",
+    "api.bybit.com",
+    "openapi.dnse.com.vn",
+    "openapi.okx.com",
+    "fc-tradeapi.ssi.com.vn",
+]
+sends = "Signed order, cancel, balance, fill and quote requests (symbols, sizes, prices and your account queries) to the live venue hosts listed above."
+credentials = ["API_KEY", "API_SECRET", "PASSPHRASE", "CONSUMER_ID", "CONSUMER_SECRET", "PRIVATE_KEY"]
+
 [tool.setuptools.packages.find]
 include = ["vector_trading_connectors*"]
 

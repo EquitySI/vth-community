@@ -26,6 +26,14 @@ dev = [
 [project.entry-points."vector_trading.execution"]
 xa = "vector_trading_exec:algorithms"
 
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "execution"
+contract_revision = 1
+hosts = []
+sends = "Nothing."
+credentials = []
+
 [tool.setuptools.packages.find]
 include = ["vector_trading_exec*"]
 
