@@ -1,0 +1,33 @@
+{
+  "response": {
+    "http": 200,
+    "body": {
+      "message": "Success",
+      "status": 200,
+      "data": {
+        "account": "ACCOUNT-PLACEHOLDER",
+        "orders": [
+          {
+            "uniqueID": "1000001",
+            "orderID": "ORDER-0001",
+            "buySell": "B",
+            "price": 100000,
+            "quantity": 100,
+            "filledQty": 0,
+            "orderStatus": "Qu",
+            "marketID": "VN",
+            "inputTime": "1772607600000",
+            "modifiedTime": "1772607600000",
+            "instrumentID": "SSI",
+            "orderType": "LO",
+            "cancelQty": 0,
+            "avgPrice": 0.0,
+            "isForcesell": "F",
+            "isShortsell": "F",
+            "rejectReason": null
+          }
+        ]
+      }
+    }
+  }
+}

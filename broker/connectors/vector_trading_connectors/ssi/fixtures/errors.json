@@ -1,0 +1,77 @@
+{
+  "bad_credentials": {
+    "http": 200,
+    "body": {
+      "message": "ConsumerID is invalid",
+      "status": 400,
+      "data": null
+    }
+  },
+  "bad_code": {
+    "http": 200,
+    "body": {
+      "message": "Authentication code is invalid",
+      "status": 400,
+      "data": null
+    }
+  },
+  "rate_limited": {
+    "http": 429,
+    "headers": {
+      "Retry-After": "2"
+    },
+    "body": {
+      "message": "API calls quota exceeded! maximum admitted 5 per 1s",
+      "status": 429,
+      "data": null
+    }
+  },
+  "unavailable": {
+    "http": 503,
+    "body": {
+      "message": "InternalServerError",
+      "status": 503,
+      "data": null
+    }
+  },
+  "rejected": {
+    "http": 200,
+    "body": {
+      "message": "ORD003: Price exceeds ceiling level.",
+      "status": 400,
+      "data": null
+    }
+  },
+  "halted": {
+    "http": 200,
+    "body": {
+      "message": "ORD026: Client status not allow to trade",
+      "status": 400,
+      "data": null
+    }
+  },
+  "cancel_gone": {
+    "http": 200,
+    "body": {
+      "message": "ORD013: Order Is Null Error!",
+      "status": 400,
+      "data": null
+    }
+  },
+  "duplicate_request_id": {
+    "http": 200,
+    "body": {
+      "message": "ORD006: Invalid parameters: requestID already exists",
+      "status": 400,
+      "data": null
+    }
+  },
+  "bad_account": {
+    "http": 200,
+    "body": {
+      "message": "ORD025: The trading account not opened yet",
+      "status": 400,
+      "data": null
+    }
+  }
+}

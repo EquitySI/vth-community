@@ -1,0 +1,33 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v2/Trading/CancelOrder",
+    "headers": {
+      "Authorization": "Bearer <access-token>",
+      "X-Signature": "***"
+    },
+    "body": {
+      "account": "ACCOUNT-PLACEHOLDER",
+      "requestID": "00000002",
+      "orderID": "ORDER-0001",
+      "marketID": "VN",
+      "instrumentID": "SSI",
+      "buySell": "B",
+      "deviceId": "test-device-01",
+      "userAgent": "vector-trading-connectors/0.1.0 (ssi)"
+    }
+  },
+  "response": {
+    "http": 200,
+    "body": {
+      "message": "Success",
+      "status": 200,
+      "data": {
+        "requestData": {
+          "orderID": "ORDER-0001",
+          "account": "ACCOUNT-PLACEHOLDER"
+        }
+      }
+    }
+  }
+}

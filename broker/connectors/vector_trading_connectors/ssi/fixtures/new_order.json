@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v2/Trading/NewOrder",
+    "headers": {
+      "Authorization": "Bearer <access-token>",
+      "X-Signature": "***"
+    },
+    "body": {
+      "account": "ACCOUNT-PLACEHOLDER",
+      "requestID": "00000001",
+      "instrumentID": "SSI",
+      "market": "VN",
+      "buySell": "B",
+      "orderType": "LO",
+      "price": 100000,
+      "quantity": 100,
+      "stopOrder": false,
+      "stopPrice": 0,
+      "stopType": "",
+      "stopStep": 0,
+      "lossStep": 0,
+      "profitStep": 0,
+      "channelID": "TA",
+      "deviceId": "test-device-01",
+      "userAgent": "vector-trading-connectors/0.1.0 (ssi)"
+    }
+  },
+  "response": {
+    "http": 200,
+    "body": {
+      "message": "Success",
+      "status": 200,
+      "data": {
+        "requestID": "00000001",
+        "requestData": {
+          "instrumentID": "SSI",
+          "market": "VN",
+          "buySell": "B",
+          "orderType": "LO",
+          "channelID": "TA",
+          "price": 100000,
+          "quantity": 100,
+          "account": "ACCOUNT-PLACEHOLDER",
+          "requestID": "00000001"
+        }
+      }
+    }
+  }
+}

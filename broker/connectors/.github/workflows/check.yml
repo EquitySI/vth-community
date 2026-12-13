@@ -1,0 +1,136 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require the core credential
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: bash scripts/require_core_token.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The core is private and unpublished: installed from this exact commit.
+      # Pin:     82e3c31bf6992099f4fe4fae2720219a67103f50 -> e2b119a98b6b14fce8192494c4ffa093513a5503
+      # Subject: docs(next-12): describe the sandbox connectors in specs and the guide
+      # Bump this SHA in the same PR as a breaking core contract change; the next step proves
+      # the installed core actually carries the contract these live connectors target.
+      # Pin rationale: this commit holds NEXT-12 (D-115, Spec 34 section 12): a venue connector
+      # serves one environment, core's are `<venue>-sandbox` and this package's are `<venue>`,
+      # `KNOWN_LIVE` names this distribution, and a stored pre-split SANDBOX account resolves to
+      # core's sandbox connector. It also carries `Connector.instrument()` (the caps currency
+      # check of a live order) and the four venue bases and `wire.py` modules these connectors
+      # import. Do not pin backwards: core before it registers its sandbox classes under the
+      # venue ids, so these connectors' own descriptors would be refused as disagreeing halves.
+      # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
+      - name: Install core at pinned SHA e2b119a
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: |
+          trap 'echo "::error title=Core install failed::CORE_TOKEN is set, but the core could not be installed at the pinned commit (token expired or without read access to the core repository, or the commit is gone). This is not a failure of the code in this repository."' ERR
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@e2b119a98b6b14fce8192494c4ffa093513a5503"
+      - name: Verify the core carries the connector split
+        run: |
+          python - <<'PY'
+          import importlib.metadata
+          import json
+
+          distribution = importlib.metadata.distribution("vector-trading")
+          raw_direct_url = distribution.read_text("direct_url.json")
+          if raw_direct_url is None:
+              raise SystemExit(
+                  "cannot read the installed core commit: vector-trading has no "
+                  "direct_url.json, so it was not installed from the pinned git URL"
+              )
+          try:
+              direct_url = json.loads(raw_direct_url)
+              commit = direct_url["vcs_info"]["commit_id"]
+              print(f"core commit: {commit}")
+          except (KeyError, json.JSONDecodeError) as error:
+              raise SystemExit(f"cannot read the installed core commit: {error}") from error
+
+          import vector_trading.connectors as connectors
+
+          revision = getattr(connectors, "CONTRACT_REVISION", None)
+          if revision != 2:
+              raise SystemExit(
+                  f"stale core pin: vector_trading.connectors.CONTRACT_REVISION is {revision!r}, "
+                  "not 2; the live connectors declare contract_revision = 2 (Spec 34 C18) and "
+                  "the registry refuses a mismatch. Bump the pin in .github/workflows/check.yml."
+              )
+
+          required = ("hosts", "sandbox_headers", "contract_revision", "quote", "instrument")
+          missing = [name for name in required if not hasattr(connectors.Connector, name)]
+          if missing:
+              raise SystemExit(
+                  "stale core pin: vector_trading.connectors.Connector has no "
+                  f"{', '.join(missing)}; the core at this commit predates the contract "
+                  "these venues target (Spec 34 C14/C18, Spec 35 C20, Spec 33 D8). Bump "
+                  "the pinned SHA in .github/workflows/check.yml."
+              )
+
+          from vector_trading.connectors.models import Environment
+          from vector_trading.connectors.venues import KNOWN_LIVE
+          from vector_trading.connectors.venues.binance.base import BinanceBase
+          from vector_trading.connectors.venues.binance.sandbox import BinanceSandbox
+          from vector_trading.connectors.venues.bybit.base import BybitBase
+          from vector_trading.connectors.venues.bybit.sandbox import BybitSandbox
+          from vector_trading.connectors.venues.dnse.base import DnseBase
+          from vector_trading.connectors.venues.dnse.sandbox import DnseSandbox
+          from vector_trading.connectors.venues.okx.base import OkxBase
+          from vector_trading.connectors.venues.okx.sandbox import OkxSandbox
+
+          for cls, venue in (
+              (BinanceBase, "binance"),
+              (OkxBase, "okx"),
+              (DnseBase, "dnse"),
+              (BybitBase, "bybit"),
+          ):
+              for environment in (Environment.SANDBOX, Environment.LIVE):
+                  if not cls.hosts.get(environment):
+                      raise SystemExit(
+                          f"{venue}/{cls.__name__} has no hosts[{environment.value}]; C14 needs "
+                          "the complete venue host table on the base, and this repository's live "
+                          "connector inherits it."
+                      )
+          for sandbox, venue in (
+              (BinanceSandbox, "binance"),
+              (OkxSandbox, "okx"),
+              (DnseSandbox, "dnse"),
+              (BybitSandbox, "bybit"),
+          ):
+              served = sandbox.capabilities.environments
+              if sandbox.id != f"{venue}-sandbox" or served != (Environment.SANDBOX,):
+                  raise SystemExit(
+                      f"stale core pin: core's {venue} sandbox connector is "
+                      f"'{sandbox.id}' and does not serve SANDBOX alone as '{venue}-sandbox'; "
+                      "this repository's connector takes the venue id (Spec 34, section 12)."
+                  )
+          for venue in ("binance", "okx", "dnse", "bybit", "ssi"):
+              if KNOWN_LIVE.get(venue) != "vector-trading-connectors":
+                  raise SystemExit(f"KNOWN_LIVE['{venue}'] does not name this distribution")
+          print("core contract ok: bases, complete hosts, revision 2 and the connector split")
+          PY
+      - run: pip install -e ".[dev]"
+      - run: make check
