@@ -1,0 +1,68 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vth-data-hyperliquid"
+version = "0.1.0"
+description = "Hyperliquid perpetual and spot historical OHLCV (public Info API, no key)."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# Empty on purpose: `vector-trading` is not on PyPI and is already installed where this package
+# is installed (`make install-core` for a local check). The source needs nothing else.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+]
+
+# One entry point in the group core reads (Spec 41 section 4): the Source subclass.
+[project.entry-points."vector_trading.sources"]
+hyperliquid = "vth_data_hyperliquid:HyperliquidSource"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "source"
+contract_revision = 1
+hosts = [
+    "api.hyperliquid.xyz",
+]
+sends = "Public Info API requests to api.hyperliquid.xyz: the coins you ask for, the interval and the time range."
+credentials = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth_data_hyperliquid*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "DTZ", "T20", "PT", "S"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"src/**" = ["E501"]  # the moved vendor texts are long lines
+"tests/**" = ["S101", "T201", "RUF015", "E501", "PT018", "S603"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+strict = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"
