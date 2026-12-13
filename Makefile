@@ -1,4 +1,4 @@
-.PHONY: install-core install install-connectors install-exec check check-connectors check-exec test
+.PHONY: install-core install install-connectors install-exec install-data check check-connectors check-exec check-data test
 
 # The core is private and unpublished. Point VT_CORE_PATH at a vector-trading checkout. CI pins one
 # commit per package (broker/connectors: the NEXT-12 split; execution/exec: CORE_REVISION); one
@@ -6,7 +6,10 @@
 install-core:
 	pip install -e "$${VT_CORE_PATH:?set VT_CORE_PATH to a vector-trading checkout}"
 
-install: install-connectors install-exec
+# The five source packages (Spec 41 section 7), one folder each under data/.
+DATA := okx bybit hyperliquid dex vietnam-ssi
+
+install: install-connectors install-exec install-data
 
 install-connectors:
 	pip install -e "broker/connectors[dev]"
@@ -14,8 +17,11 @@ install-connectors:
 install-exec:
 	pip install -e "execution/exec[dev]"
 
-# Both packages' own gates, one after the other: lint, format, types, then the network-free suite.
-check: check-connectors check-exec
+install-data:
+	for d in $(DATA); do pip install -e "data/$$d[dev]" || exit 1; done
+
+# Every package's own gate, one after the other: lint, format, types, then the network-free suite.
+check: check-connectors check-exec check-data
 
 check-connectors:
 	$(MAKE) -C broker/connectors check
@@ -23,6 +29,9 @@ check-connectors:
 check-exec:
 	env -u VT_HOME -u VT_ALPHAS_DIR -u VT_CONNECTORS $(MAKE) -C execution/exec check
 
+check-data:
+	for d in $(DATA); do $(MAKE) -C data/$$d check || exit 1; done
+
 # The suites alone, from the repository root, as the pull request records them.
 test:
-	pytest broker/connectors execution/exec -q
+	pytest broker/connectors execution/exec $(addprefix data/,$(DATA)) -q

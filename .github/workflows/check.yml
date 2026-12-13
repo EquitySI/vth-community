@@ -267,3 +267,53 @@ jobs:
           PY
       - run: make install-exec
       - run: make check-exec
+
+  data:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require the core credential
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: bash execution/exec/scripts/require_core_token.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The core is private and unpublished: installed from this exact commit.
+      # Pin:     6109273512ec22416740525b2321a704b6a548e6 -> 6109273
+      # Subject: feat(COM-04): install a package by folder name, and vth plugins js-install (#778)
+      # This is the first main commit that holds the whole source contract the five data/<name>
+      # packages use: Source.contract_revision, extensions.testing.check_source,
+      # extensions.manifest.parse_package_manifest and the entry-point group
+      # `vector_trading.sources` (Spec 41). Bump it with a contract change, never backwards.
+      # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
+      - name: Install core at pinned SHA 6109273
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: |
+          trap 'echo "::error title=Core install failed::CORE_TOKEN is set, but the core could not be installed at the pinned commit (token expired or without read access to the core repository, or the commit is gone). This is not a failure of the code in this repository."' ERR
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@6109273512ec22416740525b2321a704b6a548e6"
+      - name: Verify the installed core carries the source contract
+        run: |
+          python - <<'PY'
+          from vector_trading.extensions import manifest, testing
+          from vector_trading.services.sources import ENTRY_POINT_GROUP
+          from vector_trading.services.sources.base import SOURCE_CONTRACT_REVISION
+
+          if SOURCE_CONTRACT_REVISION != 1:
+              raise SystemExit(f"stale core pin: SOURCE_CONTRACT_REVISION is {SOURCE_CONTRACT_REVISION}, not 1")
+          if ENTRY_POINT_GROUP != "vector_trading.sources":
+              raise SystemExit(f"stale core pin: the source group is {ENTRY_POINT_GROUP!r}")
+          for module, name in ((testing, "check_source"), (manifest, "parse_package_manifest")):
+              if not hasattr(module, name):
+                  raise SystemExit(f"stale core pin: {module.__name__}.{name} is missing")
+          print("core contract ok: source revision 1, check_source, manifest parser")
+          PY
+      - run: make install-data
+      - run: make check-data

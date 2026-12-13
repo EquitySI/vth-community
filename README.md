@@ -17,7 +17,17 @@ broker/<name>/      pyproject.toml  src/vth_broker_<name>/ tests/    # kind conn
 |---|---|---|---|
 | `broker/connectors` | `vector-trading-connectors` (binance, bybit, dnse, okx, ssi) | `connector` | `EquitySI/vth-connector-contrib`, with history |
 | `execution/exec` | `vector-trading-exec` (iceberg) | `execution` | `EquitySI/vth-exec-contrib`, with history |
-| `data/` | none yet | `source` | |
+| `data/okx` | `vth-data-okx` (`okx`) | `source` | core `vector_trading/services/sources/okx.py` |
+| `data/bybit` | `vth-data-bybit` (`bybit`) | `source` | core `.../sources/bybit.py` |
+| `data/hyperliquid` | `vth-data-hyperliquid` (`hyperliquid`) | `source` | core `.../sources/hyperliquid.py` |
+| `data/dex` | `vth-data-dex` (`dex`) | `source` | core `.../sources/dex.py` |
+| `data/vietnam-ssi` | `vth-data-vietnam-ssi` (`vietnam`) | `source` | core `.../sources/vietnam.py` |
+
+The five source packages are the sources that left the core (COM-09). `vietnam-ssi` keeps the
+source id `vietnam`, because the datasets already downloaded name that id in their sidecar; the
+folder and the distribution say which vendor it is (SSI iboard). Core keeps `binance`, `yahoo`,
+`tradingview`, `dnse` and `synthetic`. Install one with
+`vth plugins install vth-data-<name> --url <this repository's URL> --folder data/<name>`.
 
 The two moved packages keep their distribution names and their code, so every existing install and
 Spec 36 stay true. Each folder keeps its own `README.md`, `AGENTS.md`, `CHANGELOG.md` and
@@ -30,10 +40,11 @@ The core (`vector-trading`) is private and not on PyPI: install it from a checko
 
 ```bash
 export VT_CORE_PATH=<path to a vector-trading checkout>
-make install-core && make install
-make check              # both packages: ruff, ruff format, mypy, pytest
+make install-core && make install     # install also installs the five data/<name> packages
+make check              # every package: ruff, ruff format, mypy, pytest
 make check-connectors   # broker/connectors only
 make check-exec         # execution/exec only
+make check-data         # the five data/<name> packages
 make test               # pytest broker/connectors execution/exec -q
 ```
 

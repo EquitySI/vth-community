@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vth-data-vietnam-ssi"
+version = "0.1.0"
+description = "Vietnam stocks, ETFs, VN30 futures and indices from the SSI iboard public endpoints (no key)."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# Empty on purpose: `vector-trading` is not on PyPI and is already installed where this package
+# is installed (`make install-core` for a local check). The source needs nothing else.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+]
+
+# One entry point in the group core reads (Spec 41 section 4): the Source subclass.
+[project.entry-points."vector_trading.sources"]
+vietnam = "vth_data_vietnam_ssi:VietnamSource"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "source"
+contract_revision = 1
+hosts = [
+    "iboard-api.ssi.com.vn",
+    "iboard-query.ssi.com.vn",
+]
+sends = "Public market-data requests to iboard-api.ssi.com.vn and iboard-query.ssi.com.vn: the symbols you ask for, the resolution and the time range."
+credentials = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth_data_vietnam_ssi*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "DTZ", "T20", "PT", "S"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"src/**" = ["E501"]  # the moved vendor texts are long lines
+"tests/**" = ["S101", "T201", "RUF015", "E501", "PT018", "S603"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+strict = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"
