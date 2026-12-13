@@ -282,3 +282,27 @@ def test_the_source_writes_the_dataset_format() -> None:
         datetime(2024, 3, 31, tzinfo=UTC),
     )
     check_source(VietnamSource, http=mock_http(vietnam_handler()), request=request)
+
+
+@pytest.mark.parametrize(("market", "minute"), [("hose", (7, 45)), ("upcom", (8, 0))])
+def test_a_daily_bar_ends_at_its_markets_close(
+    settings: Settings, market: str, minute: tuple[int, int]
+) -> None:
+    downloads.run_download(
+        settings,
+        {
+            "source": "vietnam",
+            "market": market,
+            "symbols": ["FPT"],
+            "interval": "1d",
+            "start": "2024-03-01",
+            "end": "2024-03-31",
+            "dataset_id": "vn",
+        },
+        http=mock_http(vietnam_handler()),
+    )
+    ends = pl.read_parquet(settings.data_dir / "vn.parquet")["datetime"].to_list()
+    assert ends[:2] == [
+        datetime(2024, 3, 4, *minute, tzinfo=UTC),
+        datetime(2024, 3, 5, *minute, tzinfo=UTC),
+    ]
