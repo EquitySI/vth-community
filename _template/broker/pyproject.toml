@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vth-broker-example"
+version = "0.1.0"
+description = "A broker connector for vth: the template to copy and rename. It talks to no venue."
+readme = "README.md"
+requires-python = ">=3.11"
+# Empty on purpose: the core (`vector-trading`) is already in the environment that runs vth.
+# Add `httpx` here when your connector talks to a real venue.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point, in the group of a broker connector. The value is the Connector subclass (or a
+# list of them, or a zero-argument function that returns those).
+[project.entry-points."vector_trading.connectors"]
+example = "vth_broker_example:TemplateConnector"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). A connector that
+# trades receives the credentials of the account, so `credentials` names every field it asks for.
+# This template talks to no venue: `venue.invalid` never resolves.
+[tool.vth]
+kind = "connector"
+contract_revision = 2
+hosts = ["api.venue.invalid"]
+sends = "Nothing: this template keeps a fake account in memory and contacts no host."
+credentials = ["API_KEY", "API_SECRET"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
