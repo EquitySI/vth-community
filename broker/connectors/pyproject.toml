@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vector-trading-connectors"
+version = "0.1.0"
+description = "Live-trading venue connectors for vector-trading, one subpackage per venue."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# `vector-trading` is not on PyPI: install it with `make install-core`.
+dependencies = [
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+]
+
+# The single entry point. `connectors()` imports each venue subpackage that exists and
+# returns its CONNECTOR class. Never add a per-venue entry point here.
+[project.entry-points."vector_trading.connectors"]
+cn = "vector_trading_connectors:connectors"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "connector"
+contract_revision = 2
+hosts = [
+    "api.binance.com",
+    "api-gcp.binance.com",
+    "api1.binance.com",
+    "api2.binance.com",
+    "api3.binance.com",
+    "api4.binance.com",
+    "api.bybit.com",
+    "openapi.dnse.com.vn",
+    "openapi.okx.com",
+    "fc-tradeapi.ssi.com.vn",
+]
+sends = "Signed order, cancel, balance, fill and quote requests (symbols, sizes, prices and your account queries) to the live venue hosts listed above."
+credentials = ["API_KEY", "API_SECRET", "PASSPHRASE", "CONSUMER_ID", "CONSUMER_SECRET", "PRIVATE_KEY"]
+
+[tool.setuptools.packages.find]
+include = ["vector_trading_connectors*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed", "fixtures/*", "NOTES.md"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["*.md", "docs/venue-template"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "DTZ", "T20", "PT", "S"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "T201", "RUF015", "E501", "PT018", "S603", "S101"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+strict = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests", "vector_trading_connectors"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"
+markers = [
+    "network: calls a real venue sandbox by hand (excluded from make check)",
+]

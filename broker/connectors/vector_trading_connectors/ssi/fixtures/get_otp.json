@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v2/Trading/GetOTP",
+    "body": {
+      "consumerID": "<consumer-id>",
+      "consumerSecret": "<consumer-secret>"
+    }
+  },
+  "response": {
+    "http": 200,
+    "body": {
+      "message": "Success",
+      "status": 200
+    }
+  }
+}

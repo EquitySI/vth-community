@@ -1,0 +1,145 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require the core credential
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: bash scripts/require_core_token.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The core is private and unpublished: installed from this exact commit.
+      # Pin:     b9f88d8bd2e6f875ed53dca5753a318942fb42b0 -> b9f88d8
+      # Subject: feat(exe-06): load external execution algorithms through the Spec 35 section 12 seam
+      # This is the first main commit with the external algorithm loader: discover_algos,
+      # lint_algo, and the OrderType and TimeInForce exports of vector_trading.services.execution,
+      # on top of the ExecutionAlgo seam, the frozen models and execution/testing.py. A bump must keep
+      # EXEC_CONTRACT_REVISION = 1 or update this package's contract_revision in the same PR.
+      # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
+      - name: Install core at pinned SHA b9f88d8
+        env:
+          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
+        run: |
+          trap 'echo "::error title=Core install failed::CORE_TOKEN is set, but the core could not be installed at the pinned commit (token expired or without read access to the core repository, or the commit is gone). This is not a failure of the code in this repository."' ERR
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/"
+          pip install "vector-trading @ git+https://github.com/EquitySI/vth@b9f88d8bd2e6f875ed53dca5753a318942fb42b0"
+      - name: Verify the installed core carries the execution contract
+        run: |
+          python - <<'PY'
+          import importlib.metadata
+          import json
+          import pathlib
+
+          distribution = importlib.metadata.distribution("vector-trading")
+          raw = distribution.read_text("direct_url.json")
+          if raw is None:
+              raise SystemExit("vector-trading was not installed from the pinned git URL")
+          commit = json.loads(raw)["vcs_info"]["commit_id"]
+          pin = pathlib.Path("CORE_REVISION").read_text(encoding="utf-8").strip()
+          if commit != pin:
+              raise SystemExit(f"core pin mismatch: installed {commit}, CORE_REVISION {pin}")
+
+          import vector_trading.services.execution as execution
+
+          if execution.EXEC_CONTRACT_REVISION != 1:
+              raise SystemExit(
+                  "stale core pin: EXEC_CONTRACT_REVISION is "
+                  f"{execution.EXEC_CONTRACT_REVISION!r}, not 1; bump the pin and this "
+                  "package's contract_revision together."
+              )
+          for name in (
+              "ExecutionAlgo",
+              "ParentOrder",
+              "Slice",
+              "Decision",
+              "Snapshot",
+              "ParentState",
+              "ScriptedSource",
+              "FakeClock",
+              "run_algo",
+              "OrderType",
+              "TimeInForce",
+              "discover_algos",
+              "lint_algo",
+          ):
+              if not hasattr(execution, name):
+                  raise SystemExit(f"stale core pin: execution.{name} is missing")
+          print("core pin ok:", commit, "revision", execution.EXEC_CONTRACT_REVISION)
+          PY
+      - name: Core works without this package (the acceptance line)
+        run: |
+          cd "$RUNNER_TEMP"
+          python - <<'PY'
+          import importlib.util
+          from datetime import UTC, datetime, timedelta
+          from decimal import Decimal
+
+          if importlib.util.find_spec("vector_trading_exec") is not None:
+              raise SystemExit("vector-trading-exec is installed; the acceptance line needs it absent")
+
+          from vector_trading.connectors.models import Constraints, Side
+          from vector_trading.services.execution import (
+              ParentOrder,
+              Snapshot,
+              Window,
+              get_algo,
+              run_algo,
+          )
+
+          constraints = Constraints(
+              symbol="BTCUSDT",
+              tick_size=Decimal("0.01"),
+              step_size=Decimal("0.001"),
+              min_qty=Decimal("0.001"),
+              max_qty=Decimal("1000"),
+              min_notional=Decimal("0"),
+          )
+          start = datetime(2026, 1, 5, 9, tzinfo=UTC)
+          window = Window(start, start + timedelta(hours=1))
+          order = ParentOrder(
+              parent_id="ci-1",
+              account="fake:main",
+              symbol="BTCUSDT",
+              side=Side.BUY,
+              qty=Decimal("1"),
+              limit_price=None,
+              window=window,
+              algo="market",
+              options={},
+          )
+          snapshot = Snapshot(
+              at=start,
+              constraints=constraints,
+              quote=None,
+              history=(),
+              reference_price=Decimal("100"),
+          )
+          decisions = run_algo(get_algo("market"), order, [snapshot])
+          if len(decisions) != 1 or type(decisions[0]).__name__ != "Send":
+              raise SystemExit(f"core's market algorithm did not send: {decisions!r}")
+          print("core execution works with vector-trading-exec absent")
+          PY
+      - run: pip install -e ".[dev]"
+      - run: env -u VT_HOME -u VT_ALPHAS_DIR -u VT_CONNECTORS make check
