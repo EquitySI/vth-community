@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vth-data-example"
+version = "0.1.0"
+description = "A data source for vth: the template to copy and rename."
+readme = "README.md"
+requires-python = ">=3.11"
+# Empty on purpose: `vth plugins install` builds with --no-deps. The core (`vector-trading`) is
+# already in the environment that runs vth.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point, in the group of a data source. The value is the Source subclass (or a tuple or
+# list of them, or a zero-argument function that returns those).
+[project.entry-points."vector_trading.sources"]
+example = "vth_data_example:TemplateSource"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+# `hosts` is a declaration you and the reader review, not a wall. `api.vendor.invalid` is a name
+# that never resolves: replace it with the hosts your source really contacts.
+[tool.vth]
+kind = "source"
+contract_revision = 1
+hosts = ["api.vendor.invalid"]
+sends = "The symbols you download and the time range, to api.vendor.invalid."
+credentials = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
