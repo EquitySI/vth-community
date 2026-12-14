@@ -1,0 +1,103 @@
+{
+  "schema": "vth.plugin.catalog.v1",
+  "plugins": [
+    {
+      "name": "vector-trading-connectors",
+      "kind": "connector",
+      "folder": "broker/connectors",
+      "title": "Venue connectors",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "35f30156b10c330eaeaf379d06aeb91c439fd0cd",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "name": "vector-trading-exec",
+      "kind": "execution",
+      "folder": "execution/exec",
+      "title": "Execution algorithms",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "35f30156b10c330eaeaf379d06aeb91c439fd0cd",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "name": "vth-data-bybit",
+      "kind": "source",
+      "folder": "data/bybit",
+      "title": "Bybit data source",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "name": "vth-data-dex",
+      "kind": "source",
+      "folder": "data/dex",
+      "title": "DEX data source",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "name": "vth-data-hyperliquid",
+      "kind": "source",
+      "folder": "data/hyperliquid",
+      "title": "Hyperliquid data source",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "name": "vth-data-okx",
+      "kind": "source",
+      "folder": "data/okx",
+      "title": "OKX data source",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "name": "vth-data-vietnam-ssi",
+      "kind": "source",
+      "folder": "data/vietnam-ssi",
+      "title": "Vietnam SSI data source",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "yanked": false
+        }
+      ]
+    }
+  ]
+}
