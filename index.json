@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v1",
-  "revision": 1,
-  "generated_at": "2026-12-14T12:37:38Z",
+  "revision": 2,
+  "generated_at": "2026-12-14T13:36:39Z",
   "plugins": [
     {
       "id": "equitysi.connectors",
@@ -125,6 +125,22 @@
         {
           "version": "0.1.0",
           "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "yanked": false
+        }
+      ]
+    },
+    {
+      "id": "equitysi/yahoo-chart",
+      "owner": "equitysi",
+      "name": "yahoo-chart",
+      "title": "Yahoo chart",
+      "kind": "js",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/equitysi/yahoo-chart/1.0.0",
           "yanked": false
         }
       ]
