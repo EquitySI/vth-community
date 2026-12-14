@@ -1,36 +1,92 @@
-.PHONY: install-core install install-connectors install-exec install-data check check-catalog check-connectors check-exec check-data test
+.PHONY: install install-core install-js install-legacy install-connectors install-exec install-data \
+	check check-all check-catalog check-entries check-legacy check-connectors check-exec check-data \
+	build new test
 
-# The core is private and unpublished. Point VT_CORE_PATH at a vector-trading checkout. CI pins one
-# commit per package (broker/connectors: the NEXT-12 split; execution/exec: CORE_REVISION); one
-# checkout that carries both pins' contracts serves a local `make check`.
+PYTHON ?= python
+
+# The core is public: install it from EquitySI/vth at the commit in CORE_REVISION, with no
+# credential (VT_CORE_PATH=<a checkout> installs that checkout instead). It carries the checker
+# (vector_trading.extensions.check), the catalog parser and the id rules the scripts import. The
+# connectors and exec jobs in CI pin their own commit; the data job uses CORE_REVISION.
+CORE_REVISION := $(shell cat CORE_REVISION)
+
+# Every tool `make check-all` needs: the core, pytest, and jsdom for the plugin mock host.
+install: install-core install-js
+
 install-core:
-	pip install -e "$${VT_CORE_PATH:?set VT_CORE_PATH to a vector-trading checkout}"
+ifdef VT_CORE_PATH
+	$(PYTHON) -m pip install -e "$(VT_CORE_PATH)" "pytest>=8"
+else
+	GIT_TERMINAL_PROMPT=0 $(PYTHON) -m pip install "vector-trading @ git+https://github.com/EquitySI/vth@$(CORE_REVISION)" "pytest>=8"
+endif
+
+# jsdom at the version scripts/js-host/package-lock.json pins, with no install script run.
+install-js:
+	cd scripts/js-host && npm ci --ignore-scripts --no-audit --no-fund
 
 # The five source packages (Spec 41 section 7), one folder each under data/.
 DATA := okx bybit hyperliquid dex vietnam-ssi
 
-install: install-connectors install-exec install-data
+# The legacy packages and their dev tools, editable, for `make check-legacy`.
+install-legacy: install-connectors install-exec install-data
 
 install-connectors:
-	pip install -e "broker/connectors[dev]"
+	$(PYTHON) -m pip install -e "broker/connectors[dev]"
 
 install-exec:
-	pip install -e "execution/exec[dev]"
+	$(PYTHON) -m pip install -e "execution/exec[dev]"
 
 install-data:
-	for d in $(DATA); do pip install -e "data/$$d[dev]" || exit 1; done
+	for d in $(DATA); do $(PYTHON) -m pip install -e "data/$$d[dev]" || exit 1; done
 
-# Every package's own gate, one after the other: lint, format, types, then the network-free suite.
-# The catalog comes first: it needs only node and git, no core, and it is the fast one.
-check: check-catalog check-connectors check-exec check-data
+# The ref a pull request is compared with: BASE, else origin/main, else main. An empty BASE or the
+# all-zero `before` of a first push means the default.
+ifeq ($(filter-out 0000000000000000000000000000000000000000,$(strip $(BASE))),)
+override BASE := $(shell git rev-parse -q --verify origin/main >/dev/null 2>&1 && echo origin/main || echo main)
+endif
 
-# index.json, the package catalog (PLG-12): its shape, every commit (reachable from main, the
-# folder's pyproject.toml has that name and version) and the rule that an existing line is never
-# edited except `yanked`. CATALOG_BASE is the ref or commit holding the catalog an edit is
-# compared with; unset, it is origin/main (else main). Needs a checkout with main's history.
+# index.json and every entry folder (scripts/validate_catalog.py): the catalog as the core parses
+# it, every package commit (reachable from main, the folder's pyproject.toml has that name and
+# version), the entry template of each entry, the edits since BASE (index.json only flips
+# `yanked`, a released version folder never changes) and, with AUTHOR=<login>, that the author
+# owns every changed path. Then the generator's check (scripts/build_catalog.py --check): every
+# version released at BASE has its line. Then the scripts' own tests. Needs main's history.
 check-catalog:
-	node scripts/validate-catalog.js index.json $(if $(CATALOG_BASE),--base $(CATALOG_BASE))
-	node --test tests/validate-catalog.test.js
+	$(PYTHON) scripts/validate_catalog.py --base "$(BASE)" $(if $(AUTHOR),--author "$(AUTHOR)")
+	$(PYTHON) scripts/build_catalog.py --check --ref "$(BASE)"
+	$(PYTHON) -m pytest tests scripts/tests -q -p no:cacheprovider
+
+# One entry (TYPE=<type> ENTRY=<folder>), else the catalog and every entry changed since BASE
+# (committed or not; every template when the checker changed). STATIC=1 runs no entry code.
+check:
+ifdef ENTRY
+	$(PYTHON) scripts/check_entry.py --type "$(TYPE)" --entry "$(ENTRY)" $(if $(STATIC),--static)
+else
+	$(MAKE) check-catalog
+	$(PYTHON) scripts/check_entry.py --changed "$(BASE)" $(if $(STATIC),--static)
+endif
+
+# Everything, as the final gate: the catalog, every entry and template checked and built, and the
+# legacy packages' own gates (make install-legacy first).
+check-all: check-catalog check-entries build check-legacy
+
+check-entries:
+	$(PYTHON) scripts/check_entry.py --all $(if $(STATIC),--static)
+
+# Build one entry (TYPE=<type> ENTRY=<folder>) as `vth plugins install` will, else every one.
+build:
+ifdef ENTRY
+	$(PYTHON) scripts/build_entry.py --type "$(TYPE)" --entry "$(ENTRY)"
+else
+	$(PYTHON) scripts/build_entry.py --all
+endif
+
+# A new entry from its template: make new TYPE=data OWNER=<login> SLUG=<slug>.
+new:
+	$(PYTHON) scripts/new_entry.py --type "$(TYPE)" --owner "$(OWNER)" --slug "$(SLUG)"
+
+# The seven legacy packages' own gates: lint, format, types, then the network-free suite.
+check-legacy: check-connectors check-exec check-data
 
 check-connectors:
 	$(MAKE) -C broker/connectors check

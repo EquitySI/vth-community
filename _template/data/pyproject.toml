@@ -2,36 +2,39 @@
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+# The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
 [project]
-name = "vth-data-example"
+name = "kimnt93.demo-feed"
 version = "0.1.0"
-description = "A data source for vth: the template to copy and rename."
-readme = "README.md"
+description = "A data source for vth: daily bars of one vendor."
+license = "MIT"
 requires-python = ">=3.11"
-# Empty on purpose: `vth plugins install` builds with --no-deps. The core (`vector-trading`) is
-# already in the environment that runs vth.
+# Empty on purpose: `vth plugins install` builds with --no-deps. The core (`vector-trading`, with
+# polars and its Http) is already in the environment that runs vth.
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0.0"]
 
-# One entry point, in the group of a data source. The value is the Source subclass (or a tuple or
-# list of them, or a zero-argument function that returns those).
+# One entry point in the group of a data source; the value is inside the package's own import path.
 [project.entry-points."vector_trading.sources"]
-example = "vth_data_example:TemplateSource"
+kimnt93-demo-feed = "vth.community_kimnt93.demo_feed:VendorSource"
 
-# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
-# `hosts` is a declaration you and the reader review, not a wall. `api.vendor.invalid` is a name
-# that never resolves: replace it with the hosts your source really contacts.
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). `hosts` names
+# every host the source contacts (api.vendor.example never resolves: put your vendor's here);
+# `adjusted` says whether the prices are adjusted for splits and dividends.
 [tool.vth]
 kind = "source"
 contract_revision = 1
-hosts = ["api.vendor.invalid"]
-sends = "The symbols you download and the time range, to api.vendor.invalid."
+hosts = ["api.vendor.example"]
+sends = "The symbols you download and the time range, to api.vendor.example."
 credentials = []
+adjusted = false
 
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["vth.community_kimnt93.demo_feed*"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

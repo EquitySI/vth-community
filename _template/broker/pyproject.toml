@@ -2,36 +2,37 @@
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+# The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
 [project]
-name = "vth-broker-example"
+name = "kimnt93.demo-broker"
 version = "0.1.0"
-description = "A broker connector for vth: the template to copy and rename. It talks to no venue."
-readme = "README.md"
+description = "A broker connector for vth: an in-memory venue to start from."
+license = "MIT"
 requires-python = ">=3.11"
-# Empty on purpose: the core (`vector-trading`) is already in the environment that runs vth.
-# Add `httpx` here when your connector talks to a real venue.
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0.0"]
+dev = ["pytest>=8.0.0", "pytest-asyncio>=0.23"]
 
-# One entry point, in the group of a broker connector. The value is the Connector subclass (or a
-# list of them, or a zero-argument function that returns those).
+# One entry point in the group of a broker connector; the value is inside the package's own
+# import path.
 [project.entry-points."vector_trading.connectors"]
-example = "vth_broker_example:TemplateConnector"
+kimnt93-demo-broker = "vth.community_kimnt93.demo_broker:VenueConnector"
 
 # The manifest `vth plugins install` shows before it installs (Spec 41 section 5). A connector that
 # trades receives the credentials of the account, so `credentials` names every field it asks for.
-# This template talks to no venue: `venue.invalid` never resolves.
+# This template talks to no venue: api.broker.example never resolves.
 [tool.vth]
 kind = "connector"
 contract_revision = 2
-hosts = ["api.venue.invalid"]
+hosts = ["api.broker.example"]
 sends = "Nothing: this template keeps a fake account in memory and contacts no host."
 credentials = ["API_KEY", "API_SECRET"]
 
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["vth.community_kimnt93.demo_broker*"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

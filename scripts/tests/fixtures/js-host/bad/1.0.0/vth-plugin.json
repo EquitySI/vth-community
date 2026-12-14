@@ -1,0 +1,12 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "bad",
+  "title": "Bad",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "chart",
+  "host_api": 1,
+  "permissions": [],
+  "connect": [],
+  "sends": "Nothing."
+}

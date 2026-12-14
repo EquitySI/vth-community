@@ -1,0 +1,13 @@
+{
+  "name": "vth-community-js-host",
+  "private": true,
+  "description": "The mock host that runs a JS plugin offline in jsdom for make check (Spec 41 section 17).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  }
+}

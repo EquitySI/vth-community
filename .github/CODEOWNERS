@@ -1,0 +1,31 @@
+# Who reviews what (Spec 41 section 17). The ownership rule itself is a check:
+# scripts/validate_catalog.py fails a pull request whose author does not own every changed path
+# (`<kind>/<owner>...` belongs to that login, the rest to .github/MAINTAINERS).
+
+# The repository, the catalog (written only by the catalog workflow) and the official entries.
+*                          @EquitySI/maintainers
+/index.json                @EquitySI/maintainers
+/.github/                  @EquitySI/maintainers
+/plugins/equitysi/         @EquitySI/maintainers
+/profiles/equitysi/        @EquitySI/maintainers
+/datasets/equitysi/        @EquitySI/maintainers
+/data/equitysi.*/          @EquitySI/maintainers
+/execution/equitysi.*/     @EquitySI/maintainers
+/broker/equitysi.*/        @EquitySI/maintainers
+
+# The seven legacy packages are official (owner equitysi).
+/broker/connectors/        @EquitySI/maintainers
+/execution/exec/           @EquitySI/maintainers
+/data/bybit/               @EquitySI/maintainers
+/data/dex/                 @EquitySI/maintainers
+/data/hyperliquid/         @EquitySI/maintainers
+/data/okx/                 @EquitySI/maintainers
+/data/vietnam-ssi/         @EquitySI/maintainers
+
+# Community owners: each owner's paths to that login (add a block when an owner's first entry lands).
+/plugins/kimnt93/          @kimnt93
+/profiles/kimnt93/         @kimnt93
+/datasets/kimnt93/         @kimnt93
+/data/kimnt93.*/           @kimnt93
+/execution/kimnt93.*/      @kimnt93
+/broker/kimnt93.*/         @kimnt93

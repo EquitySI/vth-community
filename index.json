@@ -1,11 +1,17 @@
 {
   "schema": "vth.plugin.catalog.v1",
+  "revision": 1,
+  "generated_at": "2026-12-14T12:37:38Z",
   "plugins": [
     {
+      "id": "equitysi.connectors",
+      "owner": "equitysi",
+      "slug": "connectors",
       "name": "vector-trading-connectors",
-      "kind": "connector",
-      "folder": "broker/connectors",
       "title": "Venue connectors",
+      "kind": "connector",
+      "tier": "official",
+      "folder": "broker/connectors",
       "latest": "0.1.0",
       "versions": [
         {
@@ -16,10 +22,14 @@
       ]
     },
     {
+      "id": "equitysi.exec",
+      "owner": "equitysi",
+      "slug": "exec",
       "name": "vector-trading-exec",
-      "kind": "execution",
-      "folder": "execution/exec",
       "title": "Execution algorithms",
+      "kind": "execution",
+      "tier": "official",
+      "folder": "execution/exec",
       "latest": "0.1.0",
       "versions": [
         {
@@ -30,10 +40,14 @@
       ]
     },
     {
+      "id": "equitysi.bybit",
+      "owner": "equitysi",
+      "slug": "bybit",
       "name": "vth-data-bybit",
-      "kind": "source",
-      "folder": "data/bybit",
       "title": "Bybit data source",
+      "kind": "source",
+      "tier": "official",
+      "folder": "data/bybit",
       "latest": "0.1.0",
       "versions": [
         {
@@ -44,10 +58,14 @@
       ]
     },
     {
+      "id": "equitysi.dex",
+      "owner": "equitysi",
+      "slug": "dex",
       "name": "vth-data-dex",
-      "kind": "source",
-      "folder": "data/dex",
       "title": "DEX data source",
+      "kind": "source",
+      "tier": "official",
+      "folder": "data/dex",
       "latest": "0.1.0",
       "versions": [
         {
@@ -58,10 +76,14 @@
       ]
     },
     {
+      "id": "equitysi.hyperliquid",
+      "owner": "equitysi",
+      "slug": "hyperliquid",
       "name": "vth-data-hyperliquid",
-      "kind": "source",
-      "folder": "data/hyperliquid",
       "title": "Hyperliquid data source",
+      "kind": "source",
+      "tier": "official",
+      "folder": "data/hyperliquid",
       "latest": "0.1.0",
       "versions": [
         {
@@ -72,10 +94,14 @@
       ]
     },
     {
+      "id": "equitysi.okx",
+      "owner": "equitysi",
+      "slug": "okx",
       "name": "vth-data-okx",
-      "kind": "source",
-      "folder": "data/okx",
       "title": "OKX data source",
+      "kind": "source",
+      "tier": "official",
+      "folder": "data/okx",
       "latest": "0.1.0",
       "versions": [
         {
@@ -86,10 +112,14 @@
       ]
     },
     {
+      "id": "equitysi.vietnam-ssi",
+      "owner": "equitysi",
+      "slug": "vietnam-ssi",
       "name": "vth-data-vietnam-ssi",
-      "kind": "source",
-      "folder": "data/vietnam-ssi",
       "title": "Vietnam SSI data source",
+      "kind": "source",
+      "tier": "official",
+      "folder": "data/vietnam-ssi",
       "latest": "0.1.0",
       "versions": [
         {

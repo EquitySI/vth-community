@@ -1,114 +1,163 @@
 # vth-community
 
-VTH community packages: data sources, execution algorithms and brokers, one folder per package.
-
-This repository is private. The core (`EquitySI/vth`) names no repository; a person installs a
-package from here by typing the URL (Spec 37 section 2, Spec 41 section 7).
+The community catalog of vth: data sources, execution algorithms, brokers, JS plugins, market
+profiles and dataset recipes, one folder per entry, and `index.json`, the one catalog the core
+reads (Spec 41 sections 15 and 17). The repository is public; so is the core, `EquitySI/vth`.
 
 ## Layout
 
 ```text
-data/<name>/        pyproject.toml  src/vth_data_<name>/   tests/    # kind source
-execution/<name>/   pyproject.toml  src/vth_exec_<name>/   tests/    # kind execution
-broker/<name>/      pyproject.toml  src/vth_broker_<name>/ tests/    # kind connector
+index.json                         the catalog, written only by the catalog workflow on main
+data/<owner>.<slug>/               a data source (kind source)          pyproject.toml src/ tests/
+execution/<owner>.<slug>/          an execution algorithm               pyproject.toml src/ tests/
+broker/<owner>.<slug>/             a broker connector (kind connector)  pyproject.toml src/ tests/
+plugins/<owner>/<name>/<version>/  a JS plugin (kind js)                vth-plugin.json index.html ...
+profiles/<owner>/<name>/<version>/ a market profile                     profile.yaml
+datasets/<owner>/<name>/<version>/ a dataset recipe                     dataset.json
+_template/<type>/                  a filled example of each type: `make new` copies it
+mk/entry.mk                        the commands of one entry; each entry's Makefile includes it
+scripts/                           the generator, the checks, `make new` and `make build`
+scripts/js-host/                   the jsdom mock host a plugin is loaded in, offline
+CORE_REVISION                      the core commit every check runs on
+AGENTS.md                          how an agent works in this repository
 ```
 
-| Folder | Distribution | Kind | Came from |
+`<owner>` is the author's GitHub login, lower case. `equitysi` is the official owner: only the
+maintainers (`.github/MAINTAINERS`) publish under it, and its entries show **Official**; every
+other owner's entries show **Community**. `vth` and the other reserved names belong to nobody. A
+package's id is `<owner>.<slug>` and it imports as `vth.community_<owner>.<slug>` (`-` turned into
+`_`); a plugin, profile or dataset is `<owner>/<name>`, and each of its versions is a folder that
+never changes once released.
+
+The seven packages that predate the namespace keep their folders, distribution names and
+versions, and are owned by `equitysi`:
+
+| Folder | Distribution | Kind | Id |
 |---|---|---|---|
-| `broker/connectors` | `vector-trading-connectors` (binance, bybit, dnse, okx, ssi) | `connector` | `EquitySI/vth-connector-contrib`, with history |
-| `execution/exec` | `vector-trading-exec` (iceberg) | `execution` | `EquitySI/vth-exec-contrib`, with history |
-| `data/okx` | `vth-data-okx` (`okx`) | `source` | core `vector_trading/services/sources/okx.py` |
-| `data/bybit` | `vth-data-bybit` (`bybit`) | `source` | core `.../sources/bybit.py` |
-| `data/hyperliquid` | `vth-data-hyperliquid` (`hyperliquid`) | `source` | core `.../sources/hyperliquid.py` |
-| `data/dex` | `vth-data-dex` (`dex`) | `source` | core `.../sources/dex.py` |
-| `data/vietnam-ssi` | `vth-data-vietnam-ssi` (`vietnam`) | `source` | core `.../sources/vietnam.py` |
+| `broker/connectors` | `vector-trading-connectors` (binance, bybit, dnse, okx, ssi) | `connector` | `equitysi.connectors` |
+| `execution/exec` | `vector-trading-exec` (iceberg) | `execution` | `equitysi.exec` |
+| `data/okx` | `vth-data-okx` (`okx`) | `source` | `equitysi.okx` |
+| `data/bybit` | `vth-data-bybit` (`bybit`) | `source` | `equitysi.bybit` |
+| `data/hyperliquid` | `vth-data-hyperliquid` (`hyperliquid`) | `source` | `equitysi.hyperliquid` |
+| `data/dex` | `vth-data-dex` (`dex`) | `source` | `equitysi.dex` |
+| `data/vietnam-ssi` | `vth-data-vietnam-ssi` (`vietnam`) | `source` | `equitysi.vietnam-ssi` |
 
-The five source packages are the sources that left the core (COM-09). `vietnam-ssi` keeps the
-source id `vietnam`, because the datasets already downloaded name that id in their sidecar; the
-folder and the distribution say which vendor it is (SSI iboard). Core keeps `binance`, `yahoo`,
-`tradingview`, `dnse` and `synthetic`. Install one with
-`vth plugins install vth-data-<name> --url <this repository's URL> --folder data/<name>`.
+Each keeps its own `README.md`, `AGENTS.md`, `CHANGELOG.md` and `pyproject.toml`; the `[tool.vth]`
+table is the manifest `vth plugins install` shows (Spec 41 section 5). Read a folder's
+`AGENTS.md` before you change it. Their entry files (cover, screenshots, description) come with
+PLG-31; until then they are in `PENDING_ENTRIES` (`scripts/build_catalog.py`).
 
-The two moved packages keep their distribution names and their code, so every existing install and
-Spec 36 stay true. Each folder keeps its own `README.md`, `AGENTS.md`, `CHANGELOG.md` and
-`pyproject.toml`; the `[tool.vth]` table in that `pyproject.toml` is the manifest `vth plugins
-install` shows (Spec 41 section 5). Read a folder's `AGENTS.md` before you change it.
+## Add an entry
+
+1. Start it from its template, at the repository root:
+   `make new TYPE=<execution|data|broker|plugin|profile|dataset> OWNER=<login> SLUG=<slug>`. It
+   copies `_template/<type>/` to `data|execution|broker/<login>.<slug>/` or
+   `plugins|profiles|datasets/<login>/<slug>/` and writes your identity in the files and the
+   package folder. Each template carries an agent skill,
+   `.agents/skills/<type>-developer/SKILL.md`: the contract, the built-ins to prefer, the
+   checks and the definition of done.
+2. Write the code or the manifest, and the entry files every entry has (Spec 41 section 17):
+   `entry.json` (title, summary, tags with `vth-community`, license, support URL, alt texts),
+   `DESCRIPTION.txt` (plain text, 8000 characters at most), `CHANGELOG.md` (a `## <version>`
+   section for every version), `assets/cover.webp` and 2 to 6 screenshots, each exactly 1280x720,
+   WebP, PNG or JPEG (cover 300 KB, screenshot 400 KB at most; no SVG, no animation). The
+   template's own images and texts are placeholders: `make check` fails on them (ENT-PLACEHOLDER)
+   until each is your own.
+3. `make check` in the entry's folder (or `make check TYPE=<type> ENTRY=<folder>` at the root)
+   until it passes, then `make build`.
+4. Open a pull request from a branch that touches only your path. Its author must be the owner
+   of every path it changes. Do not edit `index.json`.
+5. On merge, the catalog workflow adds your version's line to `index.json`.
 
 ## Catalog
 
-`index.json` is the catalog of the packages (schema `vth.plugin.catalog.v1`, Spec 41 section 15). It is what
-`vth plugins install <name> [--version V]` reads to find the versions of a package and the commit
-that holds each. One entry per package: `name`, `kind` (`source`, `execution`, `connector`),
-`folder`, `title`, `latest` and `versions`, each `{version, commit, yanked}`. Every package is at
-`0.1.0` and each has that one line, with the commit that holds it.
+`index.json` (schema `vth.plugin.catalog.v1`) lists every entry: `id`, `owner`, `name`, `title`,
+`kind`, `tier` (derived from the owner), `latest`, every version with its locator (a package's
+`commit`, a copy kind's `folder`) and `yanked`, and the entry fields (`summary`, `tags`,
+`license`, `support_url`, `cover` and `screenshots` with their sha256 and size, `hosts`,
+`permissions`). It also has `revision` (one more at every write) and `generated_at`.
 
-```json
-{"name": "vth-data-okx", "kind": "source", "folder": "data/okx", "title": "OKX data source",
- "latest": "0.1.0", "versions": [{"version": "0.1.0", "commit": "<40 hex>", "yanked": false}]}
-```
+**Only the `catalog` workflow writes it.** On every push to `main` it runs
+`python scripts/build_catalog.py`, which appends a line for each newly released version (a
+package: the commit on `main` whose `pyproject.toml` first carries that version; a copy kind: the
+new version folder), recomputes `latest`, refreshes the entry fields, adds one to `revision`,
+sets `generated_at`, checks the result with the core's `parse_catalog` and commits it with the
+built-in `GITHUB_TOKEN`. A pull request may change `index.json` only to flip `yanked`.
 
 ### Release a version
 
-1. Change the package, bump `[project].version` in its `pyproject.toml` (and its `CHANGELOG.md`),
-   and merge the pull request. The release commit is the commit on `main` that merges it; it must hold the
-   package at the new version.
-2. In the next pull request, add one line to the package's `versions` with that version and that
-   commit, and set `latest` to it. `latest` is not a free choice: it is the highest version that is
-   neither a prerelease (`-rc.1`) nor yanked, and the validator fails any other value.
-3. `make check-catalog` must pass. A commit is added to the catalog only after it is on `main`,
-   so a version cannot name a commit that is not reachable from `main`.
+* A package: bump `[project].version` in its `pyproject.toml`, add the `## <version>` section to
+  its `CHANGELOG.md`, merge. The release commit is the commit on `main` that carries the version.
+* A plugin, profile or dataset: add a new `<version>/` folder (never edit a released one) and its
+  changelog section, merge.
 
 ### Yank a bad version
 
-Never delete or edit its line. Set `"yanked": true` on it and, if it was `latest`, point `latest`
-at the highest release that is not yanked in the same pull request. A yanked version is never
+Never delete or edit its line. In a pull request, set `"yanked": true` on it and, if it was
+`latest`, set `latest` to the highest release that is not yanked. A yanked version is never
 `latest`; it installs only when a person names it with `--version`.
 
-### What `make check-catalog` checks
+## Checks
 
-`node scripts/validate-catalog.js index.json` exits 0 when the catalog is valid and 1 when it is
-not (2 on a usage error). It reads `index.json` and git, nothing else; it opens no network
-connection and writes no file.
-
-- the shape: the schema, no unknown or repeated key, a `kind` that matches the `folder`
-  (`data/`, `execution/`, `broker/`), versions as `major.minor.patch[-pre]`, a 40-hex `commit`,
-  no repeated version or commit;
-- at each version's commit, `<folder>/pyproject.toml` has the entry's `name`, that `version`, and
-  `[tool.vth] kind` equal to the entry's `kind`;
-- every commit exists and is reachable from `main` (`origin/main`, else `main`; `--main REF`);
-- an existing line is never edited except `yanked`, and no line or package is removed, compared
-  with the catalog at the base (`origin/main`, else `main`; `--base REF`, or `CATALOG_BASE` for
-  `make`); a first catalog has nothing to compare with;
-- `latest` is a version, is not yanked, and is the highest non-prerelease non-yanked version.
-
-`tests/validate-catalog.test.js` runs these rules against small git repositories it builds in a
-temporary folder (`node --test tests/validate-catalog.test.js`). It needs Node 20 or newer and a
-checkout with the history of `main` (CI fetches all of it).
-
-## Check
-
-The core (`vector-trading`) is private and not on PyPI: install it from a checkout first.
+The checks import the core's own rules (`vector_trading.extensions`: the checker, the catalog
+parser, the id rules, the entry template), so they exist once. Install the core from the public
+repository at the commit in `CORE_REVISION` (no credential), and jsdom for the plugin host:
 
 ```bash
-export VT_CORE_PATH=<path to a vector-trading checkout>
-make install-core && make install     # install also installs the five data/<name> packages
-make check              # the catalog, then every package: ruff, ruff format, mypy, pytest
-make check-catalog      # index.json only: node and git, no core needed
-make check-connectors   # broker/connectors only
-make check-exec         # execution/exec only
-make check-data         # the five data/<name> packages
-make test               # pytest broker/connectors execution/exec -q
+make install                                  # the core and pytest, and jsdom (npm ci)
+VT_CORE_PATH=<a vth checkout> make install-core
+make check TYPE=data ENTRY=data/<login>.<slug> # one entry (STATIC=1: run none of its code)
+make check                                    # the catalog, and every entry changed since BASE
+make build TYPE=data ENTRY=data/<login>.<slug> # build it as `vth plugins install` does
+make new TYPE=data OWNER=<login> SLUG=<slug>    # a new entry from its template
+make install-legacy && make check-all         # everything, the legacy packages' gates included
 ```
 
-`pytest.ini` and `conftest.py` at the root let one `pytest` process run both suites: both packages
-have a `tests/harness.py` and a `tests/test_package.py`, and the hook gives each package its own
-`harness` while its tests import. Inside a package folder pytest still uses that package's own
-`pyproject.toml`.
+`make check TYPE=<type> ENTRY=<folder>` (`scripts/check_entry.py`) runs, on one entry:
 
-CI (`.github/workflows/check.yml`) runs a `catalog` job (no secret) and one job per package on the core commit that package pins
-(`broker/connectors` and `execution/exec` pin different commits). The package jobs need the `CORE_TOKEN`
-secret, a token that can read `EquitySI/vth`.
+* the core checker, `python -m vector_trading.extensions.check` (entry, manifest, syntax,
+  contract, hard-coded hosts and orders, secrets; each finding names its rule);
+* the entry's own tests: `pytest` for a package, `node --test` for a plugin;
+* for a plugin, every version in the mock host (`scripts/js-host/host.mjs`): jsdom, offline, the
+  host's own shim and fixture answers. It fails when the page throws, does not call
+  `vth.ui.setStatus` with a valid state within 2 s, calls a host method its permissions do not
+  open, or uses fetch, WebSocket, XMLHttpRequest, EventSource, sendBeacon, `import()` or
+  `window.open` to an origin `connect` does not list.
 
-The `.github/workflows/` and `scripts/` folders inside `broker/connectors` and `execution/exec` are
-the old repositories' own files, kept unchanged so the history reads straight through; GitHub runs
-only the workflow at the root of this repository.
+A template is checked as the entry of its example identity, where the placeholder rule does not
+apply. The seven legacy packages keep their own gates (`make check-legacy`); the core checker
+does not judge them yet. Without `ENTRY`, `make check` checks every entry a path changed since
+`BASE` touches (committed or not), and every template when the checker changed. `make build`
+(`scripts/build_entry.py`) installs a package with the installer's own command into a stage and
+loads every entry point in a new process, and parses every version of a copy kind.
+
+`make check-catalog` runs:
+
+* `python scripts/validate_catalog.py --base <BASE> [--author <AUTHOR>]`: `index.json` as the
+  core parses it; each package version's commit exists, is reachable from `main` and holds the
+  folder's `pyproject.toml` with that name, version and kind; every line has its folder; every
+  entry folder has a valid owner and name (no reserved owner) and passes the entry template
+  (except `PENDING_ENTRIES` without `entry.json`); no entry file still holds a template
+  placeholder; no file is over 5 MB; and, since `BASE` (default `origin/main`), `index.json` only
+  flips `yanked` and no released version folder changes. With `AUTHOR=<login>` (CI sets the pull
+  request's author) every changed path must belong to the author: `<kind>/<owner>...` to that
+  login, `equitysi` paths and every other path to a login of `.github/MAINTAINERS` as it is at
+  the base;
+* `python scripts/build_catalog.py --check --ref <BASE>`: every version released at `BASE` has
+  its line and `index.json` is what the generator writes;
+* `pytest tests scripts/tests`: the rules above on small git repositories built in a temporary
+  folder, and `make new`, `make check` and the mock host on copies of the templates.
+
+Each exits 0 when valid and 1 when not, one line per problem. They run `git` read-only and open
+no network connection.
+
+CI (`.github/workflows/check.yml`) runs the checks job (`make check` with the pull request's
+base and author, then `make check-entries build`) and one job per legacy package. Every job
+installs the core from the public `EquitySI/vth` at a pinned commit
+(`.github/actions/install-core` caches the build by `CORE_REVISION`) and needs no secret; every
+workflow but `catalog` has `permissions: contents: read`.
+
+`pytest.ini` and `conftest.py` at the root let one `pytest` process run both legacy package suites
+(`make test`). The `.github/workflows/` and `scripts/` folders inside `broker/connectors` and
+`execution/exec` are the old repositories' own files, kept so the history reads straight through;
+GitHub runs only the workflows at the root of this repository.
