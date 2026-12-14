@@ -1,7 +1,8 @@
 name: check
 
 # One job per package, each on the core commit its own pin names (the two pins differ).
-# Local: `make check` runs both packages' gates; `make check-connectors` and `make check-exec` one each.
+# Local: `make check` runs every gate; `make check-catalog`, `make check-connectors` and
+# `make check-exec` one each.
 
 on:
   push:
@@ -17,6 +18,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Needs no core and no secret: node and git only. It reads the whole history, because the
+  # validator proves every catalog commit is reachable from main.
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check index.json
+        env:
+          # The catalog an edit is compared with: the pull request's base, or the commit before
+          # a push. Empty on the first push of a branch, then the validator uses origin/main.
+          CATALOG_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: make check-catalog
+
   connectors:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
