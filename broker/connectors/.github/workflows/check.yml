@@ -21,14 +21,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Require the core credential
-        env:
-          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
-        run: bash scripts/require_core_token.sh
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # The core is private and unpublished: installed from this exact commit.
+      # The core is installed from the public repository at this exact commit, with no credential.
       # Pin:     82e3c31bf6992099f4fe4fae2720219a67103f50 -> e2b119a98b6b14fce8192494c4ffa093513a5503
       # Subject: docs(next-12): describe the sandbox connectors in specs and the guide
       # Bump this SHA in the same PR as a breaking core contract change; the next step proves
@@ -40,16 +36,10 @@ jobs:
       # check of a live order) and the four venue bases and `wire.py` modules these connectors
       # import. Do not pin backwards: core before it registers its sandbox classes under the
       # venue ids, so these connectors' own descriptors would be refused as disagreeing halves.
-      # Note: needs a token able to read EquitySI/vth (CORE_TOKEN secret).
       - name: Install core at pinned SHA e2b119a
         env:
-          CORE_TOKEN: ${{ secrets.CORE_TOKEN }}
-        run: |
-          trap 'echo "::error title=Core install failed::CORE_TOKEN is set, but the core could not be installed at the pinned commit (token expired or without read access to the core repository, or the commit is gone). This is not a failure of the code in this repository."' ERR
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="url.https://x-access-token:${CORE_TOKEN}@github.com/.insteadOf"
-          export GIT_CONFIG_VALUE_0="https://github.com/"
-          pip install "vector-trading @ git+https://github.com/EquitySI/vth@e2b119a98b6b14fce8192494c4ffa093513a5503"
+          GIT_TERMINAL_PROMPT: "0"
+        run: pip install "vector-trading @ git+https://github.com/EquitySI/vth@e2b119a98b6b14fce8192494c4ffa093513a5503"
       - name: Verify the core carries the connector split
         run: |
           python - <<'PY'

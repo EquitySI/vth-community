@@ -1,0 +1,6 @@
+# The maintainers of EquitySI/vth-community: one GitHub login per line, lower case.
+# A login listed here may change the official paths (every path under `equitysi`, the seven legacy
+# package folders) and the repository itself (.github/, scripts/, Makefile, _template/ ...).
+# scripts/validate_catalog.py reads this file at the pull request's base, so a pull request cannot
+# add its own author. CODEOWNERS makes @EquitySI/maintainers review every change to it.
+kimnt93
