@@ -14,8 +14,12 @@ broker/<owner>.<slug>/             a broker connector (kind connector)  pyprojec
 plugins/<owner>/<name>/<version>/  a JS plugin (kind js)                vth-plugin.json index.html ...
 profiles/<owner>/<name>/<version>/ a market profile                     profile.yaml
 datasets/<owner>/<name>/<version>/ a dataset recipe                     dataset.json
-_template/<type>/                  a filled example of each type, to copy
-scripts/                           build_catalog.py (the generator), validate_catalog.py (the checks)
+_template/<type>/                  a filled example of each type: `make new` copies it
+mk/entry.mk                        the commands of one entry; each entry's Makefile includes it
+scripts/                           the generator, the checks, `make new` and `make build`
+scripts/js-host/                   the jsdom mock host a plugin is loaded in, offline
+CORE_REVISION                      the core commit every check runs on
+AGENTS.md                          how an agent works in this repository
 ```
 
 `<owner>` is the author's GitHub login, lower case. `equitysi` is the official owner: only the
@@ -45,18 +49,25 @@ PLG-31; until then they are in `PENDING_ENTRIES` (`scripts/build_catalog.py`).
 
 ## Add an entry
 
-1. Copy the template of your type into your own path: `_template/<type>/` to
-   `data|execution|broker/<login>.<slug>/` or `plugins|profiles|datasets/<login>/<name>/`, and
-   rename the example owner (`kimnt93`) and slug in the files and the package folder.
+1. Start it from its template, at the repository root:
+   `make new TYPE=<execution|data|broker|plugin|profile|dataset> OWNER=<login> SLUG=<slug>`. It
+   copies `_template/<type>/` to `data|execution|broker/<login>.<slug>/` or
+   `plugins|profiles|datasets/<login>/<slug>/` and writes your identity in the files and the
+   package folder. Each template carries an agent skill,
+   `.agents/skills/<type>-developer/SKILL.md`: the contract, the built-ins to prefer, the
+   checks and the definition of done.
 2. Write the code or the manifest, and the entry files every entry has (Spec 41 section 17):
    `entry.json` (title, summary, tags with `vth-community`, license, support URL, alt texts),
    `DESCRIPTION.txt` (plain text, 8000 characters at most), `CHANGELOG.md` (a `## <version>`
    section for every version), `assets/cover.webp` and 2 to 6 screenshots, each exactly 1280x720,
    WebP, PNG or JPEG (cover 300 KB, screenshot 400 KB at most; no SVG, no animation). The
-   template's own images and texts are placeholders the checks refuse outside `_template/`.
-3. Open a pull request from a branch that touches only your path. Its author must be the owner
+   template's own images and texts are placeholders: `make check` fails on them (ENT-PLACEHOLDER)
+   until each is your own.
+3. `make check` in the entry's folder (or `make check TYPE=<type> ENTRY=<folder>` at the root)
+   until it passes, then `make build`.
+4. Open a pull request from a branch that touches only your path. Its author must be the owner
    of every path it changes. Do not edit `index.json`.
-4. On merge, the catalog workflow adds your version's line to `index.json`.
+5. On merge, the catalog workflow adds your version's line to `index.json`.
 
 ## Catalog
 
@@ -88,16 +99,37 @@ Never delete or edit its line. In a pull request, set `"yanked": true` on it and
 
 ## Checks
 
-The checks import the core's own rules (`vector_trading.extensions`: the catalog parser, the id
-rules, the entry template), so they exist once. Install the core first, from the public
-repository at the pinned commit (no credential):
+The checks import the core's own rules (`vector_trading.extensions`: the checker, the catalog
+parser, the id rules, the entry template), so they exist once. Install the core from the public
+repository at the commit in `CORE_REVISION` (no credential), and jsdom for the plugin host:
 
 ```bash
-make install-core       # or VT_CORE_PATH=<a vth checkout> make install-core
-make install            # the seven packages, for their own gates
-make check              # the catalog checks, then every package's gate
-make check-catalog      # the catalog checks only
+make install                                  # the core and pytest, and jsdom (npm ci)
+VT_CORE_PATH=<a vth checkout> make install-core
+make check TYPE=data ENTRY=data/<login>.<slug> # one entry (STATIC=1: run none of its code)
+make check                                    # the catalog, and every entry changed since BASE
+make build TYPE=data ENTRY=data/<login>.<slug> # build it as `vth plugins install` does
+make new TYPE=data OWNER=<login> SLUG=<slug>    # a new entry from its template
+make install-legacy && make check-all         # everything, the legacy packages' gates included
 ```
+
+`make check TYPE=<type> ENTRY=<folder>` (`scripts/check_entry.py`) runs, on one entry:
+
+* the core checker, `python -m vector_trading.extensions.check` (entry, manifest, syntax,
+  contract, hard-coded hosts and orders, secrets; each finding names its rule);
+* the entry's own tests: `pytest` for a package, `node --test` for a plugin;
+* for a plugin, every version in the mock host (`scripts/js-host/host.mjs`): jsdom, offline, the
+  host's own shim and fixture answers. It fails when the page throws, does not call
+  `vth.ui.setStatus` with a valid state within 2 s, calls a host method its permissions do not
+  open, or uses fetch, WebSocket, XMLHttpRequest, EventSource, sendBeacon, `import()` or
+  `window.open` to an origin `connect` does not list.
+
+A template is checked as the entry of its example identity, where the placeholder rule does not
+apply. The seven legacy packages keep their own gates (`make check-legacy`); the core checker
+does not judge them yet. Without `ENTRY`, `make check` checks every entry a path changed since
+`BASE` touches (committed or not), and every template when the checker changed. `make build`
+(`scripts/build_entry.py`) installs a package with the installer's own command into a stage and
+loads every entry point in a new process, and parses every version of a copy kind.
 
 `make check-catalog` runs:
 
@@ -113,13 +145,17 @@ make check-catalog      # the catalog checks only
   the base;
 * `python scripts/build_catalog.py --check --ref <BASE>`: every version released at `BASE` has
   its line and `index.json` is what the generator writes;
-* `pytest tests`: the rules above on small git repositories built in a temporary folder.
+* `pytest tests scripts/tests`: the rules above on small git repositories built in a temporary
+  folder, and `make new`, `make check` and the mock host on copies of the templates.
 
 Each exits 0 when valid and 1 when not, one line per problem. They run `git` read-only and open
 no network connection.
 
-CI (`.github/workflows/check.yml`) runs the catalog job and one job per package; every job
-installs the core from the public `EquitySI/vth` at a pinned commit and needs no secret.
+CI (`.github/workflows/check.yml`) runs the checks job (`make check` with the pull request's
+base and author, then `make check-entries build`) and one job per legacy package. Every job
+installs the core from the public `EquitySI/vth` at a pinned commit
+(`.github/actions/install-core` caches the build by `CORE_REVISION`) and needs no secret; every
+workflow but `catalog` has `permissions: contents: read`.
 
 `pytest.ini` and `conftest.py` at the root let one `pytest` process run both legacy package suites
 (`make test`). The `.github/workflows/` and `scripts/` folders inside `broker/connectors` and

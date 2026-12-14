@@ -1,9 +1,10 @@
 name: check
 
-# The catalog job, then one job per package, each on the core commit its own pin names. Every
-# job installs the core from the public EquitySI/vth repository at a pinned commit; no job needs
-# a secret. Local: `make check` runs every gate; `make check-catalog`, `make check-connectors`,
-# `make check-exec` and `make check-data` one each.
+# The checks job (the catalog, every entry the pull request changes, then every entry and
+# template checked and built), then one job per legacy package: connectors and exec on the core
+# commit their own pin names, data on CORE_REVISION. Every job installs the core from the public EquitySI/vth repository at a pinned
+# commit; no job needs a secret. Local: `make check`, `make check-all`; `make check-connectors`,
+# `make check-exec` and `make check-data` one legacy package each.
 
 on:
   push:
@@ -19,33 +20,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The catalog and every entry folder (scripts/validate_catalog.py, scripts/build_catalog.py),
-  # with the rules of the core: the core is installed from the public repository at the pinned
-  # commit of the Makefile, with no credential. It reads the whole history, because the validator
-  # proves every catalog commit is reachable from main.
-  catalog:
+  # The catalog and the entries (scripts/validate_catalog.py, scripts/build_catalog.py,
+  # scripts/check_entry.py, scripts/build_entry.py) with the rules of the core, installed from the
+  # public repository at CORE_REVISION with no credential. It reads the whole history, because the
+  # validator proves every catalog commit is reachable from main. A pull request's entry code runs
+  # here (its contract, its tests, a plugin in the jsdom mock host) with a read-only token.
+  checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/install-core
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          python-version: "3.12"
-      - name: Install the core from the public repository (no secret)
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-        run: make install-core && pip install pytest
-      - name: Check index.json, the entries, and the pull request's edits and author
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: scripts/js-host/package-lock.json
+      - name: Install jsdom for the plugin mock host (no install script runs)
+        run: make install-js
+      - name: Check index.json, the entries the change touches, and its edits and author
         env:
           # The base an edit is compared with: the pull request's base, or the commit before a
           # push (empty on the first push of a branch: then origin/main).
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           # The pull request's author owns every path it changes (empty on a push).
           AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: make check-catalog
+        run: make check
+      - name: Check and build every entry and template
+        run: make check-entries build
 
   connectors:
     runs-on: ubuntu-24.04
@@ -285,20 +290,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      # The core is installed from the public repository at this exact commit, with no credential.
-      # Pin:     6109273512ec22416740525b2321a704b6a548e6 -> 6109273
-      # Subject: feat(COM-04): install a package by folder name, and vth plugins js-install (#778)
-      # This is the first main commit that holds the whole source contract the five data/<name>
-      # packages use: Source.contract_revision, extensions.testing.check_source,
-      # extensions.manifest.parse_package_manifest and the entry-point group
-      # `vector_trading.sources` (Spec 41). Bump it with a contract change, never backwards.
-      - name: Install core at pinned SHA 6109273
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-        run: pip install "vector-trading @ git+https://github.com/EquitySI/vth@6109273512ec22416740525b2321a704b6a548e6"
+      # The core at CORE_REVISION (28857a9), from the public repository with no credential and the
+      # cached build of the checks job. The five data/<name> packages need the source contract
+      # (Source.contract_revision, extensions.testing.check_source,
+      # extensions.manifest.parse_package_manifest, the group `vector_trading.sources`, Spec 41)
+      # and services.markets.available(), which the former pin 6109273 lacks: its run stopped at
+      # the CORE_TOKEN step, so the gap never showed. Bump CORE_REVISION forward, never back.
+      - uses: ./.github/actions/install-core
       - name: Verify the installed core carries the source contract
         run: |
           python - <<'PY'
@@ -310,7 +308,13 @@ jobs:
               raise SystemExit(f"stale core pin: SOURCE_CONTRACT_REVISION is {SOURCE_CONTRACT_REVISION}, not 1")
           if ENTRY_POINT_GROUP != "vector_trading.sources":
               raise SystemExit(f"stale core pin: the source group is {ENTRY_POINT_GROUP!r}")
-          for module, name in ((testing, "check_source"), (manifest, "parse_package_manifest")):
+          from vector_trading.services import markets
+
+          for module, name in (
+              (testing, "check_source"),
+              (manifest, "parse_package_manifest"),
+              (markets, "available"),
+          ):
               if not hasattr(module, name):
                   raise SystemExit(f"stale core pin: {module.__name__}.{name} is missing")
           print("core contract ok: source revision 1, check_source, manifest parser")
