@@ -72,11 +72,6 @@ _OLD_CI: Final = (
     f"{_MONEY}; the old repository's own CI file, kept so its history reads through (README); "
     "GitHub runs only this repository's root workflows, and it reaches nothing at check time"
 )
-_ENTRY_LIST: Final = (
-    "the core checker checks the entry point's target as one class, but this package's entry "
-    "point is a function that returns its classes (the form the core's loader accepts); "
-    "the core rule needs to call it"
-)
 _TEST_VALUE: Final = f"{_MONEY}; a value of a test beside the code, never requested"
 
 
@@ -107,7 +102,6 @@ KNOWN: Final = {
             ("HC-URL", ".github/workflows/check.yml", "names https://github.com,"),
             ("HC-URL", "scripts/check_head.sh", "names https://github"),
         ),
-        ("CON-CONNECTOR", "src", "it is not a subclass of Connector.", _ENTRY_LIST),
         *_known_lines(
             _TEST_VALUE,
             ("HC-URL", "vector_trading_connectors/binance/test_binance.py",
@@ -171,12 +165,6 @@ KNOWN: Final = {
             _OLD_CI,
             ("HC-URL", ".github/workflows/check.yml", "names https://github.com,"),
             ("HC-URL", "scripts/check_head.sh", "names https://github"),
-        ),
-        (
-            "CON-ALGO",
-            "src",
-            "execution algorithm package 'builtins' declares the name NoneType",
-            _ENTRY_LIST,
         ),
     ),
     "data/dex": (
