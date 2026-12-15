@@ -22,7 +22,8 @@ Files: <version>/vth-plugin.json, <version>/index.html, <version>/main.js, <vers
 
 - `vth-plugin.json`: `schema: "vth.plugin.v1"`, `name` (the folder's name), `version` (the
   folder's), `entry`, `host_api: 1`, `permissions`, `connect` and `sends`.
-- The host injects `window.vth`: `hello()`, `market.datasets()`, `market.history(q)`,
+- The host injects `window.vth`: `hello()` (`{host_api, theme, owner, name, version}`),
+  `market.datasets()`, `market.history(q)`,
   `market.subscribe(q, onBar)` and `market.unsubscribe(id)` (all need `market.read`), plus
   `ui.setTitle(text)`, `ui.setStatus({state, detail})` with state `running` or `disconnected`,
   and `ui.setQuery(params)`.
@@ -77,6 +78,22 @@ screenshots, WebP, PNG or JPEG, 1280x720 each, cover at most 300 KB, each screen
 
 Its rules are listed with their fixtures in the core (`vector_trading/extensions/rules.py`). Each
 finding names its rule, file and line. Fix the cause; there is no ignore comment.
+
+## Release a version
+
+1. Copy the newest version folder to the next one, `<next version>/`, beside it: a released
+   folder never changes.
+2. Set `version` in `<next version>/vth-plugin.json` to the folder's name, then change the copy.
+3. Add a `## <next version>` section to CHANGELOG.md, newest first.
+4. `make check` (it loads every version in the mock host), then a pull request. On merge the
+   catalog workflow adds the version's line to `index.json`; a person updates with
+   `vth plugins install <owner>/<name>` and rolls back with
+   `vth plugins js-use <owner>/<name> <version>`.
+
+## Try it in vth
+
+`vth plugins js-install <owner>/<name> --path plugins/<owner>/<name>/<version>`, typed in a
+terminal, installs one version folder; the plugin opens at `/plugins/<owner>/<name>`.
 
 ## Commands
 
