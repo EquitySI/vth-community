@@ -17,7 +17,7 @@ package version follows Semantic Versioning.
   force and every other capability are unchanged, as are signing, order mapping, the fills cursor
   and the host tables.
 - The CI core pin is `e2b119a` (NEXT-12), and CI checks the split: core's sandbox connectors are
-  `<venue>-sandbox` and `KNOWN_LIVE` names this distribution. A core older than the pin is not
+  `{venue}-sandbox` and `KNOWN_LIVE` names this distribution. A core older than the pin is not
   supported. An account made before the split with `SANDBOX` is served by core's sandbox connector.
 
 ### Added
@@ -35,8 +35,8 @@ package version follows Semantic Versioning.
 - The core repository is `EquitySI/vth` (CI installs it from there at the same pin) and the core
   command is `vth`.
 - The package ships **live halves only**. `binance`, `okx` and `dnse` are now
-  `<V>Live(<V>Base)`: each imports the base and the wire mapping from core
-  (`vector_trading.connectors.venues.<venue>`), declares `environments=(LIVE,)`,
+  `{V}Live({V}Base)`: each imports the base and the wire mapping from core
+  (`vector_trading.connectors.venues.{venue}`), declares `environments=(LIVE,)`,
   `base_urls[LIVE]` and `contract_revision = 2`, and inherits the complete `hosts` and
   `sandbox_headers` table (C14). Descriptors stay byte-identical to the core halves.
 - The live halves declare the touch they inherit: `binance`, `okx` and `dnse` publish

@@ -50,6 +50,7 @@ from build_catalog import (
     Found,
     Tree,
     WorkTree,
+    built_in_profile,
     check_ref,
     discover,
     git,
@@ -98,6 +99,17 @@ def _copy_line(work: Tree, line: dict[str, Any]) -> list[str]:
         folder = version.get("folder")
         if folder is not None and work.read(f"{folder}/{manifest}") is None:
             out.append(f"{line_id(line)} {version['version']}: the folder {folder} is missing.")
+        market = version.get("built_in")
+        if market is not None:
+            owner, name = line_id(line).split("/", 1)
+            entry = f"profiles/{owner}/{name}"
+            if built_in_profile(owner, name) != market:
+                out.append(
+                    f"{line_id(line)} {version['version']}: built_in {market} is not the core "
+                    f"profile {entry} stands for."
+                )
+            elif work.read(f"{entry}/entry.json") is None:
+                out.append(f"{line_id(line)} {version['version']}: {entry}/entry.json is missing.")
     return out
 
 
@@ -183,7 +195,9 @@ def _entry_files(work: Tree, item: Found) -> list[str]:
     if "entry.json" not in files and item.id in PENDING_ENTRIES:
         return []
     try:
-        entries.check_entry(item.kind, files, item.versions, base=item.path)
+        entries.check_entry(
+            item.kind, files, item.versions, built_in=item.built_in is not None, base=item.path
+        )
     except ConfigError as exc:
         return [f"{item.path}: {exc}"]
     return []

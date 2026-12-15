@@ -9,7 +9,11 @@ One generator for every kind. It reads the entries at the git ref ``REF`` (defau
   carries it (the first commit of the first-parent history of ``REF`` whose ``pyproject.toml``
   has that version: on ``main``, the merge commit that released it);
 * ``plugins|profiles|datasets/<owner>/<name>/<version>/``: a copy kind; each version folder that
-  holds its manifest (``vth-plugin.json``, ``profile.yaml``, ``dataset.json``) is a version.
+  holds its manifest (``vth-plugin.json``, ``profile.yaml``, ``dataset.json``) is a version;
+* ``profiles/equitysi/<name>/`` with no version folder, where ``<name>`` with ``-`` read as ``_``
+  is the ``market_id`` of a profile the core ships: a built-in profile. Its one version,
+  ``BUILT_IN_VERSION``, has the locator ``built_in: <market_id>`` and no folder (Spec 41
+  section 17: a built-in profile has no ``profile.yaml``, so no copy can drift from the core).
 
 It keeps every line of the existing ``index.json`` as it is (a line is only ever appended; a
 pull request may flip ``yanked``), appends a line for every version that has none, recomputes
@@ -29,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import importlib.resources
 import json
 import os
 import shutil
@@ -57,18 +62,12 @@ COPY_TOPS: Final = {"plugins": "js", "profiles": "profile", "datasets": "dataset
 MANIFEST_OF: Final = {"js": "vth-plugin.json", "profile": "profile.yaml", "dataset": "dataset.json"}
 
 #: Entries allowed to lack their entry files (``entry.json``, ``DESCRIPTION.txt``,
-#: ``CHANGELOG.md``, cover and screenshots) until PLG-31 writes them and empties this list. An
-#: entry listed here that has an ``entry.json`` is checked in full.
-PENDING_ENTRIES: Final = (
-    "equitysi.connectors",
-    "equitysi.exec",
-    "equitysi.bybit",
-    "equitysi.dex",
-    "equitysi.hyperliquid",
-    "equitysi.okx",
-    "equitysi.vietnam-ssi",
-    "equitysi/yahoo-chart",
-)
+#: ``CHANGELOG.md``, cover and screenshots) for now. PLG-31 wrote them for every entry and emptied
+#: it; an entry listed here that has an ``entry.json`` is checked in full.
+PENDING_ENTRIES: Final[tuple[str, ...]] = ()
+
+#: The one version of a built-in profile entry (a built-in has exactly one, so it never changes).
+BUILT_IN_VERSION: Final = "1.0.0"
 
 _SOURCE_ID: Final = "vth-community"
 _GIT_TIMEOUT: Final = 120
@@ -192,6 +191,7 @@ class Found:
     slug: str
     legacy: bool = False
     versions: tuple[str, ...] = ()
+    built_in: str | None = None  # the market id of a built-in profile
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -222,6 +222,23 @@ def entry_folders(paths: Iterable[str]) -> tuple[dict[str, str], list[str]]:
     return folders, stray
 
 
+def core_profiles() -> frozenset[str]:
+    """The ``market_id`` of every profile the installed core ships (``vector_trading/profiles``)."""
+    folder = importlib.resources.files("vector_trading.profiles")
+    return frozenset(
+        item.name.removesuffix(".yaml") for item in folder.iterdir() if item.name.endswith(".yaml")
+    )
+
+
+def built_in_profile(owner: str, name: str) -> str | None:
+    """The ``market_id`` a profile entry ``<owner>/<name>`` stands for when it is a built-in: an
+    official entry whose name, ``-`` read as ``_``, is a profile of the core. ``None`` otherwise."""
+    market = name.replace("-", "_")
+    if owner != ids.MAINTAINER_OWNER or market not in core_profiles():
+        return None
+    return market
+
+
 def _project(tree: Tree, folder: str) -> dict[str, Any]:
     text = tree.text(f"{folder}/pyproject.toml")
     if text is None:
@@ -250,6 +267,10 @@ def find(tree: Tree, folder: str, kind: str) -> Found:
             if p.startswith(f"{folder}/") and p.endswith(f"/{manifest}") and p.count("/") == 4
         }
         found.versions = tuple(sorted((v for v in numbers if _is_version(v)), key=version_key))
+        if kind == "profile" and not found.versions and not found.problems:
+            found.built_in = built_in_profile(owner, name)
+            if found.built_in is not None:
+                found.versions = (BUILT_IN_VERSION,)
         return found
     top, base = folder.split("/")
     project = _project(tree, folder)
@@ -321,15 +342,14 @@ def latest_of(versions: list[dict[str, Any]]) -> str | None:
 
 
 def _hosts(tree: Tree, found: Found, latest: str | None) -> list[str]:
-    """The hosts of the latest version, as ``https://`` URLs (advisory; the install review reads
-    the manifest at the pinned commit). A plugin's ``wss://`` origins have no such form and are
-    left out of the line."""
+    """The hosts of the latest version (advisory; the install review reads the manifest at the
+    pinned commit): ``https://`` URLs, and for a plugin every origin of its ``connect``, its
+    ``wss://`` origins included (the core's listing takes them for a JS line)."""
     if found.copy and latest is not None:
         text = tree.text(f"{found.path}/{latest}/{MANIFEST_OF[found.kind]}") or ""
         try:
             if found.kind == "js":
-                origins = parse_js_manifest(text).connect
-                return sorted({o for o in origins if o.startswith("https://")})
+                return sorted(set(parse_js_manifest(text).connect))
             if found.kind == "dataset":
                 return sorted(set(parse_dataset(text).hosts))
         except ConfigError:
@@ -377,12 +397,19 @@ def _title(tree: Tree, found: Found, old: dict[str, Any]) -> str:
 
 def listing(tree: Tree, found: Found, versions: list[str]) -> dict[str, Any] | None:
     """The entry fields of the line (``entry.check_entry``), or ``None`` for a pending entry
-    without ``entry.json``. ``Failed`` when the entry breaks the template."""
+    without ``entry.json``. ``Failed`` when the entry breaks the template.
+
+    The generator writes what the folders hold; the gate on missing entry files is
+    ``validate_catalog.py`` and ``check_entry.py`` (``PENDING_ENTRIES``). So an entry without
+    ``entry.json`` has a line without the entry fields, as the lines of ``main`` before PLG-31 have,
+    and ``--check --ref <BASE>`` still reads such a base."""
     files = tree.under(found.path)
-    if "entry.json" not in files and found.id in PENDING_ENTRIES:
+    if "entry.json" not in files:
         return None
     try:
-        checked = entries.check_entry(found.kind, files, versions, base=found.path)
+        checked = entries.check_entry(
+            found.kind, files, versions, built_in=found.built_in is not None, base=found.path
+        )
     except ConfigError as exc:
         raise Failed(f"{found.path}: {exc}") from exc
     item = checked.listing
@@ -412,6 +439,9 @@ def build_line(
     versions: list[dict[str, Any]] = list(old.get("versions", []))
     known = {str(v.get("version")) for v in versions}
     for number in sorted(set(found.versions) - known, key=version_key):
+        if found.built_in is not None:
+            versions.append({"version": number, "built_in": found.built_in, "yanked": False})
+            continue
         if found.copy:
             versions.append(
                 {"version": number, "folder": f"{found.path}/{number}", "yanked": False}

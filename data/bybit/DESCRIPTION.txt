@@ -1,0 +1,17 @@
+Bybit is a data source for vth, id `bybit`: historical OHLCV bars of Bybit spot pairs and USDT linear perpetuals.
+
+It reads public market data only: no key, no login, no account. It reaches api.bybit.com and
+nothing else, and sends there the category, the symbols you ask for and the time range.
+
+Markets: spot-usdt (spot pairs quoted in USDT) and perp-usdt (USDT linear perpetuals).
+
+After `vth plugins install equitysi.bybit`, `vth sources list` lists `bybit` and the Datasets
+page offers it in a new download. A download runs the core's own download job: the core checks
+the request, pages through the history with retries and a rate limit, and writes a dataset in the
+core's format (UTC bar end, symbol, open, high, low, close, volume). A dataset already downloaded
+from `bybit` stays readable if the package is removed; refresh and new downloads need it.
+
+Prices are in USDT. Spot and perpetuals share symbols such as BTCUSDT; a panel names the perpetual BTCUSDT.PERP.
+
+It was part of the vth core and moved to this repository (COM-09). Its tests replay recorded
+answers and never open a socket. It places no order and reads no account.

@@ -1,0 +1,27 @@
+{
+  "schema": "vth.entry.v1",
+  "kind": "profile",
+  "title": "UPCOM stocks profile",
+  "summary": "UPCOM stocks: VND, board lot 100, long only, sessions to 15:00, 20 bps fees; liquidity is thin.",
+  "tags": [
+    "vietnam",
+    "stocks",
+    "upcom"
+  ],
+  "license": "MIT",
+  "support_url": "https://github.com/EquitySI/vth-community/issues",
+  "cover": {
+    "file": "assets/cover.webp",
+    "alt": "UPCOM stocks profile cover: sessions, fees and limits of vn_stock_upcom"
+  },
+  "screenshots": [
+    {
+      "file": "assets/shot-1.webp",
+      "alt": "The Profiles page with vn_stock_upcom selected: its market, orders and costs"
+    },
+    {
+      "file": "assets/shot-2.webp",
+      "alt": "The rules of vn_stock_upcom scrolled to costs, shorting, leverage and what is not modelled"
+    }
+  ]
+}

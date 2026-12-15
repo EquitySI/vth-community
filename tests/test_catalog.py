@@ -226,6 +226,20 @@ def test_an_unchanged_tree_writes_nothing(repo: Repo) -> None:
     assert (repo.path / "index.json").read_text() == before
 
 
+def test_an_entry_without_entry_files_is_listed_bare_and_refused_by_the_gate(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("entry.json", "DESCRIPTION.txt", "CHANGELOG.md", "assets"):
+        repo.remove(f"{PACKAGE}/{name}")
+    repo.commit("no entry files")
+    assert repo.build() == 0
+    line = {item["id"]: item for item in repo.catalog()["plugins"]}["kimnt93.feed"]
+    assert "summary" not in line and "cover" not in line
+    assert repo.build("--check") == 0
+    assert repo.validate() == 1
+    assert "entry.json is missing" in capsys.readouterr().out
+
+
 def _drop_cover(r: Repo) -> None:
     r.remove(f"{PLUGIN}/assets/cover.png")
 
@@ -410,3 +424,66 @@ def test_a_commit_not_on_main_fails(repo: Repo, capsys: pytest.CaptureFixture[st
     repo.set_catalog(document)
     assert repo.validate() == 1
     assert "is not reachable from main" in capsys.readouterr().out
+
+
+BUILT_IN = "profiles/equitysi/binance-spot"
+
+
+def test_a_built_in_profile_has_one_built_in_version_and_no_folder(repo: Repo) -> None:
+    profile = entry_files("profile", "Binance spot", ("1.0.0",))
+    repo.write(profile, BUILT_IN)
+    repo.commit("built-in profile")
+    assert repo.build() == 0
+    line = {x["id"]: x for x in repo.catalog()["plugins"]}["equitysi/binance-spot"]
+    assert line["kind"] == "profile" and line["tier"] == "official"
+    assert line["versions"] == [{"version": "1.0.0", "built_in": "binance_spot", "yanked": False}]
+    assert line["latest"] == "1.0.0"
+    repo.commit("catalog")
+    assert repo.validate() == 0
+    assert repo.build("--check") == 0
+
+
+def test_a_built_in_profile_never_holds_a_profile_yaml(repo: Repo) -> None:
+    repo.write(entry_files("profile", "Binance spot", ("1.0.0",)), BUILT_IN)
+    repo.commit("built-in profile")
+    assert repo.build() == 0
+    repo.commit("catalog")
+    repo.write({"profile.yaml": "market_id: binance_spot\n"}, BUILT_IN)
+    assert repo.validate() == 1
+
+
+def test_a_profile_entry_with_no_version_that_is_not_a_core_profile_has_no_line(
+    repo: Repo,
+) -> None:
+    repo.write(entry_files("profile", "Not a profile", ("1.0.0",)), "profiles/equitysi/nowhere")
+    repo.write(entry_files("profile", "Not official", ("1.0.0",)), "profiles/kimnt93/binance-spot")
+    repo.commit("two profiles without versions")
+    assert repo.build() == 0
+    ids = {x["id"] for x in repo.catalog()["plugins"]}
+    assert "equitysi/nowhere" not in ids and "kimnt93/binance-spot" not in ids
+
+
+def test_a_built_in_line_must_name_the_entry_s_core_profile(repo: Repo) -> None:
+    repo.write(entry_files("profile", "Binance spot", ("1.0.0",)), BUILT_IN)
+    repo.commit("built-in profile")
+    assert repo.build() == 0
+    document = repo.catalog()
+    for line in document["plugins"]:
+        if line["id"] == "equitysi/binance-spot":
+            line["versions"][0]["built_in"] = "binance_perp"
+    repo.set_catalog(document)
+    assert repo.validate() == 1
+
+
+def test_a_plugin_line_lists_its_wss_origins(repo: Repo) -> None:
+    manifest = json.loads(plugin_manifest("demo", "1.1.0"))
+    manifest["connect"] = ["wss://stream.demo.example", "https://api.demo.example"]
+    repo.write({"1.1.0/vth-plugin.json": json.dumps(manifest)}, PLUGIN)
+    repo.write({"1.1.0/index.html": "<!doctype html><p>demo</p>\n"}, PLUGIN)
+    changelog = "# Changelog\n\n## 1.1.0\n\nA version.\n\n## 1.0.0\n\nA version.\n"
+    repo.write({"CHANGELOG.md": changelog}, PLUGIN)
+    repo.commit("1.1.0")
+    assert repo.build() == 0
+    line = {x["id"]: x for x in repo.catalog()["plugins"]}["kimnt93/demo"]
+    assert line["latest"] == "1.1.0"
+    assert line["hosts"] == ["https://api.demo.example", "wss://stream.demo.example"]

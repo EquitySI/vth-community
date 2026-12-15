@@ -1,0 +1,27 @@
+{
+  "schema": "vth.entry.v1",
+  "kind": "profile",
+  "title": "Binance spot profile",
+  "summary": "Binance spot, USDT quote, 10 bps fees, long only, trading every day around the clock.",
+  "tags": [
+    "crypto",
+    "binance",
+    "spot"
+  ],
+  "license": "MIT",
+  "support_url": "https://github.com/EquitySI/vth-community/issues",
+  "cover": {
+    "file": "assets/cover.webp",
+    "alt": "Binance spot profile cover: sessions, fees and limits of binance_spot"
+  },
+  "screenshots": [
+    {
+      "file": "assets/shot-1.webp",
+      "alt": "The Profiles page with binance_spot selected: its market, orders and costs"
+    },
+    {
+      "file": "assets/shot-2.webp",
+      "alt": "The rules of binance_spot scrolled to costs, shorting, leverage and what is not modelled"
+    }
+  ]
+}

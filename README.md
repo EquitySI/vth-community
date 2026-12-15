@@ -44,8 +44,8 @@ versions, and are owned by `equitysi`:
 
 Each keeps its own `README.md`, `AGENTS.md`, `CHANGELOG.md` and `pyproject.toml`; the `[tool.vth]`
 table is the manifest `vth plugins install` shows (Spec 41 section 5). Read a folder's
-`AGENTS.md` before you change it. Their entry files (cover, screenshots, description) come with
-PLG-31; until then they are in `PENDING_ENTRIES` (`scripts/build_catalog.py`).
+`AGENTS.md` before you change it. Each also has its entry files (`entry.json`, `DESCRIPTION.txt`,
+`CHANGELOG.md` and `assets/`), as every entry does.
 
 ## Add an entry
 
@@ -124,12 +124,18 @@ make install-legacy && make check-all         # everything, the legacy packages'
   open, or uses fetch, WebSocket, XMLHttpRequest, EventSource, sendBeacon, `import()` or
   `window.open` to an origin `connect` does not list.
 
-A template is checked as the entry of its example identity, where the placeholder rule does not
-apply. The seven legacy packages keep their own gates (`make check-legacy`); the core checker
-does not judge them yet. Without `ENTRY`, `make check` checks every entry a path changed since
-`BASE` touches (committed or not), and every template when the checker changed. `make build`
-(`scripts/build_entry.py`) installs a package with the installer's own command into a stage and
-loads every entry point in a new process, and parses every version of a copy kind.
+Every entry is checked as git publishes it: a copy of the files git tracks or would track, so
+caches and `*.egg-info` are left out. A template is checked as the entry of its example identity,
+where the placeholder rule does not apply. The seven legacy packages are judged by the core
+checker like any entry; their lint, types and tests run in their own gates (`make check-legacy`).
+A finding that no change of the entry may fix now (a released plugin version, the money-path
+packages, a core rule that needs a change) is a named exception in `KNOWN` of
+`scripts/check_entry.py`, with its reason; `make check` prints it as a note. Without `ENTRY`,
+`make check` checks every entry a path changed since `BASE` touches (committed or not), and every
+template when the checker changed. `make build` (`scripts/build_entry.py`) installs a package
+with the installer's own command into a stage and judges it with the core's public stage check
+(`vector_trading.services.plugin_stage.check_stage`: the stage rule, then every entry point
+loaded in a new process), and parses every version of a copy kind.
 
 `make check-catalog` runs:
 

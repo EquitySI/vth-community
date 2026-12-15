@@ -9,13 +9,16 @@ skips the placeholder rule (a path part named `_template`).
 
 from __future__ import annotations
 
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from build_catalog import ROOT
+from build_catalog import ROOT, built_in_profile, git
+from vector_trading.errors import ConfigError
 from vector_trading.extensions import ids
+from vector_trading.extensions.catalog import version_key
 
 #: The top folder of each type.
 TOP: Final = {
@@ -61,6 +64,22 @@ class Entry:
     def folder_name(self) -> str:
         """The entry's folder name where the core reads the identity from."""
         return f"{self.owner}.{self.name}" if self.type in PACKAGES else self.name
+
+
+def built_in(entry: Entry, root: Path = ROOT) -> str | None:
+    """The ``market_id`` of a built-in profile entry (``profiles/equitysi/<name>`` with no
+    version folder, its name a profile of the core: scripts/build_catalog.py), else ``None``."""
+    if entry.type != "profile" or entry.template:
+        return None
+    folder = root / entry.path
+    for child in folder.iterdir() if folder.is_dir() else ():
+        try:
+            version_key(child.name)
+        except ConfigError:
+            continue
+        if child.is_dir():
+            return None
+    return built_in_profile(entry.owner, entry.name)
 
 
 def entry_path(type_: str, owner: str, name: str) -> str:
@@ -111,11 +130,32 @@ def every_entry(root: Path = ROOT) -> list[Entry]:
 
 
 def stage(entry: Entry, root: Path, scratch: Path) -> Path:
-    """The folder the core checks for ``entry``: the entry itself, or for a template a copy at
+    """The folder the core checks for ``entry``: a copy, under ``scratch``, of the entry's files
+    that git tracks or would track (what a commit publishes; ignored files such as caches and
+    ``*.egg-info`` are left out), at the entry's own path; for a template, a copy at
     `<scratch>/_template/<top>/<the template's identity>`, where the core reads the identity
     from the path and skips the placeholder rule."""
     if not entry.template:
-        return root / entry.path
+        copy = scratch / entry.path
+        if copy.exists():
+            shutil.rmtree(copy)
+        done = git(
+            root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+            entry.path, check=False,
+        )  # fmt: skip
+        if done.returncode != 0:  # not a git checkout: every file of the folder
+            shutil.copytree(root / entry.path, copy, symlinks=True)
+            return copy
+        copy.mkdir(parents=True)
+        for raw in filter(None, done.stdout.split(b"\0")):
+            path = raw.decode("utf-8", "surrogateescape")
+            source, target = root / path, copy / path[len(entry.path) + 1 :]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if source.is_symlink():  # kept a link, so the checker's link rule sees it
+                os.symlink(os.readlink(source), target)
+            elif source.is_file():
+                shutil.copy2(source, target)
+        return copy
     parent = scratch / TEMPLATE_DIR / TOP[entry.type]
     if entry.type not in PACKAGES:
         parent = parent / entry.owner

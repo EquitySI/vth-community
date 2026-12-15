@@ -1,4 +1,8 @@
-# Unreleased
+# Changelog
+
+All notable changes to `vector-trading-exec`, newest first.
+
+## Unreleased
 
 - Changed: the core pin is `b9f88d8` (EXE-06, contract revision 1), which loads external
   algorithms; a test proves the core's `discover_algos()` finds `iceberg` through the entry point.
@@ -12,7 +16,7 @@
   at the same pinned commit, and the command is `vth` (the core keeps `pbt` as an alias until
   0.3.0). At the pinned core `aa92738`, `vth` is not yet a command: the core still installs `pbt`.
 
-# 0.1.0
+## 0.1.0
 
 - Add the `vector-trading-exec` distribution: `vector_trading_exec.algorithms()` and the single
   `xa` entry point in the `vector_trading.execution` group (Spec 35 §12).

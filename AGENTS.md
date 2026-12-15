@@ -40,7 +40,8 @@ for the layout and the catalog. A legacy package's folder (`broker/connectors`, 
 
 A finding names its rule (`ENT-*`, `MAN-*`, `SYN-*`, `CON-*`, `HC-*`, `SEC-*`), file and line.
 The rules live in the core (`vector_trading/extensions/rules.py`); fix the cause, there is no
-ignore comment. `CON-PLUGIN` is the community mock host's rule.
+ignore comment. `CON-PLUGIN` is the core's rule for a plugin's status calls; the community mock
+host reports what it sees when it runs the page under the same id.
 
 ## Done
 

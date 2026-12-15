@@ -3,12 +3,13 @@
     python scripts/build_entry.py --type data --entry data/<owner>.<slug>   # one entry
     python scripts/build_entry.py --all                                       # every entry
 
-A package (execution, data, broker) is installed with `pip install --no-deps --target <stage>`,
-the installer's own command; the stage must hold its one dist-info and the one top-level package
-its entry points name, and nothing else; then a new Python process loads every entry point from
-the stage, with the installer's own check (vector_trading.services.plugin_check). A copy kind
-(plugin, profile, dataset) has no artifact: every version's manifest must parse. Nothing is
-written to the repository. A legacy package keeps its own build (`make -C <folder> check`).
+A package (execution, data, broker, the seven legacy packages included) is installed with
+`pip install --no-deps --target <stage>`, the installer's own command; then the core's public
+stage check (`vector_trading.services.plugin_stage.check_stage`, the installer's two checks)
+judges the stage: it holds the package's one dist-info and its one import package and nothing
+else, and a new Python process loads every entry point of the kind from it. A copy kind (plugin,
+profile, dataset) has no artifact: every version's manifest must parse; a built-in profile's
+profile is the core's, loaded by the core. Nothing is written to the repository.
 
 Exit 0 when every build passed, 1 when one did not, 2 on a usage error.
 """
@@ -25,26 +26,19 @@ from typing import Final
 
 from build_catalog import ROOT
 from check_entry import _one
-from entries import PACKAGES, TOP, Entry, every_entry, stage
+from entries import PACKAGES, TOP, Entry, built_in, every_entry, stage
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import check
-from vector_trading.services import plugin_check
-from vector_trading.services.plugin_sources import _normalize
+from vector_trading.services.plugin_stage import check_stage
 
-#: The entry-point group of each manifest kind (`[tool.vth].kind`).
-GROUP: Final = {kind: group for group, kind in plugin_check.GROUP_KIND.items()}
-KIND: Final = plugin_check.MANIFEST_KIND
 _PIP_TIMEOUT: Final = 900
 
 
 def build_package(folder: Path, scratch: Path) -> list[str]:
     """What stops the package in ``folder`` from installing, or nothing."""
     project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
-    name = _normalize(str(project.get("project", {}).get("name", "")))
-    kind = project.get("tool", {}).get("vth", {}).get("kind")
-    if kind not in KIND:
-        return [f"[tool.vth].kind must be one of {', '.join(KIND)}; found {kind!r}."]
-    group = GROUP[KIND[kind]]
+    name = str(project.get("project", {}).get("name", ""))
+    kind = str(project.get("tool", {}).get("vth", {}).get("kind"))
     target = scratch / f"stage-{name}"
     done = subprocess.run(
         [
@@ -67,19 +61,25 @@ def build_package(folder: Path, scratch: Path) -> list[str]:
         return [
             "pip could not build it:\n    " + "\n    ".join(done.stderr.strip().splitlines()[-20:])
         ]
-    problem, version, _package = plugin_check._folder_stage_problem(name, group, target)
-    if problem is not None:
-        return [problem]
-    report = plugin_check._check(name, target, group)[name]
-    if report["status"] != "ok":
-        return [f"the installer's check finds it {report['status']}: {report['error']}"]
-    if report["version"] != version:
-        return [f"the check loaded {report['version']}, not the staged {version}."]
-    return []
+    try:
+        report = check_stage(name, target, kind=kind)
+    except ConfigError as exc:
+        return [f"[tool.vth].{exc}"]
+    return [] if report.ok else [f"the installer's stage check refuses it: {report.error}"]
 
 
-def build_copy(entry: Entry, folder: Path) -> list[str]:
-    """What stops a copy kind's versions from parsing, or nothing."""
+def build_copy(entry: Entry, folder: Path, root: Path = ROOT) -> list[str]:
+    """What stops a copy kind's versions from parsing, or nothing. A built-in profile's one
+    version is the core's own profile, read by the core's loader."""
+    market = built_in(entry, root)
+    if market is not None:
+        from vector_trading.services.profiles import BUILTIN_DIR, parse_profile
+
+        try:
+            parse_profile((BUILTIN_DIR / f"{market}.yaml").read_text(encoding="utf-8"))
+        except Exception as exc:  # the core's loader names every problem in its message
+            return [f"the core's built-in profile {market} does not load: {exc}"[:500]]
+        return []
     try:
         report = check.run(entry.type, folder, static=True, only="manifest")
     except ConfigError as exc:
@@ -89,12 +89,10 @@ def build_copy(entry: Entry, folder: Path) -> list[str]:
 
 def build_one(entry: Entry, root: Path, scratch: Path) -> tuple[list[str], list[str]]:
     """``(failures, notes)`` of building one entry."""
-    if entry.legacy:
-        return [], [f"a legacy package: `make -C {entry.path} check` builds and tests it."]
     folder = stage(entry, root, scratch)
     if entry.type in PACKAGES:
         return build_package(folder, scratch), []
-    return build_copy(entry, folder), []
+    return build_copy(entry, folder, root), []
 
 
 def main(argv: list[str] | None = None) -> int:
