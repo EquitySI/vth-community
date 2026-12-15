@@ -62,18 +62,9 @@ COPY_TOPS: Final = {"plugins": "js", "profiles": "profile", "datasets": "dataset
 MANIFEST_OF: Final = {"js": "vth-plugin.json", "profile": "profile.yaml", "dataset": "dataset.json"}
 
 #: Entries allowed to lack their entry files (``entry.json``, ``DESCRIPTION.txt``,
-#: ``CHANGELOG.md``, cover and screenshots) until PLG-31 writes them and empties this list. An
-#: entry listed here that has an ``entry.json`` is checked in full.
-PENDING_ENTRIES: Final = (
-    "equitysi.connectors",
-    "equitysi.exec",
-    "equitysi.bybit",
-    "equitysi.dex",
-    "equitysi.hyperliquid",
-    "equitysi.okx",
-    "equitysi.vietnam-ssi",
-    "equitysi/yahoo-chart",
-)
+#: ``CHANGELOG.md``, cover and screenshots) for now. PLG-31 wrote them for every entry and emptied
+#: it; an entry listed here that has an ``entry.json`` is checked in full.
+PENDING_ENTRIES: Final[tuple[str, ...]] = ()
 
 #: The one version of a built-in profile entry (a built-in has exactly one, so it never changes).
 BUILT_IN_VERSION: Final = "1.0.0"
@@ -406,9 +397,14 @@ def _title(tree: Tree, found: Found, old: dict[str, Any]) -> str:
 
 def listing(tree: Tree, found: Found, versions: list[str]) -> dict[str, Any] | None:
     """The entry fields of the line (``entry.check_entry``), or ``None`` for a pending entry
-    without ``entry.json``. ``Failed`` when the entry breaks the template."""
+    without ``entry.json``. ``Failed`` when the entry breaks the template.
+
+    The generator writes what the folders hold; the gate on missing entry files is
+    ``validate_catalog.py`` and ``check_entry.py`` (``PENDING_ENTRIES``). So an entry without
+    ``entry.json`` has a line without the entry fields, as the lines of ``main`` before PLG-31 have,
+    and ``--check --ref <BASE>`` still reads such a base."""
     files = tree.under(found.path)
-    if "entry.json" not in files and found.id in PENDING_ENTRIES:
+    if "entry.json" not in files:
         return None
     try:
         checked = entries.check_entry(

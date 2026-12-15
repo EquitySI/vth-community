@@ -226,6 +226,20 @@ def test_an_unchanged_tree_writes_nothing(repo: Repo) -> None:
     assert (repo.path / "index.json").read_text() == before
 
 
+def test_an_entry_without_entry_files_is_listed_bare_and_refused_by_the_gate(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("entry.json", "DESCRIPTION.txt", "CHANGELOG.md", "assets"):
+        repo.remove(f"{PACKAGE}/{name}")
+    repo.commit("no entry files")
+    assert repo.build() == 0
+    line = {item["id"]: item for item in repo.catalog()["plugins"]}["kimnt93.feed"]
+    assert "summary" not in line and "cover" not in line
+    assert repo.build("--check") == 0
+    assert repo.validate() == 1
+    assert "entry.json is missing" in capsys.readouterr().out
+
+
 def _drop_cover(r: Repo) -> None:
     r.remove(f"{PLUGIN}/assets/cover.png")
 

@@ -1,0 +1,17 @@
+Execution algorithms is the package vector-trading-exec: execution algorithms for vth's
+execution seam, found by the core through one entry point.
+
+It ships one algorithm the core does not have, iceberg. Given a parent order with a limit price,
+iceberg shows a fixed visible clip (clip_qty) at the parent limit, one clip per window interval,
+and puts the remainder on the last clip. Each clip is LIMIT, GTC; the runtime cancels the
+unfilled tip before the next clip and at the end of the window. The number of clips must fit the
+window, or the order is refused with EXEC_PARAM.
+
+An algorithm is a pure scheduler over the core's models: it reaches no host, sends nothing,
+needs no credential and reads no clock of its own. The core lints its code before loading it.
+It slices an order; it is not a strategy, a signal or an alpha.
+
+The core already has market, limit, best-bid-ask, twap and vwap: prefer them when they fit.
+
+How it was proven: the algorithm's tests run it on the core's scripted market and fake clock,
+offline. No live run has been made.

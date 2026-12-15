@@ -1,0 +1,16 @@
+Yahoo chart is a JS plugin for vth: a dense candlestick chart with volume bars.
+
+You type a Yahoo symbol (for example AAPL, BTC-USD or ^GSPC) and pick one of your datasets. The
+first screen is read from that dataset through the host (vth.market.history, permission
+market.read): up to the last 1,000 bars of the symbol, shown as 60, 120, 240 or 500 candles.
+Then ticks of Yahoo's quote stream move the last bar, and the header shows open, high, low, close,
+the change and the volume.
+
+The stream is unofficial. It is not a Yahoo API: it can be delayed, rate-limited, change or stop
+without notice. When it drops, the plugin says so in its status and tries again by itself, waiting
+longer each time, up to 30 seconds. Check Yahoo's terms of use, and do not trade on this chart.
+
+Hosts and what it sends: the plugin opens one WebSocket, to wss://streamer.finance.yahoo.com, and
+sends there only the symbol you typed. It sends no account data, no dataset contents and no
+token. The page's policy (the manifest's connect list) allows no other origin. It runs in the
+browser sandbox of the vth app, places no order and reads no account.

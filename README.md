@@ -44,8 +44,8 @@ versions, and are owned by `equitysi`:
 
 Each keeps its own `README.md`, `AGENTS.md`, `CHANGELOG.md` and `pyproject.toml`; the `[tool.vth]`
 table is the manifest `vth plugins install` shows (Spec 41 section 5). Read a folder's
-`AGENTS.md` before you change it. Their entry files (cover, screenshots, description) come with
-PLG-31; until then they are in `PENDING_ENTRIES` (`scripts/build_catalog.py`).
+`AGENTS.md` before you change it. Each also has its entry files (`entry.json`, `DESCRIPTION.txt`,
+`CHANGELOG.md` and `assets/`), as every entry does.
 
 ## Add an entry
 

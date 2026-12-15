@@ -1,0 +1,27 @@
+{
+  "schema": "vth.entry.v1",
+  "kind": "profile",
+  "title": "VN30 futures profile",
+  "summary": "VN30 index futures: VND per contract, shorting allowed, a rough 5x leverage stand-in for margin.",
+  "tags": [
+    "vietnam",
+    "futures",
+    "vn30"
+  ],
+  "license": "MIT",
+  "support_url": "https://github.com/EquitySI/vth-community/issues",
+  "cover": {
+    "file": "assets/cover.webp",
+    "alt": "VN30 futures profile cover: sessions, fees and limits of vn_futures_vn30"
+  },
+  "screenshots": [
+    {
+      "file": "assets/shot-1.webp",
+      "alt": "The Profiles page with vn_futures_vn30 selected: its market, orders and costs"
+    },
+    {
+      "file": "assets/shot-2.webp",
+      "alt": "The rules of vn_futures_vn30 scrolled to costs, shorting, leverage and what is not modelled"
+    }
+  ]
+}

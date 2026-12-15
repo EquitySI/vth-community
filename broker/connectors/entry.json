@@ -1,0 +1,28 @@
+{
+  "schema": "vth.entry.v1",
+  "kind": "connector",
+  "title": "Venue connectors",
+  "summary": "Live-trading connectors for Binance Spot, OKX Spot, Bybit, DNSE OpenAPI and SSI FastConnect: real money, LIVE accounts only.",
+  "tags": [
+    "broker",
+    "live-trading",
+    "crypto",
+    "vietnam"
+  ],
+  "license": "MIT",
+  "support_url": "https://github.com/EquitySI/vth-community/issues",
+  "cover": {
+    "file": "assets/cover.webp",
+    "alt": "Venue connectors cover: the five live connectors and the hosts they reach"
+  },
+  "screenshots": [
+    {
+      "file": "assets/shot-1.webp",
+      "alt": "Plugins page: the Connectors package installed from git with its five live connectors"
+    },
+    {
+      "file": "assets/shot-2.webp",
+      "alt": "Add account with the live Binance connector chosen: real money, API key and secret"
+    }
+  ]
+}

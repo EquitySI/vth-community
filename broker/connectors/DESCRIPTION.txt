@@ -1,0 +1,24 @@
+Venue connectors is the package vector-trading-connectors: the live connectors of vth, one per
+venue, on the core's connector contract (revision 2). Each one signs, maps and translates
+requests for an account you add; it never decides whether an order is allowed. Rounding,
+constraint checks, caps, halts, dry runs and idempotency stay in the vth core.
+
+Connectors and the hosts each one reaches:
+- Binance Spot (binance): api.binance.com and its documented mirrors api-gcp, api1 to api4.
+- OKX Spot (okx): openapi.okx.com.
+- Bybit (bybit): api.bybit.com, with a mainnet API key.
+- DNSE OpenAPI (dnse): openapi.dnse.com.vn.
+- SSI FastConnect (ssi): fc-tradeapi.ssi.com.vn.
+
+What it sends there: signed order, cancel, balance, fill and quote requests (symbols, sizes,
+prices and your account queries). What it needs: the credentials of your own account at the
+venue (API key and secret, a passphrase for OKX, a consumer id, secret and private key for
+SSI), which the core keeps in its secret store; none is in this package.
+
+These connectors serve LIVE accounts only: real money. Test money is the core's own sandbox
+connectors (binance-sandbox, okx-sandbox, bybit-sandbox, dnse-sandbox); SSI has no test host.
+A SANDBOX account on a connector of this package is refused before any request.
+
+How it was proven: every connector passes the core's contract suite and its venue suite over
+sanitized recorded fixtures, offline. No venue has been run against a real account yet. A live
+submit or cancel is irreversible. Not financial advice.
