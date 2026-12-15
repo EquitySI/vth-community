@@ -1,0 +1,15 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "dnse-dashboard",
+  "title": "DNSE dashboard",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "dashboard",
+  "host_api": 3,
+  "permissions": [
+    "market.read",
+    "broker.read"
+  ],
+  "connect": [],
+  "sends": "Nothing: it reads the DNSE datasets and a connected DNSE account through the host, read only, and connects nowhere."
+}

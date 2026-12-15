@@ -1,0 +1,35 @@
+DNSE dashboard puts the VN30 futures on one dense page: a candle chart of VN30F1M, its basis
+against the VN30 index, the calendar spread to VN30F2M, the touch of the two contracts and a
+compact strip of a DNSE account you connected in vth. It only reads.
+
+What it shows
+- VN30F1M candles with volume at 1m, 5m, 15m, 1h or 1D, made from the dataset's 1-minute bars,
+  with a read-out (time, open, high, low, close, volume, change) by pointer or arrow keys.
+- The basis: VN30F1M close minus VN30 close, in index points, and the premium in percent of the
+  index. The calendar spread: VN30F2M close minus VN30F1M close. Both are drawn only at the times
+  both series have a bar; a time only one has is left out, never filled in, and the panel says
+  how many bars it used ("Basis uses 714 of 750 bars").
+- Futures are compared in index points: vth stores a futures dataset as the value of one contract
+  in VND (points times 100,000) by default, and the dashboard divides it back.
+- The touch (best bid and ask with sizes) of VN30F1M and VN30F2M, and the account's positions and
+  open orders, from the connected DNSE account. Depth is not available.
+- New bars move the candles, the basis and the spread as the dataset's live feed brings them; the
+  account comes every 2 seconds. The address keeps the interval and the account.
+
+What it needs
+- Datasets of the dnse source with VN30F1M, VN30F2M and VN30. The dataset recipe
+  equitysi/vn30-basis-1m has all three (vth plugins install equitysi/vn30-basis-1m). A missing
+  one leaves its panels empty with the command that downloads it; the others still draw.
+- For the touch and the account strip: a connected DNSE account and vth's account read API
+  (host API 3, permission broker.read). vth gives that permission only to the official plugins,
+  of the owner equitysi, for now, so in vth these two panels say "The host refused: PERMISSION"
+  while the charts work. The first screenshot was taken in a development host that grants it,
+  over a fake sandbox account; the second shows the refused account with a missing dataset.
+
+What it reads and sends
+- It reads through vth only (vth.market.datasets, history and subscribe; vth.broker.accounts,
+  snapshot, quote, subscribe and unsubscribe). It holds no credential. Its manifest's connect list
+  is empty, so the page's policy blocks every network request: nothing leaves the computer.
+
+What it does not do
+- It has no order button and no call that places, changes or cancels an order.
