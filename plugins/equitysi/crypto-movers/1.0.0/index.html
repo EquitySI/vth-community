@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto movers</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="tools">
+  <span id="live" class="live off">Not live</span>
+  <span id="updated" class="muted num">No message yet</span>
+  <span id="count" class="muted num"></span>
+  <span class="muted">Spot USDT pairs, 24 h, value in USDT</span>
+  <span id="state" class="status" role="status">Loading.</span>
+</header>
+<main class="body">
+  <p id="waiting" class="empty">Waiting for the first tickers from Binance. The tables fill with the next message, about a second.</p>
+  <div id="tables" class="movers" hidden>
+    <section class="card"><h2>Top gainers</h2><table id="gainers" class="grid-table" aria-label="Top gainers, 24 h"><thead><tr><th>Pair</th><th class="n">Price</th><th class="n">24 h</th></tr></thead><tbody></tbody></table></section>
+    <section class="card"><h2>Top losers</h2><table id="losers" class="grid-table" aria-label="Top losers, 24 h"><thead><tr><th>Pair</th><th class="n">Price</th><th class="n">24 h</th></tr></thead><tbody></tbody></table></section>
+    <section class="card"><h2>Most active</h2><table id="active" class="grid-table" aria-label="The 20 most active pairs by 24 h value"><thead><tr><th>Pair</th><th class="n">Price</th><th class="n">Value</th></tr></thead><tbody></tbody></table></section>
+  </div>
+</main>
+<footer class="foot">
+  <p class="muted">Data: Binance's public market stream (<span id="source" class="num"></span>). The plugin sends Binance no symbol, account, key or vth data; Binance sees the connection's IP address and user agent, as for any website. Not advice; check Binance's terms of use.</p>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>

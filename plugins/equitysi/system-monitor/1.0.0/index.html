@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System monitor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="tools">
+  <strong class="where">This server</strong>
+  <span id="live" class="live" hidden>Live</span>
+  <span id="at" class="muted num"></span>
+  <label>Refresh every <select id="interval"></select></label>
+  <span id="state" class="status" role="status">Loading.</span>
+</header>
+<p id="note" class="note" role="status"></p>
+<main id="body" class="body"></main>
+<svg id="svg-ns" hidden aria-hidden="true"></svg>
+<script src="main.js"></script>
+</body>
+</html>

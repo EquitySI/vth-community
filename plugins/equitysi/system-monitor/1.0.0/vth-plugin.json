@@ -1,0 +1,12 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "system-monitor",
+  "title": "System monitor",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "gauge",
+  "host_api": 2,
+  "permissions": ["system.read"],
+  "connect": [],
+  "sends": "Nothing leaves the machine: it reads the CPU, memory, disks, network rate and the vth process of this server through the host."
+}

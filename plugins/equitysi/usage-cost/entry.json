@@ -1,0 +1,28 @@
+{
+  "schema": "vth.entry.v1",
+  "kind": "js",
+  "title": "Usage and cost",
+  "summary": "Tokens and cost of your stored chat turns today, over 7 and 30 days, by day, model and harness. Unknown cost is never 0.",
+  "tags": [
+    "vth-community",
+    "usage",
+    "cost",
+    "local"
+  ],
+  "license": "MIT",
+  "support_url": "https://github.com/EquitySI/vth-community/issues",
+  "cover": {
+    "file": "assets/cover.webp",
+    "alt": "Usage and cost, light: totals for today, 7 and 30 days, cost by day for 30 days and the table by day; partly unknown costs read at least"
+  },
+  "screenshots": [
+    {
+      "file": "assets/shot-1.webp",
+      "alt": "Usage and cost, dark, by model: turns, tokens and cost per model; a model with no reported cost reads unknown"
+    },
+    {
+      "file": "assets/shot-2.webp",
+      "alt": "Usage and cost, light, by harness: claude with its cost, codex with unknown cost and cache, and an at-least total"
+    }
+  ]
+}
