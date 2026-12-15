@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v1",
-  "revision": 2,
-  "generated_at": "2026-12-14T13:36:39Z",
+  "revision": 3,
+  "generated_at": "2026-12-15T03:24:14Z",
   "plugins": [
     {
       "id": "equitysi.connectors",
@@ -19,6 +19,46 @@
           "commit": "35f30156b10c330eaeaf379d06aeb91c439fd0cd",
           "yanked": false
         }
+      ],
+      "summary": "Live-trading connectors for Binance Spot, OKX Spot, Bybit, DNSE OpenAPI and SSI FastConnect: real money, LIVE accounts only.",
+      "tags": [
+        "broker",
+        "live-trading",
+        "crypto",
+        "vietnam"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "broker/connectors/assets/cover.webp",
+        "sha256": "02edc876bd707052cfc2699f0aba98f90533bf51078411def45ce9cfb3f2cce9",
+        "bytes": 53892
+      },
+      "screenshots": [
+        {
+          "path": "broker/connectors/assets/shot-1.webp",
+          "sha256": "245e3f7d8a8890e3a5ec8986dcc5c3e6a2caa7caf7a7a9928a3cd66a6e703234",
+          "bytes": 91004,
+          "alt": "Plugins page: the Connectors package installed from git with its five live connectors"
+        },
+        {
+          "path": "broker/connectors/assets/shot-2.webp",
+          "sha256": "82506158e9690d06b24ffe730dc86b7886b8161661f1f2dabfe0f2454da861c4",
+          "bytes": 57980,
+          "alt": "Add account with the live Binance connector chosen: real money, API key and secret"
+        }
+      ],
+      "hosts": [
+        "https://api-gcp.binance.com",
+        "https://api.binance.com",
+        "https://api.bybit.com",
+        "https://api1.binance.com",
+        "https://api2.binance.com",
+        "https://api3.binance.com",
+        "https://api4.binance.com",
+        "https://fc-tradeapi.ssi.com.vn",
+        "https://openapi.dnse.com.vn",
+        "https://openapi.okx.com"
       ]
     },
     {
@@ -36,6 +76,33 @@
           "version": "0.1.0",
           "commit": "35f30156b10c330eaeaf379d06aeb91c439fd0cd",
           "yanked": false
+        }
+      ],
+      "summary": "The iceberg execution algorithm: a fixed visible clip at the parent limit, one per window interval, remainder on the last clip.",
+      "tags": [
+        "execution",
+        "iceberg",
+        "algorithm"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "execution/exec/assets/cover.webp",
+        "sha256": "7c0f150ac398f72a3d8ba6ec850c53a22ba4f3c9d514b45a430132eb6c881fe8",
+        "bytes": 40892
+      },
+      "screenshots": [
+        {
+          "path": "execution/exec/assets/shot-1.webp",
+          "sha256": "7f72411e93523937acb4c57442c5ef7e7c0a50f56030b524eb2dc13657e5c31e",
+          "bytes": 94250,
+          "alt": "Plugins page with the Execution algorithms package loaded beside the Connectors package"
+        },
+        {
+          "path": "execution/exec/assets/shot-2.webp",
+          "sha256": "c4e3a0b980ba03662c96e9c95ee10ad834d1c289d9206fcfc1a0fac85d6d639a",
+          "bytes": 68014,
+          "alt": "The Execution algorithms card: vector-trading-exec 0.1.0 from git, providing iceberg"
         }
       ]
     },
@@ -55,6 +122,36 @@
           "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
           "yanked": false
         }
+      ],
+      "summary": "Bybit spot and USDT linear perpetual OHLCV bars from Bybit's public v5 market API; no key and no login.",
+      "tags": [
+        "crypto",
+        "bybit",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "data/bybit/assets/cover.webp",
+        "sha256": "6a6f10b9b0d460778bb5daf250d6d8c10c944404605460d477aad47370a80af2",
+        "bytes": 35912
+      },
+      "screenshots": [
+        {
+          "path": "data/bybit/assets/shot-1.webp",
+          "sha256": "90d6514a58c833e599c1f5ee7d30573437b429221218796872430ee9c1cf4cab",
+          "bytes": 67738,
+          "alt": "Download new data with the Bybit source chosen: its markets and notes"
+        },
+        {
+          "path": "data/bybit/assets/shot-2.webp",
+          "sha256": "a4dac0e5c09ab9e31e1e47c1a872c4cf332d9ad360d2dd2057cc8bc26ed9ee9c",
+          "bytes": 60368,
+          "alt": "Bybit USDT perpetuals chosen with three typed tickers, ready to download"
+        }
+      ],
+      "hosts": [
+        "https://api.bybit.com"
       ]
     },
     {
@@ -73,6 +170,36 @@
           "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
           "yanked": false
         }
+      ],
+      "summary": "OHLCV bars of decentralised exchange liquidity pools from the public GeckoTerminal API; no key and no login.",
+      "tags": [
+        "crypto",
+        "defi",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "data/dex/assets/cover.webp",
+        "sha256": "10db25bfa3c838d32610909c461953f1ca910f87fd66b8cd5c59ad97c9808fd3",
+        "bytes": 37344
+      },
+      "screenshots": [
+        {
+          "path": "data/dex/assets/shot-1.webp",
+          "sha256": "d92aa7d8de9cdc4344cd152a0b6aaf4656070244a17c4b87f6d5329c5f331e44",
+          "bytes": 72122,
+          "alt": "Download new data with the DEX pools source chosen: its markets and notes"
+        },
+        {
+          "path": "data/dex/assets/shot-2.webp",
+          "sha256": "154c2e3cd8a5e061c43c599bc505eb400647776fa49d56db72cf430e47e56cf4",
+          "bytes": 72034,
+          "alt": "DEX pools chosen with 1m bars: the notes on the 180-day history and the rate limit"
+        }
+      ],
+      "hosts": [
+        "https://api.geckoterminal.com"
       ]
     },
     {
@@ -91,6 +218,36 @@
           "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
           "yanked": false
         }
+      ],
+      "summary": "Hyperliquid perpetual and spot OHLCV bars from the public Info API; no key, no wallet and no login.",
+      "tags": [
+        "crypto",
+        "hyperliquid",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "data/hyperliquid/assets/cover.webp",
+        "sha256": "5304317068f7ec230577909ffbaf07353dac5f35a8c4b1f6e63fbe76ffe1c2b9",
+        "bytes": 38400
+      },
+      "screenshots": [
+        {
+          "path": "data/hyperliquid/assets/shot-1.webp",
+          "sha256": "7a85b99f24ef2082f9aedaf5e5177fb880f9265d2decc78494662217c9fbb726",
+          "bytes": 70294,
+          "alt": "Download new data with the Hyperliquid source chosen: its markets and notes"
+        },
+        {
+          "path": "data/hyperliquid/assets/shot-2.webp",
+          "sha256": "2bb3a5d2268ea6f800d7a9ce2b834b36da783be97695d7b8141214037b6d1816",
+          "bytes": 60794,
+          "alt": "Hyperliquid perpetuals chosen with BTC, ETH and SOL typed, ready to download"
+        }
+      ],
+      "hosts": [
+        "https://api.hyperliquid.xyz"
       ]
     },
     {
@@ -109,6 +266,36 @@
           "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
           "yanked": false
         }
+      ],
+      "summary": "OKX spot and USDT perpetual swap OHLCV bars from OKX's public market-data API; no key and no login.",
+      "tags": [
+        "crypto",
+        "okx",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "data/okx/assets/cover.webp",
+        "sha256": "a17cdaf39bf192910d9dd678b7be9da70ed91cd37d30a1b1c6e752fbaef1630b",
+        "bytes": 35438
+      },
+      "screenshots": [
+        {
+          "path": "data/okx/assets/shot-1.webp",
+          "sha256": "3796aadf5b63d1037b719c06f3f1f3c61c5328b698021d985e203f6ad4a865b5",
+          "bytes": 68934,
+          "alt": "Download new data with the OKX source chosen: its markets and notes"
+        },
+        {
+          "path": "data/okx/assets/shot-2.webp",
+          "sha256": "6137af884884108d812845d2c563ee5f8accbf422b84b730dc9ff481284a053b",
+          "bytes": 63086,
+          "alt": "OKX perpetual swaps chosen with three typed tickers, ready to download"
+        }
+      ],
+      "hosts": [
+        "https://www.okx.com"
       ]
     },
     {
@@ -127,6 +314,37 @@
           "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
           "yanked": false
         }
+      ],
+      "summary": "Vietnamese stocks, ETFs, VN30 futures and indices from the public SSI iboard API; no key and no login.",
+      "tags": [
+        "vietnam",
+        "stocks",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "data/vietnam-ssi/assets/cover.webp",
+        "sha256": "026f8a051317cd8ae0f9cacd122328441a44e57239f590329124c64f2daff704",
+        "bytes": 43132
+      },
+      "screenshots": [
+        {
+          "path": "data/vietnam-ssi/assets/shot-1.webp",
+          "sha256": "e5667f480d88ce34d182f513f3004cd8fc98d917168fe05031284e1a61e96779",
+          "bytes": 92214,
+          "alt": "Download new data with the Vietnam (SSI iboard) source chosen: its markets and notes"
+        },
+        {
+          "path": "data/vietnam-ssi/assets/shot-2.webp",
+          "sha256": "7f9e098c3b5afe68499c9ae413601f342c48a9261e6ffbcf9042f69329b7fbdd",
+          "bytes": 89710,
+          "alt": "VN30 futures chosen with VN30F1M and VN30F2M ticked and the price scale of 100,000"
+        }
+      ],
+      "hosts": [
+        "https://iboard-api.ssi.com.vn",
+        "https://iboard-query.ssi.com.vn"
       ]
     },
     {
@@ -136,13 +354,499 @@
       "title": "Yahoo chart",
       "kind": "js",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.0.1",
       "versions": [
         {
           "version": "1.0.0",
           "folder": "plugins/equitysi/yahoo-chart/1.0.0",
           "yanked": false
+        },
+        {
+          "version": "1.0.1",
+          "folder": "plugins/equitysi/yahoo-chart/1.0.1",
+          "yanked": false
         }
+      ],
+      "summary": "A dense candlestick chart: history from a vth dataset, the last bar moved by Yahoo's unofficial quote stream.",
+      "tags": [
+        "chart",
+        "candlestick",
+        "yahoo",
+        "unofficial"
+      ],
+      "license": "Proprietary",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/equitysi/yahoo-chart/assets/cover.webp",
+        "sha256": "e714479b34c402361510f9c1b0c5353ce58f66aab89d03ee73ec416d93c2a871",
+        "bytes": 41676
+      },
+      "screenshots": [
+        {
+          "path": "plugins/equitysi/yahoo-chart/assets/shot-1.webp",
+          "sha256": "020f2c334ca73154ae7ed7339b2605512a7fa6f3f0975392c94379aa3a7691d5",
+          "bytes": 73236,
+          "alt": "^GSPC daily candles read from the global-indices-1d dataset; the stream is disconnected and retrying"
+        },
+        {
+          "path": "plugins/equitysi/yahoo-chart/assets/shot-2.webp",
+          "sha256": "f36623d63d3bc0fec1026224ae44631a81655eea101a6a837a1c86dd5ead3a4b",
+          "bytes": 39740,
+          "alt": "Yahoo chart 1.0.1 on load: status Running, a symbol box and the unofficial stream notice"
+        }
+      ],
+      "hosts": [
+        "wss://streamer.finance.yahoo.com"
+      ],
+      "permissions": [
+        "market.read"
+      ]
+    },
+    {
+      "id": "equitysi/binance-perp",
+      "owner": "equitysi",
+      "name": "binance-perp",
+      "title": "Binance perpetual profile",
+      "kind": "profile",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "built_in": "binance_perp",
+          "yanked": false
+        }
+      ],
+      "summary": "Binance USDT-margined perpetuals: 5 and 2 bps fees, shorting allowed, a cautious 3x leverage cap.",
+      "tags": [
+        "crypto",
+        "binance",
+        "perpetual"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "profiles/equitysi/binance-perp/assets/cover.webp",
+        "sha256": "421b73b9ad6b65e7c7d28252d501ff69052bedc96fc1ea02b016ce2a015cb522",
+        "bytes": 42754
+      },
+      "screenshots": [
+        {
+          "path": "profiles/equitysi/binance-perp/assets/shot-1.webp",
+          "sha256": "44a41dc0e6112f578edae5e33e9ff3c9ddf71838f802d03faa85be91f1d6299a",
+          "bytes": 83754,
+          "alt": "The Profiles page with binance_perp selected: its market, orders and costs"
+        },
+        {
+          "path": "profiles/equitysi/binance-perp/assets/shot-2.webp",
+          "sha256": "67d83b79e0bc62ddca33da26923cb923260a8f2a801d0a982a7f047eee6d2dc2",
+          "bytes": 79016,
+          "alt": "The rules of binance_perp scrolled to costs, shorting, leverage and what is not modelled"
+        }
+      ]
+    },
+    {
+      "id": "equitysi/binance-spot",
+      "owner": "equitysi",
+      "name": "binance-spot",
+      "title": "Binance spot profile",
+      "kind": "profile",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "built_in": "binance_spot",
+          "yanked": false
+        }
+      ],
+      "summary": "Binance spot, USDT quote, 10 bps fees, long only, trading every day around the clock.",
+      "tags": [
+        "crypto",
+        "binance",
+        "spot"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "profiles/equitysi/binance-spot/assets/cover.webp",
+        "sha256": "31e1a7f71cd28cc0dbb91d38b6eec7bee22642fdb071ca5b33e27bd486735904",
+        "bytes": 40146
+      },
+      "screenshots": [
+        {
+          "path": "profiles/equitysi/binance-spot/assets/shot-1.webp",
+          "sha256": "a132efb011afdb882a6dedd1ba9acdac263c573d08cde27569012d4fc9f957ac",
+          "bytes": 82196,
+          "alt": "The Profiles page with binance_spot selected: its market, orders and costs"
+        },
+        {
+          "path": "profiles/equitysi/binance-spot/assets/shot-2.webp",
+          "sha256": "b6f5e342e6f2cfbddda4b3dbf0b057d133430572ecd1ab7da036d3904923b8c3",
+          "bytes": 76600,
+          "alt": "The rules of binance_spot scrolled to costs, shorting, leverage and what is not modelled"
+        }
+      ]
+    },
+    {
+      "id": "equitysi/crypto-majors-1d",
+      "owner": "equitysi",
+      "name": "crypto-majors-1d",
+      "title": "Crypto majors, daily",
+      "kind": "dataset",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "datasets/equitysi/crypto-majors-1d/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Daily OHLCV bars of 20 large USDT spot pairs on Binance from 2019, from Binance's public market data; no key.",
+      "tags": [
+        "crypto",
+        "binance",
+        "spot",
+        "daily"
+      ],
+      "license": "Proprietary",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "datasets/equitysi/crypto-majors-1d/assets/cover.webp",
+        "sha256": "bae2e31d68e943c610435a0873a4cafe4bd413c8f757292e4bd88d3c5c2254e9",
+        "bytes": 42554
+      },
+      "screenshots": [
+        {
+          "path": "datasets/equitysi/crypto-majors-1d/assets/shot-1.webp",
+          "sha256": "ef6b9d35faac121177e124a7fca76fd7826bca3c57a81879b9c983936ac625ff",
+          "bytes": 77684,
+          "alt": "BTCUSDT daily candles from the crypto-majors-1d dataset on its Chart tab"
+        },
+        {
+          "path": "datasets/equitysi/crypto-majors-1d/assets/shot-2.webp",
+          "sha256": "959e97e036c7cb793317102fa98dda648a7fa5da640a9e616773fcb5115e1ae5",
+          "bytes": 118668,
+          "alt": "The crypto-majors-1d dataset's rows with its facts: 20 symbols, first and last bar"
+        }
+      ],
+      "hosts": [
+        "https://data-api.binance.vision"
+      ]
+    },
+    {
+      "id": "equitysi/global-indices-1d",
+      "owner": "equitysi",
+      "name": "global-indices-1d",
+      "title": "Global indices, daily",
+      "kind": "dataset",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "datasets/equitysi/global-indices-1d/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Daily bars of the S&P 500, Nasdaq-100, VIX and EUR/USD from 2010, from Yahoo Finance's chart API; data only.",
+      "tags": [
+        "indices",
+        "fx",
+        "yahoo",
+        "daily"
+      ],
+      "license": "Proprietary",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "datasets/equitysi/global-indices-1d/assets/cover.webp",
+        "sha256": "95f932c3e101f1c3b2802f248ca9af32d6be944ec4e0bc65d58a5ebdf4bcaf47",
+        "bytes": 42414
+      },
+      "screenshots": [
+        {
+          "path": "datasets/equitysi/global-indices-1d/assets/shot-1.webp",
+          "sha256": "0563c80601ea98f6683c446e0ce9d31592851d3038a7d501f481afa318e5b139",
+          "bytes": 73272,
+          "alt": "S&P 500 (^GSPC) daily candles from the global-indices-1d dataset on its Chart tab"
+        },
+        {
+          "path": "datasets/equitysi/global-indices-1d/assets/shot-2.webp",
+          "sha256": "9ebef36a42116015ae1d61b9cd26e253e1b9ddec4a4ad2c54fb99ddd4fe6ba01",
+          "bytes": 118234,
+          "alt": "The global-indices-1d dataset's rows with its facts: 4 symbols from 2010"
+        }
+      ],
+      "hosts": [
+        "https://query1.finance.yahoo.com"
+      ]
+    },
+    {
+      "id": "equitysi/vn-futures-vn30",
+      "owner": "equitysi",
+      "name": "vn-futures-vn30",
+      "title": "VN30 futures profile",
+      "kind": "profile",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "built_in": "vn_futures_vn30",
+          "yanked": false
+        }
+      ],
+      "summary": "VN30 index futures: VND per contract, shorting allowed, a rough 5x leverage stand-in for margin.",
+      "tags": [
+        "vietnam",
+        "futures",
+        "vn30"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "profiles/equitysi/vn-futures-vn30/assets/cover.webp",
+        "sha256": "88f4cd2f2e1a9eb6bf7077d64ee0649b44b7cc1741357ec54826839dcf2f8c7e",
+        "bytes": 44488
+      },
+      "screenshots": [
+        {
+          "path": "profiles/equitysi/vn-futures-vn30/assets/shot-1.webp",
+          "sha256": "f48eefedcf21dee160c7cdab693dba1643248fee52595c5ba0104eef84d5eaf5",
+          "bytes": 82482,
+          "alt": "The Profiles page with vn_futures_vn30 selected: its market, orders and costs"
+        },
+        {
+          "path": "profiles/equitysi/vn-futures-vn30/assets/shot-2.webp",
+          "sha256": "bb506e19e5a2554ec89172d2ae32ece0e8acceee0caabe3bec32a9bda187a7ba",
+          "bytes": 79054,
+          "alt": "The rules of vn_futures_vn30 scrolled to costs, shorting, leverage and what is not modelled"
+        }
+      ]
+    },
+    {
+      "id": "equitysi/vn-stock-hnx",
+      "owner": "equitysi",
+      "name": "vn-stock-hnx",
+      "title": "HNX stocks profile",
+      "kind": "profile",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "built_in": "vn_stock_hnx",
+          "yanked": false
+        }
+      ],
+      "summary": "Hanoi Stock Exchange stocks: VND, board lot 100, long only, 09:00-11:30 and 13:00-14:45 sessions.",
+      "tags": [
+        "vietnam",
+        "stocks",
+        "hnx"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "profiles/equitysi/vn-stock-hnx/assets/cover.webp",
+        "sha256": "668c127072dd32e60853885adf1c35e237b57732d343d03444c6db217ec69e8b",
+        "bytes": 44054
+      },
+      "screenshots": [
+        {
+          "path": "profiles/equitysi/vn-stock-hnx/assets/shot-1.webp",
+          "sha256": "d99e5f28f3f4cedac69b79d87398be51312e40839865c123dec4f4a3e443b30b",
+          "bytes": 81654,
+          "alt": "The Profiles page with vn_stock_hnx selected: its market, orders and costs"
+        },
+        {
+          "path": "profiles/equitysi/vn-stock-hnx/assets/shot-2.webp",
+          "sha256": "7f11d30915d55da0afdb840a5c8b5be06edbfe15baa83f66c58a8fd17addeac3",
+          "bytes": 79640,
+          "alt": "The rules of vn_stock_hnx scrolled to costs, shorting, leverage and what is not modelled"
+        }
+      ]
+    },
+    {
+      "id": "equitysi/vn-stock-hose",
+      "owner": "equitysi",
+      "name": "vn-stock-hose",
+      "title": "HOSE stocks profile",
+      "kind": "profile",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "built_in": "vn_stock_hose",
+          "yanked": false
+        }
+      ],
+      "summary": "Ho Chi Minh Stock Exchange stocks and ETFs: VND, board lot 100, long only, 09:00-11:30 and 13:00-14:45.",
+      "tags": [
+        "vietnam",
+        "stocks",
+        "hose"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "profiles/equitysi/vn-stock-hose/assets/cover.webp",
+        "sha256": "16988ca0bfffade3dd74b3c3e9df172d219d105f9f50c3e7779008d31e53fc88",
+        "bytes": 45242
+      },
+      "screenshots": [
+        {
+          "path": "profiles/equitysi/vn-stock-hose/assets/shot-1.webp",
+          "sha256": "664bdf56a814d7c5a34b1c95a99f941459a1325a881c9963cbe4bfa9e5f7ca94",
+          "bytes": 81836,
+          "alt": "The Profiles page with vn_stock_hose selected: its market, orders and costs"
+        },
+        {
+          "path": "profiles/equitysi/vn-stock-hose/assets/shot-2.webp",
+          "sha256": "6e4d7d9ede17d7877cf8a737ba0bf40b3ad4c2b5e27ca614e35d0f7473383d95",
+          "bytes": 79922,
+          "alt": "The rules of vn_stock_hose scrolled to costs, shorting, leverage and what is not modelled"
+        }
+      ]
+    },
+    {
+      "id": "equitysi/vn-stock-upcom",
+      "owner": "equitysi",
+      "name": "vn-stock-upcom",
+      "title": "UPCOM stocks profile",
+      "kind": "profile",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "built_in": "vn_stock_upcom",
+          "yanked": false
+        }
+      ],
+      "summary": "UPCOM stocks: VND, board lot 100, long only, sessions to 15:00, 20 bps fees; liquidity is thin.",
+      "tags": [
+        "vietnam",
+        "stocks",
+        "upcom"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "profiles/equitysi/vn-stock-upcom/assets/cover.webp",
+        "sha256": "1e4b5348124305e6ba5caa5db12fea5feb6e154ccd393df746f0da3268cd755e",
+        "bytes": 44600
+      },
+      "screenshots": [
+        {
+          "path": "profiles/equitysi/vn-stock-upcom/assets/shot-1.webp",
+          "sha256": "ec05a5ae2f13fa8d00a5a53a1820231e5b8369bfc7564c5a65eeb54f12578786",
+          "bytes": 81636,
+          "alt": "The Profiles page with vn_stock_upcom selected: its market, orders and costs"
+        },
+        {
+          "path": "profiles/equitysi/vn-stock-upcom/assets/shot-2.webp",
+          "sha256": "b8a154d90389e4e44c0579837682727306c0f0cffe4a31e3b9f637eb297541fb",
+          "bytes": 78054,
+          "alt": "The rules of vn_stock_upcom scrolled to costs, shorting, leverage and what is not modelled"
+        }
+      ]
+    },
+    {
+      "id": "equitysi/vn30-1d",
+      "owner": "equitysi",
+      "name": "vn30-1d",
+      "title": "VN30 stocks, daily",
+      "kind": "dataset",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "datasets/equitysi/vn30-1d/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Daily OHLCV bars of the VN30 stocks on HOSE from 2015, from the DNSE price board; a recipe the core downloads.",
+      "tags": [
+        "vietnam",
+        "stocks",
+        "vn30",
+        "daily"
+      ],
+      "license": "Proprietary",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "datasets/equitysi/vn30-1d/assets/cover.webp",
+        "sha256": "3e57f622320a43bf07610254c2a72c3065409bd4dabb0aa29ce2645ac1810884",
+        "bytes": 41556
+      },
+      "screenshots": [
+        {
+          "path": "datasets/equitysi/vn30-1d/assets/shot-1.webp",
+          "sha256": "7e09896c5b50756c070a00e94ab1daf4d7d180e8cd978171ca5bb9b61a6cb65a",
+          "bytes": 71290,
+          "alt": "FPT daily candles from the vn30-1d dataset on its Chart tab, 2015 to 2026"
+        },
+        {
+          "path": "datasets/equitysi/vn30-1d/assets/shot-2.webp",
+          "sha256": "3fae2ce16b54921a2bc01efd60a000818418dfcb29615bbf6314d08f1ad26546",
+          "bytes": 116178,
+          "alt": "The vn30-1d dataset's rows with its facts: 30 symbols, first and last bar, size"
+        }
+      ],
+      "hosts": [
+        "https://api.dnse.com.vn"
+      ]
+    },
+    {
+      "id": "equitysi/vn30-basis-1m",
+      "owner": "equitysi",
+      "name": "vn30-basis-1m",
+      "title": "VN30 futures basis, 1 minute",
+      "kind": "dataset",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "datasets/equitysi/vn30-basis-1m/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "1-minute bars of the VN30F1M and VN30F2M futures and of the VN30 index from 2024, for the basis; from DNSE.",
+      "tags": [
+        "vietnam",
+        "futures",
+        "vn30",
+        "basis",
+        "intraday"
+      ],
+      "license": "Proprietary",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "datasets/equitysi/vn30-basis-1m/assets/cover.webp",
+        "sha256": "930e0a2d2962c43cea209c6f100e781d49f12afcdebf86a6b2c394f68c773565",
+        "bytes": 44448
+      },
+      "screenshots": [
+        {
+          "path": "datasets/equitysi/vn30-basis-1m/assets/shot-1.webp",
+          "sha256": "fdfcd046aa34d619421591b5a2f70da6de157b5845838821b9400a20a3471e22",
+          "bytes": 78242,
+          "alt": "VN30F1M one-minute candles from the vn30-basis-1m dataset on its Chart tab"
+        },
+        {
+          "path": "datasets/equitysi/vn30-basis-1m/assets/shot-2.webp",
+          "sha256": "bdf745ab19d764c587f232c08cd564cd4952ab11dffee17c78dd1050f6f7e982",
+          "bytes": 120346,
+          "alt": "The vn30-basis-1m dataset's rows with its facts: a panel of dnse futures and index"
+        }
+      ],
+      "hosts": [
+        "https://api.dnse.com.vn"
       ]
     }
   ]
