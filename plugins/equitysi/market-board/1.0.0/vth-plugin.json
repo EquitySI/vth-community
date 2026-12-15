@@ -1,0 +1,12 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "market-board",
+  "title": "Market board",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "table",
+  "host_api": 1,
+  "permissions": ["market.read"],
+  "connect": [],
+  "sends": "Nothing leaves the machine: it reads the datasets of this machine through the host."
+}

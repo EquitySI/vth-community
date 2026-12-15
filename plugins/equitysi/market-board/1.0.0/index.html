@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market board</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="tools">
+  <label>Dataset <select id="dataset"><option value="">Every dataset</option></select></label>
+  <label>Sort by <select id="sort"><option value="symbol">Symbol</option><option value="change">Change</option><option value="volume">Volume</option></select></label>
+  <span id="count" class="muted num"></span>
+  <span id="updated" class="muted num"></span>
+  <span id="state" class="status" role="status">Loading.</span>
+</header>
+<p id="note" class="note" role="status"></p>
+<main id="body" class="body">
+  <div id="wrap" class="card scroll">
+    <table class="grid-table board" aria-label="Every symbol of every dataset">
+      <thead><tr><th>Symbol</th><th class="n">Last</th><th class="n" title="Against the close of the previous bar of the dataset">Change</th><th class="n" title="The volume of the last bar">Volume</th><th>Last 30 closes</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</main>
+<svg id="svg-ns" hidden aria-hidden="true"></svg>
+<script src="main.js"></script>
+</body>
+</html>
