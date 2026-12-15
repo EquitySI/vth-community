@@ -15,11 +15,18 @@ script adds what only this repository can show (Spec 41 sections 15 and 17):
   passes the entry template (``entry.json``, ``DESCRIPTION.txt``, ``CHANGELOG.md``, a cover and
   2 to 6 screenshots of 1280x720, no SVG, alt text of 10 to 140 characters), except the entries of
   ``PENDING_ENTRIES`` that have no ``entry.json`` yet; no file of an entry folder still holds the
-  template's placeholder mark; no file of the repository is over 5 MB; pip reads no two package
-  names as one;
+  template's placeholder mark; no file of the repository is over 5 MB (a wheel: 15 MB); pip
+  reads no two package names as one;
+* **wheels** (``wheels/<id>/<version>/<file>.whl``, PLG-36): each is a wheel of a native package
+  of the tree (``[tool.vth] native = true``) for a version of its catalog line, named for that
+  package and version, on the stable ABI, at most 15 MB, with only the package's import tree and
+  its dist-info (the core's stage rule, scripts/wheels.py); one per platform of a version, the
+  two newest versions of an entry at most; the catalog line lists exactly these
+  (``build_catalog.py --check``);
 * **with ``--base REF``** (a pull request): ``index.json`` keeps every line of the base and
   changes only ``yanked`` (the generator writes everything else, on ``main``); no file of a
-  copy-kind version folder that exists at the base is changed or removed;
+  copy-kind version folder that exists at the base is changed or removed; nothing under
+  ``wheels/`` changes (the catalog workflow writes it, on ``main``);
 * **with ``--author LOGIN``** too: every changed path belongs to the author. A path under
   ``<kind>/<owner>`` (and a line of ``index.json`` of that owner) belongs to the owner, the PR
   author's lower-cased login; a path under ``equitysi`` (the seven legacy folders included) and
@@ -34,6 +41,7 @@ when not (one line per problem), 2 on a usage error.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tomllib
@@ -63,6 +71,8 @@ from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
 from vector_trading.extensions.contracts import CATALOG_PATH, FILE_MAX_BYTES
 from vector_trading.extensions.rules import PLACEHOLDER_MARK
+from wheels import KEEP_VERSIONS, WHEELS_DIR, native, package_of, parse_name, split_path
+from wheels import problems as wheel_problems
 
 MAINTAINERS: Final = ".github/MAINTAINERS"
 #: Keys of a catalog line a pull request may change: the yank flag (``latest`` follows it).
@@ -119,6 +129,12 @@ def _package_line(repo: Path, work: Tree, line: dict[str, Any], main_ref: str) -
     out: list[str] = []
     if work.read(f"{folder}/pyproject.toml") is None:
         out.append(f"{key}: the folder {folder} has no pyproject.toml.")
+    for wheel in line.get("wheels", []):
+        data = work.read(wheel["file"])
+        if data is None:
+            out.append(f"{key}: the wheel {wheel['file']} is missing.")
+        elif len(data) != wheel["bytes"] or hashlib.sha256(data).hexdigest() != wheel["sha256"]:
+            out.append(f"{key}: the wheel {wheel['file']} differs from its sha256 and bytes.")
     for version in line["versions"]:
         where = f"{key} {version['version']}"
         commit = version["commit"]
@@ -170,6 +186,8 @@ def check_entries(work: Tree) -> list[str]:
         out.append(f"{first} and {second} collide: pip reads them as one name.")
     mark = PLACEHOLDER_MARK.encode()
     for path in work.paths:
+        if path.startswith(f"{WHEELS_DIR}/"):
+            continue  # check_wheels: a wheel has its own limit
         data = work.read(path) or b""
         if len(data) > FILE_MAX_BYTES:
             out.append(f"{path}: {len(data)} bytes is over the limit of {FILE_MAX_BYTES} bytes.")
@@ -180,6 +198,60 @@ def check_entries(work: Tree) -> list[str]:
                 "it with the real content."
             )
     return out
+
+
+def check_wheels(work: Tree, document: dict[str, Any] | None) -> list[str]:
+    """Every file under ``wheels/`` is a prebuilt wheel of a native package's listed version."""
+    found, _stray = discover(work)
+    packages = {f.id: f for f in found if not f.copy and not f.legacy}
+    listed = {line_id(line): line for line in (document or {}).get("plugins", [])}
+    out: list[str] = []
+    seen: dict[str, set[str]] = {}
+    platforms: set[tuple[str, str, str]] = set()
+    for path in work.paths:
+        if not path.startswith(f"{WHEELS_DIR}/"):
+            continue
+        parts = split_path(path)
+        if parts is None:
+            out.append(f"{path}: a file of {WHEELS_DIR}/ is {WHEELS_DIR}/<id>/<version>/<file>.whl.")
+            continue
+        key, version, file = parts
+        item = packages.get(key)
+        if item is None or not native(work.text(f"{item.path}/pyproject.toml")):
+            out.append(f"{path}: {key} is not a native package of this repository.")
+            continue
+        line = listed.get(key, {})
+        versions = {str(v.get("version")) for v in line.get("versions", [])} or set(item.versions)
+        if version not in versions:
+            out.append(f"{path}: {key} has no version {version} in {CATALOG_PATH}.")
+            continue
+        seen.setdefault(key, set()).add(version)
+        data = work.read(path) or b""
+        for problem in wheel_problems(
+            data, file, name=item.name, version=version, package=package_of(key)
+        ):
+            out.append(f"{path}: {problem}")
+        parsed = parse_name(file)
+        if parsed is not None:
+            if (key, version, parsed.platform) in platforms:
+                out.append(f"{path}: a second wheel of {key} {version} for {parsed.platform}.")
+            platforms.add((key, version, parsed.platform))
+    for key, versions in sorted(seen.items()):
+        if len(versions) > KEEP_VERSIONS:
+            out.append(
+                f"{WHEELS_DIR}/{key}: holds the wheels of {len(versions)} versions; the "
+                f"repository keeps the newest {KEEP_VERSIONS}."
+            )
+    return out
+
+
+def wheel_edits(changed: list[tuple[str, str]]) -> list[str]:
+    """A pull request changes nothing under ``wheels/``: the catalog workflow writes it."""
+    return [
+        f"{path}: {WHEELS_DIR}/ is written by the catalog workflow only, after the merge ({status})."
+        for status, path in changed
+        if path.startswith(f"{WHEELS_DIR}/")
+    ]
 
 
 def _reserved(item: Found) -> list[str]:
@@ -382,6 +454,7 @@ def validate(repo: Path, main_ref: str, base: str | None, author: str | None) ->
     work = WorkTree(repo)
     out, head_doc = check_catalog(repo, work, main_ref)
     out.extend(check_entries(work))
+    out.extend(check_wheels(work, head_doc))
     if base is not None:
         if not ref_exists(repo, base):
             raise Failed(f"the ref {base} does not exist; fetch it first.")
@@ -389,6 +462,7 @@ def validate(repo: Path, main_ref: str, base: str | None, author: str | None) ->
         out.extend(catalog_edits(base_doc, head_doc))
         changed = changed_paths(repo, base)
         out.extend(released_edits(Tree(repo, base), changed))
+        out.extend(wheel_edits(changed))
         if author is not None:
             allowed = maintainers(repo, base, work)
             out.extend(authorship(author, changed, base_doc, head_doc, allowed))

@@ -1,0 +1,51 @@
+{
+  "request": {
+    "market": "spot",
+    "symbols": [
+      "BTCUSD"
+    ],
+    "interval": "1d",
+    "start": "2025-01-01T00:00:00+00:00",
+    "end": "2025-01-05T00:00:00+00:00"
+  },
+  "responses": [
+    {
+      "url": "https://api.vendor.example/v1/bars",
+      "status": 200,
+      "json": [
+        {
+          "end": 1735776000,
+          "open": 100.0,
+          "high": 102.0,
+          "low": 99.0,
+          "close": 101.0,
+          "volume": 20.0
+        },
+        {
+          "end": 1735862400,
+          "open": 101.0,
+          "high": 103.0,
+          "low": 100.0,
+          "close": 102.0,
+          "volume": 30.0
+        },
+        {
+          "end": 1735948800,
+          "open": 102.0,
+          "high": 104.0,
+          "low": 101.0,
+          "close": 103.0,
+          "volume": 40.0
+        },
+        {
+          "end": 1735862400,
+          "open": 103.0,
+          "high": 102.0,
+          "low": 104.0,
+          "close": 103.5,
+          "volume": 10.0
+        }
+      ]
+    }
+  ]
+}

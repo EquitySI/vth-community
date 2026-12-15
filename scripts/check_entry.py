@@ -17,6 +17,11 @@ which `make check-all` and CI run). What the core still finds in them and no cha
 fix is a named exception in `KNOWN`, with its reason. Every entry is checked as git publishes it:
 a copy of the files git tracks or would track (caches and `*.egg-info` are ignored files).
 
+A native package (a `Cargo.toml` in the entry) has its crates fetched first, `cargo fetch
+--locked` (crates.io, the versions of `Cargo.lock`), because the core checker builds it with
+`--offline`; nothing is fetched while a static native rule (NAT-LOCK, NAT-DEPS, HC-BUILDNET,
+HC-NATIVE-NET) fails, and `--static` fetches nothing.
+
 Exit 0 when nothing failed, 1 when something did, 2 on a usage error.
 """
 
@@ -207,6 +212,10 @@ KNOWN_TESTS: Final = {
     ),
 }
 _TEST_TIMEOUT: Final = 600
+#: The static rules of the core checker a native package passes before cargo fetches a crate or
+#: anything is built (scripts/build_entry.py).
+NATIVE_RULES: Final = ("NAT-LOCK", "NAT-DEPS", "HC-BUILDNET", "HC-NATIVE-NET")
+_FETCH_TIMEOUT: Final = 900
 
 
 @dataclass
@@ -360,6 +369,48 @@ def _host(entry: Entry, folder: Path, shim: Path, result: Result) -> None:
                 result.notes.append(f"known ({why}): {found.text()}")
 
 
+def cargo() -> str | None:
+    """The cargo program: on PATH, else in ``$CARGO_HOME/bin`` (rustup's place)."""
+    found = shutil.which("cargo")
+    if found is None:
+        home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo") / "bin" / "cargo"
+        found = str(home) if home.is_file() else None
+    return found
+
+
+def native_static(entry: Entry, folder: Path) -> list[str]:
+    """The failures of the core checker's static native rules in ``folder``."""
+    found: list[str] = []
+    for step in ("manifest", "hardcode"):
+        try:
+            report = check.run(entry.type, folder, static=True, only=step)
+        except ConfigError as exc:
+            return [str(exc)]
+        found += [f.text() for f in report.failed if f.rule in NATIVE_RULES]
+    return found
+
+
+def _fetch_crates(entry: Entry, folder: Path, result: Result) -> None:
+    """``cargo fetch --locked`` in every folder of ``folder`` with a ``Cargo.lock`` (the core
+    checker builds offline); nothing when a static native rule fails (the core reports it) or
+    cargo is missing (the core's NAT-BUILD says so)."""
+    locks = sorted(p.parent for p in folder.rglob("Cargo.lock"))
+    exe = cargo()
+    if not locks or exe is None or native_static(entry, folder):
+        return
+    for where in locks:
+        done = subprocess.run(
+            [exe, "fetch", "--locked"], cwd=where, env=_env(), capture_output=True, text=True,
+            stdin=subprocess.DEVNULL, timeout=_FETCH_TIMEOUT, check=False,
+        )  # fmt: skip
+        if done.returncode != 0:
+            tail = (done.stdout + done.stderr).strip().splitlines()[-10:]
+            where_text = where.relative_to(folder).as_posix()
+            result.failed.append(
+                f"cargo fetch --locked in {where_text} failed:\n    " + "\n    ".join(tail)
+            )
+
+
 def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
     """Every check of one entry; a template is checked in a copy under ``scratch``."""
     result = Result(entry, [], [])
@@ -369,6 +420,8 @@ def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
         _core(entry, folder, static, result, BUILT_IN_STEPS)
         _built_in(entry, folder, market, static, result)
         return result
+    if not static:
+        _fetch_crates(entry, folder, result)
     _core(entry, folder, static, result)
     if static:
         return result

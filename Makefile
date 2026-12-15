@@ -1,4 +1,4 @@
-.PHONY: install install-core install-js install-legacy install-connectors install-exec install-data \
+.PHONY: install install-core install-native install-js install-legacy install-connectors install-exec install-data \
 	check check-all check-catalog check-entries check-legacy check-connectors check-exec check-data \
 	build new test
 
@@ -10,8 +10,9 @@ PYTHON ?= python
 # connectors and exec jobs in CI pin their own commit; the data job uses CORE_REVISION.
 CORE_REVISION := $(shell cat CORE_REVISION)
 
-# Every tool `make check-all` needs: the core, pytest, and jsdom for the plugin mock host.
-install: install-core install-js
+# Every tool `make check-all` needs: the core, pytest, the native build backends and jsdom for the
+# plugin mock host.
+install: install-core install-native install-js
 
 install-core:
 ifdef VT_CORE_PATH
@@ -19,6 +20,11 @@ ifdef VT_CORE_PATH
 else
 	GIT_TERMINAL_PROMPT=0 $(PYTHON) -m pip install "vector-trading @ git+https://github.com/EquitySI/vth@$(CORE_REVISION)" "pytest>=8"
 endif
+
+# The build backends `make build` runs for a native package (Rust: maturin; C++: scikit-build-core,
+# offline, no build isolation). cargo and cmake come from the system (rustup, the OS package).
+install-native:
+	$(PYTHON) -m pip install "maturin>=1.7,<2" "scikit-build-core>=0.10,<1"
 
 # jsdom at the version scripts/js-host/package-lock.json pins, with no install script run.
 install-js:
@@ -81,9 +87,10 @@ else
 	$(PYTHON) scripts/build_entry.py --all
 endif
 
-# A new entry from its template: make new TYPE=data OWNER=<login> SLUG=<slug>.
+# A new entry from its template: make new TYPE=data OWNER=<login> SLUG=<slug>; a native package
+# from its template: TEMPLATE=execution-rust or TEMPLATE=data-cpp.
 new:
-	$(PYTHON) scripts/new_entry.py --type "$(TYPE)" --owner "$(OWNER)" --slug "$(SLUG)"
+	$(PYTHON) scripts/new_entry.py --type "$(TYPE)" --owner "$(OWNER)" --slug "$(SLUG)" $(if $(TEMPLATE),--template "$(TEMPLATE)")
 
 # The seven legacy packages' own gates: lint, format, types, then the network-free suite.
 check-legacy: check-connectors check-exec check-data

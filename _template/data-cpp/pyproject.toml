@@ -1,0 +1,56 @@
+# A native entry: the Python interface in src/, the C++ code in native/ (CMakeLists.txt). The
+# wheel is built by scikit-build-core: `make build` here, and the catalog workflow on GitHub's
+# runners for every platform after the merge. `vth plugins install` installs that prebuilt wheel
+# and never builds C++ on the person's machine.
+[build-system]
+requires = ["scikit-build-core>=0.10,<1"]
+build-backend = "scikit_build_core.build"
+
+# The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
+[project]
+name = "kimnt93.demo-cpp"
+version = "0.1.0"
+description = "A data source for vth with a C++ core: daily bars of one vendor, each bar checked in C++."
+license = "MIT"
+requires-python = ">=3.11"
+# Empty on purpose: `vth plugins install` installs with --no-deps. The core (`vector-trading`, with
+# polars and its Http) is already in the environment that runs vth.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point in the group of a data source; the value is inside the package's own import path.
+[project.entry-points."vector_trading.sources"]
+kimnt93-demo-cpp = "vth.community_kimnt93.demo_cpp:VendorSource"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). `hosts` names
+# every host the source contacts (api.vendor.example never resolves: put your vendor's here);
+# `adjusted` says whether the prices are adjusted for splits and dividends. `native` and
+# `languages` say the package ships compiled code; the C++ code opens no socket (HC-NATIVE-NET):
+# the network is the core's Http, from Python.
+[tool.vth]
+kind = "source"
+contract_revision = 1
+hosts = ["api.vendor.example"]
+sends = "The symbols you download and the time range, to api.vendor.example."
+credentials = []
+adjusted = false
+native = true
+languages = ["cpp"]
+
+# The Python package from src/vth (vth/ and vth/community_<owner>/ are implicit namespace packages:
+# no __init__.py in them) and the compiled module CMake installs next to it. py-api cp311: the
+# wheel is tagged cp311-abi3 (the module uses the stable ABI).
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.build-type = "Release"
+wheel.packages = ["src/vth"]
+wheel.py-api = "cp311"
+install.strip = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"

@@ -15,6 +15,9 @@ plugins/<owner>/<name>/<version>/  a JS plugin (kind js)                vth-plug
 profiles/<owner>/<name>/<version>/ a market profile                     profile.yaml
 datasets/<owner>/<name>/<version>/ a dataset recipe                     dataset.json
 _template/<type>/                  a filled example of each type: `make new` copies it
+_template/execution-rust/          a native package: Rust behind the Python interface (maturin)
+_template/data-cpp/                a native package: C++ behind the Python interface (CMake)
+wheels/<id>/<version>/             native packages' prebuilt wheels, written by the catalog workflow
 mk/entry.mk                        the commands of one entry; each entry's Makefile includes it
 scripts/                           the generator, the checks, `make new` and `make build`
 scripts/js-host/                   the jsdom mock host a plugin is loaded in, offline
@@ -68,6 +71,26 @@ table is the manifest `vth plugins install` shows (Spec 41 section 5). Read a fo
 4. Open a pull request from a branch that touches only your path. Its author must be the owner
    of every path it changes. Do not edit `index.json`.
 5. On merge, the catalog workflow adds your version's line to `index.json`.
+
+### A native package (Rust or C++)
+
+Start from `make new TYPE=execution TEMPLATE=execution-rust ...` or `make new TYPE=data
+TEMPLATE=data-cpp ...` (`make install` first: maturin, scikit-build-core; cargo and cmake from
+your system). The Python interface and its contract stay the same; `[tool.vth]` adds
+`native = true` and `languages`. The checker builds and tests the native code offline (`cargo
+check`, `cargo clippy -- -D warnings`, `cargo test`, or CMake and `ctest`), requires a committed
+`Cargo.lock` with crates from crates.io only, and refuses a build script or CMake file that
+reaches the network. `make build` builds the wheel (stable ABI, `cp311-abi3`), checks its file
+list and imports it in a clean virtual environment.
+
+The repository stores source only. After the merge the `catalog` workflow builds the wheels on
+GitHub's runners from the merged commit (manylinux_2_28 x86_64 and aarch64, macOS arm64, Windows
+x86_64), commits them under `wheels/<id>/<version>/` (15 MB each at most, the newest two versions
+of each entry) and lists them in the line as `wheels: [{file, platform, sha256, bytes}]`.
+`vth plugins install` fetches the wheel for the person's platform from
+`raw.githubusercontent.com`, checks its size, SHA-256 and file list, and installs it with
+`pip install --no-deps`; no toolchain or build script runs on the person's machine, and a
+platform with no wheel is refused. A pull request never touches `wheels/`.
 
 ## Catalog
 

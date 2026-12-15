@@ -1,8 +1,10 @@
 """Start an entry from its template: `make new TYPE=<type> OWNER=<login> SLUG=<slug>` runs this.
 
     python scripts/new_entry.py --type data --owner kimnt93 --slug my-feed
+    python scripts/new_entry.py --type execution --template execution-rust --owner kimnt93 --slug x
 
-It copies `_template/<type>` to the entry's folder (`data/kimnt93.my-feed`,
+It copies `_template/<type>` (or the native `--template`: `execution-rust`, `data-cpp`) to the
+entry's folder (`data/kimnt93.my-feed`,
 `plugins/kimnt93/my-chart`, ...) and writes the new identity everywhere the template's example
 identity stood: the folder of the Python package, the distribution name, the entry point, the
 manifest's name. Then `make check TYPE=<type> ENTRY=<folder>` fails on the placeholder rule until
@@ -17,19 +19,21 @@ import sys
 from pathlib import Path
 
 from build_catalog import ROOT
-from entries import PACKAGES, TEMPLATE_DIR, TEMPLATES, TOP, entry_path
+from entries import BUILD_FOLDERS, PACKAGES, TEMPLATE_DIR, TEMPLATE_FOLDERS, TOP, entry_path
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import ids
 
 
-def tokens(type_: str, owner: str, slug: str) -> dict[str, str]:
-    """Every spelling of the template's example identity and the new one in its place."""
-    old_owner, old_slug = TEMPLATES[type_]
+def tokens(template: str, owner: str, slug: str) -> dict[str, str]:
+    """Every spelling of the example identity of `_template/<template>` and the new one in its
+    place."""
+    _type, old_owner, old_slug = TEMPLATE_FOLDERS[template]
 
     def spellings(o: str, s: str) -> list[str]:
         o_, s_ = o.replace("-", "_"), s.replace("-", "_")
         return [
             f"community_{o_}.{s_}",
+            f"community_{o_}/{s_}",
             f"{o}.{s}",
             f"{o}/{s}",
             f"{o}-{s}",
@@ -49,8 +53,12 @@ def rewrite(text: str, table: dict[str, str]) -> str:
     return pattern.sub(lambda m: table[m.group(0)], text)
 
 
-def create(root: Path, type_: str, owner: str, slug: str) -> Path:
-    """The new entry's folder, made from the template of ``type_``."""
+def create(root: Path, type_: str, owner: str, slug: str, template: str | None = None) -> Path:
+    """The new entry's folder, made from the template of ``type_`` (or ``template``, a folder of
+    `_template/` of that type)."""
+    template = template or type_
+    if TEMPLATE_FOLDERS.get(template, ("",))[0] != type_:
+        raise ConfigError(f"_template/{template} is not a template of type {type_}.")
     ids.check_owner(owner, maintainer=owner == ids.MAINTAINER_OWNER)
     if type_ in PACKAGES:
         ids.check_slug(slug)
@@ -58,17 +66,17 @@ def create(root: Path, type_: str, owner: str, slug: str) -> Path:
             raise ConfigError(f"{owner}.{slug} is the name of a legacy package.")
     else:
         ids.check_js_name(slug)
-    source = root / TEMPLATE_DIR / type_
+    source = root / TEMPLATE_DIR / template
     target = root / entry_path(type_, owner, slug)
     if target.exists():
         raise ConfigError(f"{target.relative_to(root)} already exists.")
-    table = tokens(type_, owner, slug)
-    old_owner, old_slug = TEMPLATES[type_]
+    table = tokens(template, owner, slug)
+    _type, old_owner, old_slug = TEMPLATE_FOLDERS[template]
     old_module = f"src/vth/community_{old_owner.replace('-', '_')}/{old_slug.replace('-', '_')}"
     new_module = ids.import_path(owner, slug).replace(".", "/")
     depth = len(target.relative_to(root).parts)
     for path in sorted(source.rglob("*")):
-        if path.is_dir() or "node_modules" in path.parts or "__pycache__" in path.parts:
+        if path.is_dir() or set(BUILD_FOLDERS) & set(path.relative_to(source).parts):
             continue
         relative = path.relative_to(source).as_posix()
         if relative.startswith(f"{old_module}/"):
@@ -93,16 +101,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--type", required=True, choices=tuple(TOP), dest="type_")
     parser.add_argument("--owner", required=True, help="Your GitHub login, lower case.")
     parser.add_argument("--slug", required=True, help="The package slug or the plugin name.")
+    parser.add_argument(
+        "--template",
+        choices=tuple(TEMPLATE_FOLDERS),
+        help="A native template of the type (execution-rust, data-cpp); default: the type's own.",
+    )
     parser.add_argument("--repo", type=Path, default=ROOT)
     args = parser.parse_args(argv)
     try:
-        target = create(args.repo.resolve(), args.type_, args.owner, args.slug)
+        target = create(args.repo.resolve(), args.type_, args.owner, args.slug, args.template)
     except ConfigError as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2
     folder = target.relative_to(args.repo.resolve()).as_posix()
     sys.stdout.write(
-        f"Made {folder} from {TEMPLATE_DIR}/{args.type_}.\n"
+        f"Made {folder} from {TEMPLATE_DIR}/{args.template or args.type_}.\n"
         f"Next: replace every placeholder (DESCRIPTION.txt, the summary in entry.json, "
         f"assets/*.webp), then `make check TYPE={args.type_} ENTRY={folder}`.\n"
     )
