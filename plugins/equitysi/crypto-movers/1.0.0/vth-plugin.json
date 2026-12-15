@@ -1,0 +1,12 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "crypto-movers",
+  "title": "Crypto movers",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "trending-up",
+  "host_api": 1,
+  "permissions": [],
+  "connect": ["wss://stream.binance.com:9443"],
+  "sends": "To Binance (wss://stream.binance.com:9443): the stream name !miniTicker@arr, plus the IP address and user agent any websocket shows; no symbol, account, key or vth data."
+}

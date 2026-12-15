@@ -1,0 +1,129 @@
+/* Dense, light and dark. The host sets data-theme on <html>; before it does, the browser's own preference is used. */
+:root {
+  --bg: #ffffff;
+  --panel: #f4f5f7;
+  --card: #fbfbfc;
+  --text: #1b1f24;
+  --muted: #5d6673;
+  --line: #d5d9e0;
+  --grid: #eceef2;
+  --accent: #2257c5;
+  --accent-soft: rgba(34, 87, 197, 0.16);
+  --up: #0b7a55;
+  --up-soft: rgba(11, 122, 85, 0.16);
+  --down: #c2371f;
+  --down-soft: rgba(194, 55, 31, 0.16);
+  --warn: #8a5a00;
+  --warn-bg: #fff4d6;
+  --bad: #b3261e;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #14171c;
+  --panel: #1d2128;
+  --card: #181b21;
+  --text: #e3e7ee;
+  --muted: #98a2b1;
+  --line: #333a45;
+  --grid: #232831;
+  --accent: #6f9bff;
+  --accent-soft: rgba(111, 155, 255, 0.2);
+  --up: #3ecf9b;
+  --up-soft: rgba(62, 207, 155, 0.18);
+  --down: #ff7a63;
+  --down-soft: rgba(255, 122, 99, 0.18);
+  --warn: #f2d98a;
+  --warn-bg: #3a2f10;
+  --bad: #ff8a80;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #14171c;
+    --panel: #1d2128;
+    --card: #181b21;
+    --text: #e3e7ee;
+    --muted: #98a2b1;
+    --line: #333a45;
+    --grid: #232831;
+    --accent: #6f9bff;
+    --accent-soft: rgba(111, 155, 255, 0.2);
+    --up: #3ecf9b;
+    --up-soft: rgba(62, 207, 155, 0.18);
+    --down: #ff7a63;
+    --down-soft: rgba(255, 122, 99, 0.18);
+    --warn: #f2d98a;
+    --warn-bg: #3a2f10;
+    --bad: #ff8a80;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+[hidden] { display: none !important; }
+.num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+.tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.tools label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+select, button {
+  height: 22px;
+  padding: 0 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+button { cursor: pointer; }
+button:hover, select:hover { border-color: var(--accent); }
+select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+select:disabled { opacity: 0.55; }
+.status { margin-left: auto; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.status[data-state="disconnected"] { color: var(--bad); font-weight: 600; }
+.live { padding: 0 6px; border-radius: 3px; color: var(--up); background: var(--up-soft); font-weight: 600; }
+.live::before { content: "● "; }
+.live.off { color: var(--warn); background: var(--warn-bg); }
+.live.off::before { content: "○ "; }
+.note { margin: 0; padding: 0 8px; color: var(--muted); }
+.note:empty { display: none; }
+
+.body { padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; min-width: 0; }
+.card h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 12px; font-weight: 600; }
+.readout { margin-left: auto; font-weight: 400; color: var(--muted); }
+.grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.empty { margin: 24px auto; max-width: 520px; text-align: center; color: var(--muted); }
+.empty strong { display: block; margin-bottom: 4px; color: var(--text); font-size: 13px; }
+.empty p { margin: 0; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+
+/* crypto-movers */
+.movers { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.grid-table { width: 100%; border-collapse: collapse; }
+.grid-table th, .grid-table td { padding: 1px 6px; border-bottom: 1px solid var(--grid); text-align: left; white-space: nowrap; }
+.grid-table th { color: var(--muted); font-weight: 600; }
+.grid-table .n { text-align: right; }
+.grid-table tbody tr:hover { background: var(--grid); }
+.sym { font-weight: 600; }
+.stale .grid-table td { color: var(--muted); }
+.foot { padding: 0 8px 6px; }
+.foot p { margin: 0; font-size: 11px; }
