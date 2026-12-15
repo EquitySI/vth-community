@@ -1,0 +1,12 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "usage-cost",
+  "title": "Usage and cost",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "wallet",
+  "host_api": 2,
+  "permissions": ["usage.read"],
+  "connect": [],
+  "sends": "Nothing leaves the machine: it reads the token and cost figures of the stored chat turns of this server through the host."
+}
