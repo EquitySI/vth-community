@@ -1,8 +1,14 @@
 name: install-core
 description: >-
   Python 3.12 and the vth core from the public EquitySI/vth repository at the commit in
-  CORE_REVISION, with no credential. pip's wheel cache, the Rust toolchain the core pins and the
+  CORE_REVISION, with no credential; with `native: "true"` also the build backends of native
+  packages (maturin, scikit-build-core) that `make build` runs. pip's wheel cache, the Rust toolchain the core pins and the
   cargo registry are cached by that commit, so the core's Rust extension builds once per bump.
+inputs:
+  native:
+    description: Also install the native build backends (make install-native).
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -22,3 +28,7 @@ runs:
       env:
         GIT_TERMINAL_PROMPT: "0"
       run: make install-core
+    - name: Install the native build backends
+      if: inputs.native == 'true'
+      shell: bash
+      run: make install-native

@@ -1,0 +1,52 @@
+# A native entry: the Python interface in src/, the Rust code in native/ (Cargo.toml). The wheel
+# is built by maturin: `make build` here, and the catalog workflow on GitHub's runners for every
+# platform after the merge. `vth plugins install` installs that prebuilt wheel and never builds
+# Rust on the person's machine.
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+# The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
+[project]
+name = "kimnt93.demo-rust"
+version = "0.1.0"
+description = "An execution algorithm for vth with a Rust core: half of the parent at the start, the rest at the midpoint."
+license = "MIT"
+requires-python = ">=3.11"
+# Empty on purpose: an algorithm is pure scheduling over the core's frozen models.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point in the group of an execution algorithm; the value is inside the package's own
+# import path vth.community_<owner>.<slug> (with - turned into _).
+[project.entry-points."vector_trading.execution"]
+kimnt93-demo-rust = "vth.community_kimnt93.demo_rust:HalfAndRest"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). An execution
+# algorithm contacts no host, sends nothing and takes no credential. `native` and `languages` say
+# the package ships compiled code.
+[tool.vth]
+kind = "execution"
+contract_revision = 1
+hosts = []
+sends = "Nothing."
+credentials = []
+native = true
+languages = ["rust"]
+
+# The compiled module lands next to the Python code, as vth.community_<owner>.<slug>._native.
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.maturin]
+python-source = "src"
+module-name = "vth.community_kimnt93.demo_rust._native"
+features = ["python", "pyo3/extension-module"]
+locked = true
+strip = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"

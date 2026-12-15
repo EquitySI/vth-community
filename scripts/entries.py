@@ -3,7 +3,8 @@ and `make new` share (scripts/check_entry.py, scripts/build_entry.py, scripts/ne
 
 An entry is `<top>/<owner>.<slug>` for a package (execution, data, broker) and
 `<top>/<owner>/<name>` for a copy kind (plugins, profiles, datasets). A template is
-`_template/<type>`; it is an entry of one example identity (`TEMPLATES`), checked where the core
+`_template/<type>`, or `_template/<type>-<language>` for a native package (`TEMPLATE_FOLDERS`:
+`execution-rust`, `data-cpp`); it is an entry of one example identity, checked where the core
 skips the placeholder rule (a path part named `_template`).
 """
 
@@ -40,7 +41,17 @@ TEMPLATES: Final = {
     "profile": ("kimnt93", "demo-spot"),
     "dataset": ("kimnt93", "btc-daily"),
 }
+#: Every template folder under `_template/`: (type, owner, slug). A type's own template is its
+#: type's name; a native package's (PLG-36) adds the language: Rust built by maturin, C++ by
+#: scikit-build-core, each a wheel (scripts/build_entry.py).
+TEMPLATE_FOLDERS: Final = {
+    **{type_: (type_, *identity) for type_, identity in TEMPLATES.items()},
+    "execution-rust": ("execution", "kimnt93", "demo-rust"),
+    "data-cpp": ("data", "kimnt93", "demo-cpp"),
+}
 TEMPLATE_DIR: Final = "_template"
+#: Build folders a template copy leaves out (a local cargo, CMake or pip run makes them).
+BUILD_FOLDERS: Final = ("node_modules", "__pycache__", "target", "build", "_skbuild", "dist")
 
 
 @dataclass(frozen=True)
@@ -92,9 +103,9 @@ def entry_path(type_: str, owner: str, name: str) -> str:
 def locate(path: str) -> Entry | None:
     """The entry that ``path`` (from the repository root, `/` separated) sits in, or None."""
     parts = [p for p in path.strip("/").split("/") if p not in ("", ".")]
-    if len(parts) >= 2 and parts[0] == TEMPLATE_DIR and parts[1] in TEMPLATES:
-        owner, name = TEMPLATES[parts[1]]
-        return Entry(parts[1], "/".join(parts[:2]), owner, name)
+    if len(parts) >= 2 and parts[0] == TEMPLATE_DIR and parts[1] in TEMPLATE_FOLDERS:
+        type_, owner, name = TEMPLATE_FOLDERS[parts[1]]
+        return Entry(type_, "/".join(parts[:2]), owner, name)
     if not parts or parts[0] not in TYPE_OF_TOP:
         return None
     type_ = TYPE_OF_TOP[parts[0]]
@@ -114,10 +125,10 @@ def locate(path: str) -> Entry | None:
 def every_entry(root: Path = ROOT) -> list[Entry]:
     """Every entry folder in the working tree and every template, sorted by path."""
     found: dict[str, Entry] = {}
-    for type_ in TEMPLATES:
-        if (root / TEMPLATE_DIR / type_).is_dir():
-            found[f"{TEMPLATE_DIR}/{type_}"] = Entry(
-                type_, f"{TEMPLATE_DIR}/{type_}", *TEMPLATES[type_]
+    for folder, (type_, owner, name) in TEMPLATE_FOLDERS.items():
+        if (root / TEMPLATE_DIR / folder).is_dir():
+            found[f"{TEMPLATE_DIR}/{folder}"] = Entry(
+                type_, f"{TEMPLATE_DIR}/{folder}", owner, name
             )
     for type_, top in TOP.items():
         depth = 1 if type_ in PACKAGES else 2
@@ -162,7 +173,5 @@ def stage(entry: Entry, root: Path, scratch: Path) -> Path:
     copy = parent / entry.folder_name
     if copy.exists():
         shutil.rmtree(copy)
-    shutil.copytree(
-        root / entry.path, copy, ignore=shutil.ignore_patterns("node_modules", "__pycache__")
-    )
+    shutil.copytree(root / entry.path, copy, ignore=shutil.ignore_patterns(*BUILD_FOLDERS))
     return copy

@@ -50,6 +50,12 @@ def test_locate() -> None:
     assert entries.locate("_template/profile/1.0.0/profile.yaml") == entries.Entry(
         "profile", "_template/profile", "kimnt93", "demo-spot"
     )
+    assert entries.locate("_template/execution-rust/native/lib.rs") == entries.Entry(
+        "execution", "_template/execution-rust", "kimnt93", "demo-rust"
+    )
+    assert entries.locate("_template/data-cpp/CMakeLists.txt") == entries.Entry(
+        "data", "_template/data-cpp", "kimnt93", "demo-cpp"
+    )
     legacy = entries.locate("data/okx/pyproject.toml")
     assert legacy is not None and legacy.legacy and legacy.owner == "equitysi"
     assert entries.locate("README.md") is None
@@ -64,11 +70,11 @@ def test_rewrite_replaces_each_token_once() -> None:
     )
 
 
-@pytest.mark.parametrize("type_", sorted(entries.TEMPLATES))
-def test_new_entry_has_the_new_identity(repo: Path, type_: str) -> None:
-    folder = new_entry.create(repo, type_, "alice-b", "my-thing")
+@pytest.mark.parametrize("template", sorted(entries.TEMPLATE_FOLDERS))
+def test_new_entry_has_the_new_identity(repo: Path, template: str) -> None:
+    type_, owner, slug = entries.TEMPLATE_FOLDERS[template]
+    folder = new_entry.create(repo, type_, "alice-b", "my-thing", template)
     assert folder == repo / entries.entry_path(type_, "alice-b", "my-thing")
-    owner, slug = entries.TEMPLATES[type_]
     for path in folder.rglob("*"):
         if path.is_file() and path.suffix != ".webp":
             text = path.read_text(encoding="utf-8")
@@ -88,6 +94,39 @@ def test_new_entry_has_the_new_identity(repo: Path, type_: str) -> None:
 def test_new_entry_refuses_a_bad_identity(repo: Path, owner: str, slug: str) -> None:
     with pytest.raises(new_entry.ConfigError):
         new_entry.create(repo, "data", owner, slug)
+
+
+def test_new_entry_refuses_a_template_of_another_type(repo: Path) -> None:
+    with pytest.raises(new_entry.ConfigError, match="not a template of type data"):
+        new_entry.create(repo, "data", "kimnt93", "x", "execution-rust")
+
+
+def test_a_native_template_names_the_new_package_in_its_build_files(repo: Path) -> None:
+    rust = new_entry.create(repo, "execution", "alice-b", "my-thing", "execution-rust")
+    module = 'module-name = "vth.community_alice_b.my_thing._native"'
+    assert module in (rust / "pyproject.toml").read_text()
+    assert 'name = "alice-b-my-thing"' in (rust / "Cargo.toml").read_text()
+    cpp = new_entry.create(repo, "data", "alice-b", "my-feed", "data-cpp")
+    cmake = (cpp / "CMakeLists.txt").read_text()
+    assert "DESTINATION vth/community_alice_b/my_feed)" in cmake
+    assert "project(alice_b_my_feed " in cmake
+
+
+def test_a_native_package_whose_build_script_reaches_the_network_is_not_built(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import build_entry
+
+    (repo / "_template/execution-rust/build.rs").write_text(
+        'fn main() {\n    let _ = std::net::TcpStream::connect("example.org:80");\n}\n'
+    )
+    code = build_entry.main(
+        ["--type", "execution", "--entry", "_template/execution-rust", "--repo", str(repo)]
+    )
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "nothing was built: a static native rule fails" in out
+    assert "HC-BUILDNET build.rs:2 " in out
 
 
 def test_new_entry_refuses_an_existing_folder(repo: Path) -> None:

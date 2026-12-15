@@ -1,0 +1,32 @@
+# The Rust half of the entry. maturin builds it into the wheel as
+# vth.community_kimnt93.demo_rust._native (pyproject.toml [tool.maturin]).
+#
+# Rules the checker applies (NAT-LOCK, NAT-DEPS, HC-BUILDNET, NAT-BUILD): Cargo.lock is committed;
+# every crate comes from crates.io (no git, no other registry, no path outside the entry, no
+# [patch]); no build.rs that reaches the network; `cargo check`, `cargo clippy -- -D warnings` and
+# `cargo test` pass offline with the default features.
+[package]
+name = "kimnt93-demo-rust"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+name = "_native"
+path = "native/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+# The Python binding is a feature, off by default, so `cargo test` builds plain Rust and links no
+# Python. maturin turns it on with pyo3's extension-module (pyproject.toml).
+[features]
+default = []
+python = ["dep:pyo3"]
+
+[dependencies]
+# abi3-py311: one wheel per platform runs on every Python from 3.11 (cp311-abi3).
+pyo3 = { version = "0.30", optional = true, features = ["abi3-py311"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

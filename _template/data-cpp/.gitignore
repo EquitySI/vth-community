@@ -1,0 +1,3 @@
+# The CMake and scikit-build-core build folders: never committed.
+/build/
+/_skbuild/

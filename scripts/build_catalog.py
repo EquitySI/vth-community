@@ -19,6 +19,10 @@ It keeps every line of the existing ``index.json`` as it is (a line is only ever
 pull request may flip ``yanked``), appends a line for every version that has none, recomputes
 ``latest``, writes the derived fields (``id``, ``owner``, ``slug``, ``tier``) and the entry fields
 of ``entry.json`` (``extensions/entry.py``), adds one to ``revision`` and sets ``generated_at``.
+A native package's line lists the prebuilt wheels the tree holds for its versions,
+``wheels/<id>/<version>/<file>.whl`` (written by the ``catalog.yml`` workflow only), as
+``wheels: [{file, platform, sha256, bytes}]`` (scripts/wheels.py); a line with none has no
+``wheels``.
 The result is parsed by the core's own ``parse_catalog`` before it is written. Nothing is
 written when nothing but ``revision`` and ``generated_at`` would change.
 
@@ -52,6 +56,8 @@ from vector_trading.extensions import ids
 from vector_trading.extensions.catalog import CATALOG_SCHEMA, parse_catalog, version_key
 from vector_trading.extensions.contracts import CATALOG_PATH, parse_dataset
 from vector_trading.extensions.manifest import parse_js_manifest, parse_package_manifest
+from wheels import WHEELS_DIR
+from wheels import listing as wheel_listing
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 
@@ -473,8 +479,11 @@ def build_line(
             line["hosts"] = hosts
         if permissions:
             line["permissions"] = permissions
-    if "wheels" in old:
-        line["wheels"] = old["wheels"]
+    if not found.copy:
+        paths = tuple(p for p in tree.paths if p.startswith(f"{WHEELS_DIR}/{found.id}/"))
+        listed = wheel_listing(paths, tree.read, found.id, [str(v["version"]) for v in versions])
+        if listed:
+            line["wheels"] = listed
     return line
 
 
