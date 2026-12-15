@@ -28,6 +28,7 @@ hyperliquid = "vth_data_hyperliquid:HyperliquidSource"
 [tool.vth]
 kind = "source"
 contract_revision = 1
+adjusted = false  # crypto prices: no splits or dividends to adjust for
 hosts = [
     "api.hyperliquid.xyz",
 ]

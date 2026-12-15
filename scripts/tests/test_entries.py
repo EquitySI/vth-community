@@ -192,3 +192,40 @@ def test_host_refuses_a_file_outside_the_folder(tmp_path: Path) -> None:
     code, messages = host(version, tmp_path)
     assert code == 1
     assert any("cdn.invalid" in m for m in messages)
+
+
+def test_an_entry_is_checked_as_git_publishes_it(tmp_path: Path) -> None:
+    """Ignored files (caches, *.egg-info) are left out of the copy the checker reads; a tracked
+    symbolic link stays a link, so the core's link rule still sees it."""
+    root = tmp_path / "repo"
+    folder = root / "data" / "kimnt93.feed"
+    (folder / "src").mkdir(parents=True)
+    (folder / "src" / "code.py").write_text("x = 1\n")
+    (folder / "src" / "feed.egg-info").mkdir()
+    (folder / "src" / "feed.egg-info" / "PKG-INFO").write_text("Home-page: https://x.example\n")
+    (folder / "README.md").write_text("A feed.\n")
+    os.symlink("README.md", folder / "LINK.md")
+    (root / ".gitignore").write_text("*.egg-info/\n")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True, env=env)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, env=env)
+    entry = entries.locate("data/kimnt93.feed")
+    assert entry is not None
+    copy = entries.stage(entry, root, tmp_path / "scratch")
+    found = sorted(p.relative_to(copy).as_posix() for p in copy.rglob("*") if not p.is_dir())
+    assert found == ["LINK.md", "README.md", "src/code.py"]
+    assert (copy / "LINK.md").is_symlink()
+
+
+def test_a_built_in_profile_is_checked_against_the_core_profile(repo: Path) -> None:
+    folder = repo / "profiles" / "equitysi" / "binance-spot"
+    shutil.copytree(repo / "_template" / "profile", folder)
+    shutil.rmtree(folder / "1.0.0")
+    entry = entries.locate("profiles/equitysi/binance-spot")
+    assert entry is not None and entries.built_in(entry, repo) == "binance_spot"
+    result = check_entry.check_one(entry, repo, repo / "scratch", static=False)
+    assert "built in: the core's profile binance_spot (no profile.yaml in the entry)." in result.notes
+    assert not any(line.startswith(("MAN-", "CON-")) for line in result.failed)
+    (folder / "1.0.0").mkdir()
+    (folder / "1.0.0" / "profile.yaml").write_text("market_id: binance_spot\n")
+    assert entries.built_in(entry, repo) is None

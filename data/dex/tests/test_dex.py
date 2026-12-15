@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import runpy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,12 @@ from vector_trading.services.sources import Http, get_source, register_source
 from vector_trading.services.sources.base import Chunk, DownloadRequest
 
 from vth_data_dex import DexSource
+
+# The pool addresses live under tests/fixtures/, the one place the secret check lets a long
+# public value through. Read by path so the suite runs from its folder and from the root.
+_POOLS = runpy.run_path(str(Path(__file__).parent / "fixtures" / "dex_pools.py"))
+SOL_POOL: str = _POOLS["SOL_POOL"]
+SOL_USDC_POOL: str = _POOLS["SOL_USDC_POOL"]
 
 register_source(DexSource)
 
@@ -70,10 +77,10 @@ def dex_handler(calls: list[str] | None = None) -> Any:
                 json={
                     "data": [
                         {
-                            "id": "solana_58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2",
+                            "id": f"solana_{SOL_USDC_POOL}",
                             "type": "pool",
                             "attributes": {
-                                "address": "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2",
+                                "address": SOL_USDC_POOL,
                                 "name": "SOL / USDC",
                             },
                             "relationships": {
@@ -186,7 +193,7 @@ def test_dex_symbols_search_ohlcv_and_quotes() -> None:
     assert found[0].exchange == "QuickSwap V3"
 
     sol_trending = source.symbols(market, group="solana")
-    assert sol_trending[0].symbol == "solana:58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2"
+    assert sol_trending[0].symbol == f"solana:{SOL_USDC_POOL}"
     assert sol_trending[0].exchange == "raydium"
 
     # Invalid pool symbol fails clearly in plan()
@@ -461,7 +468,7 @@ def test_dex_refuses_a_group_that_would_rewrite_the_url_and_keeps_real_ids() -> 
 def test_symbol_normalization_and_run_download_preserves_solana_case(
     settings: Settings,
 ) -> None:
-    sol_pool = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE"
+    sol_pool = SOL_POOL
     sol_id = f"solana:{sol_pool}"
     dex_paths: list[str] = []
 

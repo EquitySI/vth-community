@@ -28,6 +28,7 @@ okx = "vth_data_okx:OkxSource"
 [tool.vth]
 kind = "source"
 contract_revision = 1
+adjusted = false  # crypto prices: no splits or dividends to adjust for
 hosts = [
     "www.okx.com",
 ]

@@ -5,10 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    import httpx
+from typing import Any, Protocol
 
 from vector_trading.errors import ConfigError, DataError
 from vector_trading.services.sources.base import (
@@ -31,6 +28,16 @@ __all__ = ["HyperliquidSource"]
 INFO_URL = "https://api.hyperliquid.xyz/info"
 KLINES = 5000  # Hyperliquid candleSnapshot retains up to 5,000 candles per interval
 _MAJORS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE", "HYPE/USDC", "PURR/USDC")
+
+
+class _Answer(Protocol):
+    """What a retry rule reads of an HTTP answer (the core ``Http`` passes its response)."""
+
+    @property
+    def status_code(self) -> int: ...
+
+    @property
+    def text(self) -> str: ...
 
 
 class HyperliquidSource(Source):
@@ -82,7 +89,7 @@ class HyperliquidSource(Source):
         self,
         body: dict[str, Any],
         *,
-        stop_retry: Callable[[httpx.Response], bool] | None = None,
+        stop_retry: Callable[[_Answer], bool] | None = None,
     ) -> Any:
         return self.http.post_json(INFO_URL, body, stop_retry=stop_retry)
 
@@ -219,7 +226,7 @@ class HyperliquidSource(Source):
         )
         is_null_500 = False
 
-        def _stop_on_null_500(response: httpx.Response) -> bool:
+        def _stop_on_null_500(response: _Answer) -> bool:
             nonlocal is_null_500
             if response.status_code == 500 and response.text.strip() == "null":
                 is_null_500 = True

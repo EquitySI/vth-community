@@ -11,9 +11,11 @@ plugin, every version in the mock host (scripts/js-host/host.mjs, jsdom, offline
 (`_template/<type>`) is checked as the entry of its example identity, where the placeholder rule
 does not apply; an entry made from it fails that rule until every placeholder is replaced.
 
-The seven legacy packages (vth_connectors, vth_exec, vth_data_*) keep their own gate
-(`make -C <folder> check`, `make check-all` runs it): the core checker does not judge them yet,
-and this script says so. An entry in `PENDING_ENTRIES` may lack its entry files until PLG-31.
+The seven legacy packages (vector_trading_connectors, vector_trading_exec, vth_data_*) are judged
+by the core checker like any entry; their tests run in their own gate (`make -C <folder> check`,
+which `make check-all` and CI run). What the core still finds in them and no change of theirs can
+fix is a named exception in `KNOWN`, with its reason. Every entry is checked as git publishes it:
+a copy of the files git tracks or would track (caches and `*.egg-info` are ignored files).
 
 Exit 0 when nothing failed, 1 when something did, 2 on a usage error.
 """
@@ -28,26 +30,55 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from build_catalog import PENDING_ENTRIES, ROOT, git
-from entries import PACKAGES, TOP, Entry, every_entry, locate, stage
+from build_catalog import BUILT_IN_VERSION, PENDING_ENTRIES, ROOT, git
+from entries import PACKAGES, TOP, Entry, built_in, every_entry, locate, stage
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import check
+from vector_trading.extensions import entry as entries
 from vector_trading.extensions.rules import Finding, rule
 from vector_trading.services.js_plugins import SHIM_SOURCE
 
 HOST: Final = ROOT / "scripts" / "js-host" / "host.mjs"
-#: The rule id of a mock-host finding (the core has no plugin render step yet).
+#: The rule id of a mock-host finding: the core's CON-PLUGIN, whose static part (the setStatus
+#: calls in the code) the core checker runs; the mock host runs the page.
 HOST_RULE: Final = "CON-PLUGIN"
+#: The steps of the core checker a built-in profile runs: it has no version folder, so no
+#: manifest, syntax or contract of its own (the core's profile is checked in `_built_in`).
+BUILT_IN_STEPS: Final = ("entry", "hardcode", "secret")
+#: The week the core checker builds a profile's trading calendar for (check_contract).
+CALENDAR_WEEK: Final = ("2026-01-05", "2026-01-11")
 #: Paths whose change re-checks every template: the templates are the checker's own fixtures.
 CHECKER_PATHS: Final = ("_template/", "scripts/", "mk/", "CORE_REVISION", "Makefile")
-#: Findings a released version cannot fix, since its folder never changes: each is a note, not a
-#: failure, and says why. A line is (rule, file, start of the message, why). Remove the lines of
-#: an entry once its next version passes, and fix a false positive in the core's rule.
-_YAHOO: Final = "yahoo-chart 1.0.0 is released (PLG-18 moved it unchanged)"
+#: The named exceptions: findings of the core checker that no change of the entry may fix now,
+#: each a note, not a failure, with its reason. A line is (rule, file, start of the message, why).
+#: They live here, in a file only the maintainers change, never in an entry. Remove a line once
+#: the entry or the core rule is fixed: `make check` then fails if the finding comes back.
+_YAHOO: Final = "yahoo-chart 1.0.0 is released and never changes; 1.0.1 fixes it"
+#: The two money-path packages: their files change only with their own replay tests and a
+#: maintainer's review (AGENTS.md), which this check does not replace.
+_MONEY: Final = "a money-path package, changed only with its replay tests and a maintainer's review"
+_OLD_CI: Final = (
+    f"{_MONEY}; the old repository's own CI file, kept so its history reads through (README); "
+    "GitHub runs only this repository's root workflows, and it reaches nothing at check time"
+)
+_ENTRY_LIST: Final = (
+    "the core checker checks the entry point's target as one class, but this package's entry "
+    "point is a function that returns its classes (the form the core's loader accepts); "
+    "the core rule needs to call it"
+)
+_TEST_VALUE: Final = f"{_MONEY}; a value of a test beside the code, never requested"
+
+
+def _known_lines(why: str, *items: tuple[str, str, str]) -> tuple[tuple[str, str, str, str], ...]:
+    return tuple((rule_id, path, start, why) for rule_id, path, start in items)
+
+
 KNOWN: Final = {
     "plugins/equitysi/yahoo-chart": (
         (
@@ -63,6 +94,105 @@ KNOWN: Final = {
             "1.0.0/tests/decoder.test.js",
             "a high-entropy string CgdC",
             f"{_YAHOO}; the string is a protobuf tick, not a secret",
+        ),
+    ),
+    "broker/connectors": (
+        *_known_lines(
+            _OLD_CI,
+            ("HC-URL", ".github/workflows/check.yml", "names https://github.com,"),
+            ("HC-URL", "scripts/check_head.sh", "names https://github"),
+        ),
+        ("CON-CONNECTOR", "src", "it is not a subclass of Connector.", _ENTRY_LIST),
+        *_known_lines(
+            _TEST_VALUE,
+            ("HC-URL", "vector_trading_connectors/binance/test_binance.py",
+             "names https://not-a-declared-host.invalid,"),
+            ("HC-URL", "vector_trading_connectors/dnse/test_dnse.py",
+             "names https://not-a-declared-host.invalid,"),
+            ("HC-URL", "vector_trading_connectors/okx/test_okx.py", "names https://www.okx.com,"),
+            ("HC-URL", "vector_trading_connectors/ssi/testing.py",
+             "names https://sandbox.fence.invalid,"),
+            ("HC-URL", "vector_trading_connectors/bybit/test_bybit.py", "names api-demo.bybit.com,"),
+            ("HC-URL", "vector_trading_connectors/bybit/test_bybit.py",
+             "names https://api-demo.bybit.com,"),
+            ("HC-URL", "vector_trading_connectors/bybit/test_bybit.py",
+             "names https://api-testnet.bybit.com,"),
+            ("HC-URL", "vector_trading_connectors/bybit/test_bybit.py",
+             "names https://api.bytick.com,"),
+            ("HC-URL", "vector_trading_connectors/bybit/test_bybit.py",
+             "names https://api.bybit.com.example.invalid,"),
+            ("HC-URL", "vector_trading_connectors/bybit/test_bybit.py",
+             "names https://example.invalid,"),
+        ),
+        *_known_lines(
+            f"{_MONEY}; the test's fake secret PLACEHOLDER-SECRET, not a credential",
+            ("SEC-ASSIGN", "vector_trading_connectors/binance/test_binance.py",
+             "a secret assigned a literal PLAC"),
+            ("SEC-ASSIGN", "vector_trading_connectors/dnse/test_dnse.py",
+             "a secret assigned a literal PLAC"),
+            ("SEC-ASSIGN", "vector_trading_connectors/okx/test_okx.py",
+             "a secret assigned a literal PLAC"),
+        ),
+        (
+            "SEC-URL",
+            "vector_trading_connectors/binance/test_binance.py",
+            "a secret in a URL query 7f18",
+            f"{_MONEY}; the HMAC signature the test expects of the fake secret "
+            "PLACEHOLDER-SECRET, not a credential",
+        ),
+        (
+            "HC-URL",
+            "vector_trading_connectors/bybit/live.py",
+            "names https://www.bybit.com,",
+            f"{_MONEY}; a link in a field's help text, where a person creates a key; the "
+            "connector never requests it",
+        ),
+        (
+            "HC-URL",
+            "vector_trading_connectors/ssi/transport.py",
+            "names https://guide.ssi.com.vn,",
+            f"{_MONEY}; a link in an error message for the person to read; never requested",
+        ),
+        (
+            "HC-URL",
+            "vector_trading_connectors/ssi/transport.py",
+            "names wss://fc-tradehub.ssi.com.vn,",
+            f"{_MONEY}; SSI's documented stream, kept as a constant that no code uses (the "
+            "connector polls)",
+        ),
+    ),
+    "execution/exec": (
+        *_known_lines(
+            _OLD_CI,
+            ("HC-URL", ".github/workflows/check.yml", "names https://github.com,"),
+            ("HC-URL", "scripts/check_head.sh", "names https://github"),
+        ),
+        (
+            "CON-ALGO",
+            "src",
+            "execution algorithm package 'builtins' declares the name NoneType",
+            _ENTRY_LIST,
+        ),
+    ),
+    "data/dex": (
+        (
+            "CON-FRAME",
+            "tests/fixtures/check.json",
+            "there is no tests/fixtures/check.json",
+            "the source serves only the last 180 days (GeckoTerminal's public limit) and the core's "
+            "fixture takes fixed dates, so any fixture would stop working within 180 days; "
+            "tests/test_dex.py (test_the_source_writes_the_dataset_format) runs the same frame "
+            "check, check_source, on dates relative to now; the core fixture needs relative dates",
+        ),
+    ),
+    "data/vietnam-ssi": (
+        (
+            "MAN-ADJUSTED",
+            "pyproject.toml",
+            "[tool.vth] adjusted = true or false",
+            "whether SSI iboard's chart history is adjusted for splits and dividends is not "
+            "established, and declaring it either way unchecked would mislead; a maintainer "
+            "checks it against the vendor and declares it (the contract step runs after that)",
         ),
     ),
 }
@@ -101,12 +231,68 @@ def _known(entry: Entry, found: Finding) -> str | None:
     return None
 
 
-def _core(entry: Entry, folder: Path, static: bool, result: Result) -> None:
+def _built_in(entry: Entry, folder: Path, market: str, static: bool, result: Result) -> None:
+    """A built-in profile: the entry template with its one version and no ``profile.yaml``, and,
+    unless ``static``, the core's own profile of that ``market_id`` through the core's loader and
+    trading calendar (what the core checker's CON-PROFILE runs on a ``profile.yaml``)."""
+    files = {
+        p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()
+    }
     try:
-        report = check.run(entry.type, folder, static=static)
+        entries.check_entry("profile", files, (BUILT_IN_VERSION,), built_in=True, base=entry.path)
+    except ConfigError as exc:
+        result.failed.append(Finding("entry.json", 0, "ENT-FILE", str(exc)).text())
+    if static:
+        return
+    from vector_trading import _core
+    from vector_trading.services.profiles import BUILTIN_DIR, parse_profile
+
+    path = BUILTIN_DIR / f"{market}.yaml"
+    try:
+        profile = parse_profile(path.read_text(encoding="utf-8"))
+        days = _core.TradingCalendar(profile).trading_days(*CALENDAR_WEEK)
+    except Exception as exc:  # the core's loader names every problem in its message
+        result.failed.append(f"CON-PROFILE built_in {market}: {type(exc).__name__}: {exc}"[:500])
+        return
+    if not days:
+        week = " to ".join(CALENDAR_WEEK)
+        result.failed.append(f"CON-PROFILE built_in {market}: has no trading day from {week}.")
+        return
+    result.notes.append(f"built in: the core's profile {market} (no profile.yaml in the entry).")
+
+
+@contextmanager
+def _importable(entry: Entry, folder: Path) -> Iterator[None]:
+    """The core's contract step imports a package from ``<entry>/src``. Two legacy packages
+    (broker/connectors, execution/exec) keep the flat layout of their old repositories, with the
+    package at the folder's root, as pip installs it; moving their code is a change of the money
+    path. For them the staged folder's root is importable while the core checker runs, as an
+    install makes it, so the same rules judge the same code."""
+    if not entry.legacy or (folder / "src").is_dir():
+        yield
+        return
+    saved = list(sys.path)
+    sys.path.insert(0, str(folder))
+    try:
+        yield
+    finally:
+        sys.path[:] = saved
+        for name, module in list(sys.modules.items()):
+            path = getattr(module, "__file__", None) or ""
+            if path.startswith(str(folder) + os.sep):
+                del sys.modules[name]
+
+
+def _core(
+    entry: Entry, folder: Path, static: bool, result: Result, steps: tuple[str | None, ...] = (None,)
+) -> None:
+    try:
+        with _importable(entry, folder):
+            reports = [check.run(entry.type, folder, static=static, only=step) for step in steps]
     except ConfigError as exc:
         result.failed.append(f"error: {exc}")
         return
+    report = check.Report(tuple(f for r in reports for f in r.findings))
     separator = "." if entry.type in PACKAGES else "/"
     pending = f"{entry.owner}{separator}{entry.name}" in PENDING_ENTRIES
     for found in report.findings:
@@ -177,15 +363,20 @@ def _host(entry: Entry, folder: Path, shim: Path, result: Result) -> None:
 def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
     """Every check of one entry; a template is checked in a copy under ``scratch``."""
     result = Result(entry, [], [])
-    if entry.legacy:
-        result.notes.append(
-            "a legacy package: its own gate (`make -C "
-            f"{entry.path} check`) judges it; the core checker does not yet."
-        )
-        return result
     folder = stage(entry, root, scratch)
+    market = built_in(entry, root)
+    if market is not None:
+        _core(entry, folder, static, result, BUILT_IN_STEPS)
+        _built_in(entry, folder, market, static, result)
+        return result
     _core(entry, folder, static, result)
     if static:
+        return result
+    if entry.legacy:
+        result.notes.append(
+            f"a legacy package: its own gate (`make -C {entry.path} check`, in `make check-all` "
+            "and CI) runs its lint, types and tests."
+        )
         return result
     _tests(entry, folder, result)
     if entry.type == "plugin":

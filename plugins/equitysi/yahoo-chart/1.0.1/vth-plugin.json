@@ -1,0 +1,12 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "yahoo-chart",
+  "title": "Yahoo chart",
+  "version": "1.0.1",
+  "entry": "index.html",
+  "icon": "chart",
+  "host_api": 1,
+  "permissions": ["market.read"],
+  "connect": ["wss://streamer.finance.yahoo.com"],
+  "sends": "The symbols you type in the chart, to Yahoo's unofficial quote stream (wss://streamer.finance.yahoo.com); no account data, dataset contents or tokens."
+}
