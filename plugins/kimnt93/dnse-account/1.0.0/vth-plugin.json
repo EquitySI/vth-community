@@ -1,0 +1,14 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "dnse-account",
+  "title": "DNSE account",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "icon": "wallet",
+  "host_api": 3,
+  "permissions": [
+    "broker.read"
+  ],
+  "connect": [],
+  "sends": "Nothing: it reads a connected DNSE account through the host, read only, and connects nowhere."
+}

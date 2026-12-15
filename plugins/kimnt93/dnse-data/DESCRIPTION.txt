@@ -1,0 +1,32 @@
+DNSE data is an explorer and a live candle chart for the DNSE datasets on this machine: the OHLCV
+bars that vth's built-in dnse source downloads for Vietnamese stocks (HOSE, HNX, UPCOM), indices
+(VN30, VNINDEX and others) and the VN30 index futures (VN30F1M, VN30F2M, VN30F1Q, VN30F2Q).
+
+What it shows
+- A table of every symbol of the datasets whose source is dnse: its kind (stock, index, future),
+  its coverage (first and last bar of the newest 5,000 bars), the bar count and the feed state:
+  Live while the exchange trades and the last bar is recent, Closed outside the session (Monday
+  to Friday, 09:00 to 11:30 and 13:00 to 14:45, Vietnam time), or how long ago it was updated.
+  Chips filter it by kind.
+- A candle chart with the volume under it for the symbol you pick, at 1m, 5m, 15m, 1h or 1D. The
+  longer intervals are made from the dataset's 1-minute bars; a daily dataset draws 1D only. Point
+  at a candle, or use the arrow keys, to read its time, open, high, low, close, volume and change.
+- New bars arrive through vth's live feed of the dataset and move the chart and the table as they
+  come. The address keeps the view (symbol, interval and kind), so a reload brings it back.
+- VN30 futures are drawn in index points. vth stores a futures dataset as the value of one
+  contract in VND (points times 100,000) by default; the plugin divides it back.
+
+What it needs
+- vth with the JS plugin host (host API 1) and at least one dataset of the dnse source, for
+  example: vth data download --id dnse-futures-1m -s dnse -m futures --symbols VN30F1M,VN30F2M
+  --interval 1m. With none, the tab says so and shows the commands.
+
+What it reads and sends
+- It reads the datasets through vth only (vth.market.datasets, history and subscribe; permission
+  market.read). Its manifest's connect list is empty, so the page's policy blocks every network
+  request: it reaches no host and sends nothing anywhere. It needs no key and no account.
+
+What it does not do
+- It does not read the order book: bid, ask and depth are not part of a dataset. The touch of a
+  connected account is in the DNSE account and DNSE dashboard plugins.
+- It does not download data and does not change a dataset.

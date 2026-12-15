@@ -1,0 +1,30 @@
+{
+  "schema": "vth.entry.v1",
+  "kind": "js",
+  "title": "DNSE dashboard",
+  "summary": "VN30F1M candles, basis and premium against VN30, the VN30F2M calendar spread, the touch and a compact strip of a DNSE account.",
+  "tags": [
+    "vth-community",
+    "dnse",
+    "vietnam",
+    "futures",
+    "basis",
+    "dashboard"
+  ],
+  "license": "MIT",
+  "support_url": "https://github.com/EquitySI/vth-community/issues",
+  "cover": {
+    "file": "assets/cover.webp",
+    "alt": "DNSE dashboard: VN30 futures candles, basis, calendar spread, touch and account on one page, read only"
+  },
+  "screenshots": [
+    {
+      "file": "assets/shot-1.webp",
+      "alt": "VN30F1M 1-minute candles, the basis and premium against VN30, the calendar spread, the touch and a sandbox account strip"
+    },
+    {
+      "file": "assets/shot-2.webp",
+      "alt": "The dashboard with no VN30 index dataset: the basis panel shows the download command, the host refuses the account"
+    }
+  ]
+}
