@@ -1,0 +1,29 @@
+{
+  "schema": "vth.entry.v1",
+  "kind": "dataset",
+  "title": "VN30 futures basis, 1 minute",
+  "summary": "1-minute bars of the VN30F1M and VN30F2M futures and of the VN30 index from 2024, for the basis; from DNSE.",
+  "tags": [
+    "vietnam",
+    "futures",
+    "vn30",
+    "basis",
+    "intraday"
+  ],
+  "license": "Proprietary",
+  "support_url": "https://github.com/EquitySI/vth-community/issues",
+  "cover": {
+    "file": "assets/cover.webp",
+    "alt": "VN30 basis cover: VN30F1M, VN30F2M and the VN30 index at 1m from 2024, one host"
+  },
+  "screenshots": [
+    {
+      "file": "assets/shot-1.webp",
+      "alt": "VN30F1M one-minute candles from the vn30-basis-1m dataset on its Chart tab"
+    },
+    {
+      "file": "assets/shot-2.webp",
+      "alt": "The vn30-basis-1m dataset's rows with its facts: a panel of dnse futures and index"
+    }
+  ]
+}
