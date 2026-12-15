@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v1",
-  "revision": 3,
-  "generated_at": "2026-12-15T03:24:14Z",
+  "revision": 4,
+  "generated_at": "2026-12-15T04:01:24Z",
   "plugins": [
     {
       "id": "equitysi.connectors",
@@ -847,6 +847,194 @@
       ],
       "hosts": [
         "https://api.dnse.com.vn"
+      ]
+    },
+    {
+      "id": "equitysi/crypto-movers",
+      "owner": "equitysi",
+      "name": "crypto-movers",
+      "title": "Crypto movers",
+      "kind": "js",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/equitysi/crypto-movers/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Binance 24 h top gainers, top losers and the 20 most active spot USDT pairs, live from the public mini-ticker stream.",
+      "tags": [
+        "vth-community",
+        "crypto",
+        "binance",
+        "live"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/equitysi/crypto-movers/assets/cover.webp",
+        "sha256": "a733d1769a57c438220a413e40a924177eeac8b2e4160b67374c5c307a505797",
+        "bytes": 84760
+      },
+      "screenshots": [
+        {
+          "path": "plugins/equitysi/crypto-movers/assets/shot-1.webp",
+          "sha256": "0ec87c96ecdf9d843c51706a129990a1d440ce460580b8e1f0941da579b30fc6",
+          "bytes": 88540,
+          "alt": "Crypto movers, light, with the pointer on the most active pair to show every figure of its row"
+        },
+        {
+          "path": "plugins/equitysi/crypto-movers/assets/shot-2.webp",
+          "sha256": "6202cf5a7934ee0ab8c38f90dffa1dd952c7219940b9cf784e0dbec585381330",
+          "bytes": 20268,
+          "alt": "Crypto movers, dark, when the stream cannot connect: Not live, no numbers, and the time of the next retry"
+        }
+      ],
+      "hosts": [
+        "wss://stream.binance.com:9443"
+      ]
+    },
+    {
+      "id": "equitysi/market-board",
+      "owner": "equitysi",
+      "name": "market-board",
+      "title": "Market board",
+      "kind": "js",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/equitysi/market-board/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "A live watchlist of every dataset's symbols: last price, change, volume and a sparkline of the last 30 closes, read through the host.",
+      "tags": [
+        "vth-community",
+        "market",
+        "watchlist",
+        "live"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/equitysi/market-board/assets/cover.webp",
+        "sha256": "84bf7ae062ca7ada67199cb8dedb37f0a203e8605d8c08c56b40c42d71a8fa5a",
+        "bytes": 58508
+      },
+      "screenshots": [
+        {
+          "path": "plugins/equitysi/market-board/assets/shot-1.webp",
+          "sha256": "1830d36c7ec5e7a6f973b34eb1e80e7e4b4401e8d3fa6970c1e1f68d608f8dca",
+          "bytes": 61286,
+          "alt": "Market board, light, sorted by change, largest gain first, with the pointer on a sparkline"
+        },
+        {
+          "path": "plugins/equitysi/market-board/assets/shot-2.webp",
+          "sha256": "d6bd9dde85294bf6d8553d522ee0bee9ec9bc0be1968b630d07bdc6c6f7e1cf2",
+          "bytes": 37318,
+          "alt": "Market board, dark, showing one dataset sorted by volume"
+        }
+      ],
+      "permissions": [
+        "market.read"
+      ]
+    },
+    {
+      "id": "equitysi/system-monitor",
+      "owner": "equitysi",
+      "name": "system-monitor",
+      "title": "System monitor",
+      "kind": "js",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/equitysi/system-monitor/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Live CPU per core, memory, swap, disks, network rate and the vth process of this server, every 1 to 10 s. Nothing leaves the machine.",
+      "tags": [
+        "vth-community",
+        "system",
+        "monitor",
+        "local"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/equitysi/system-monitor/assets/cover.webp",
+        "sha256": "a4cb15b50a43e1ab4fe6a634f10af0f77754b87a0663e3a63fbafd1a2005225d",
+        "bytes": 33402
+      },
+      "screenshots": [
+        {
+          "path": "plugins/equitysi/system-monitor/assets/shot-1.webp",
+          "sha256": "d03b5b7b071724e8dfca08da6ccb864fcaa407722498d871dc36fd4b17dcf7ae",
+          "bytes": 35870,
+          "alt": "System monitor, light, every 5 s, with the pointer on core 9 showing its load"
+        },
+        {
+          "path": "plugins/equitysi/system-monitor/assets/shot-2.webp",
+          "sha256": "cc52a357eeb8f7bd857effff86167215c18cba3c07dd2b29291dc238d7b55c6e",
+          "bytes": 12716,
+          "alt": "System monitor, dark, when the host answers UNAVAILABLE: this server cannot read system numbers"
+        }
+      ],
+      "permissions": [
+        "system.read"
+      ]
+    },
+    {
+      "id": "equitysi/usage-cost",
+      "owner": "equitysi",
+      "name": "usage-cost",
+      "title": "Usage and cost",
+      "kind": "js",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/equitysi/usage-cost/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Tokens and cost of your stored chat turns today, over 7 and 30 days, by day, model and harness. Unknown cost is never 0.",
+      "tags": [
+        "vth-community",
+        "usage",
+        "cost",
+        "local"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/equitysi/usage-cost/assets/cover.webp",
+        "sha256": "1fd4e665f8c83673d636e292aaca0cac674d472018d331918956dff3ef729f61",
+        "bytes": 67412
+      },
+      "screenshots": [
+        {
+          "path": "plugins/equitysi/usage-cost/assets/shot-1.webp",
+          "sha256": "0a1e0b1d9a47f0818cfe792087ef2eafce641153da580cd1fb4b5a85903387bc",
+          "bytes": 44502,
+          "alt": "Usage and cost, dark, by model: turns, tokens and cost per model; a model with no reported cost reads unknown"
+        },
+        {
+          "path": "plugins/equitysi/usage-cost/assets/shot-2.webp",
+          "sha256": "fab9786a71172c14fd75c78c72e91f917930e132f8b2dad35c83948bb0f1d3a9",
+          "bytes": 40434,
+          "alt": "Usage and cost, light, by harness: claude with its cost, codex with unknown cost and cache, and an at-least total"
+        }
+      ],
+      "permissions": [
+        "usage.read"
       ]
     }
   ]
