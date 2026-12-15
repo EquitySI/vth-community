@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v1",
-  "revision": 4,
-  "generated_at": "2026-12-15T04:01:24Z",
+  "revision": 5,
+  "generated_at": "2026-12-15T04:21:26Z",
   "plugins": [
     {
       "id": "equitysi.connectors",
@@ -1035,6 +1035,152 @@
       ],
       "permissions": [
         "usage.read"
+      ]
+    },
+    {
+      "id": "kimnt93/dnse-account",
+      "owner": "kimnt93",
+      "name": "dnse-account",
+      "title": "DNSE account",
+      "kind": "js",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/kimnt93/dnse-account/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Read-only live view of a connected DNSE account: cash, positions, open orders, the newest fills and the touch of each symbol.",
+      "tags": [
+        "vth-community",
+        "dnse",
+        "vietnam",
+        "account",
+        "read-only"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/kimnt93/dnse-account/assets/cover.webp",
+        "sha256": "5e838239497cdb7eb59d40ec9da99f3798aa623d0675ec3f42f89bf5dba025cb",
+        "bytes": 42662
+      },
+      "screenshots": [
+        {
+          "path": "plugins/kimnt93/dnse-account/assets/shot-1.webp",
+          "sha256": "b80686f9421854e4838dd4244524e8a1afb7dbef6501f84149123c3406c57858",
+          "bytes": 65418,
+          "alt": "A sandbox DNSE account read through a dev host that grants broker.read: cash, positions with the touch, open orders and fills"
+        },
+        {
+          "path": "plugins/kimnt93/dnse-account/assets/shot-2.webp",
+          "sha256": "1dd3c4dc4e91f1a0ff57034dd78a391078d03466b981525c75163d642c165fe0",
+          "bytes": 34584,
+          "alt": "The tab as vth shows it today: the host refuses broker.read to a community plugin, so nothing is read"
+        }
+      ],
+      "permissions": [
+        "broker.read"
+      ]
+    },
+    {
+      "id": "kimnt93/dnse-dashboard",
+      "owner": "kimnt93",
+      "name": "dnse-dashboard",
+      "title": "DNSE dashboard",
+      "kind": "js",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/kimnt93/dnse-dashboard/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "VN30F1M candles, basis and premium against VN30, the VN30F2M calendar spread, the touch and a compact strip of a DNSE account.",
+      "tags": [
+        "vth-community",
+        "dnse",
+        "vietnam",
+        "futures",
+        "basis",
+        "dashboard"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/kimnt93/dnse-dashboard/assets/cover.webp",
+        "sha256": "ba6fa7a989aaa121c4eb00c2f83a6bb7a8432cb127de4f58ee1eb24d794d0790",
+        "bytes": 42056
+      },
+      "screenshots": [
+        {
+          "path": "plugins/kimnt93/dnse-dashboard/assets/shot-1.webp",
+          "sha256": "0bcb580fe972b56121a2592ce4563f8972d72c80078ce4693e0b62af6983d6d1",
+          "bytes": 86626,
+          "alt": "VN30F1M 1-minute candles, the basis and premium against VN30, the calendar spread, the touch and a sandbox account strip"
+        },
+        {
+          "path": "plugins/kimnt93/dnse-dashboard/assets/shot-2.webp",
+          "sha256": "6747916aa0a3eb95e73ac922ab613e07d50332dee233280d81b94ab934ba47ed",
+          "bytes": 92872,
+          "alt": "The dashboard with no VN30 index dataset: the basis panel shows the download command, the host refuses the account"
+        }
+      ],
+      "permissions": [
+        "broker.read",
+        "market.read"
+      ]
+    },
+    {
+      "id": "kimnt93/dnse-data",
+      "owner": "kimnt93",
+      "name": "dnse-data",
+      "title": "DNSE data",
+      "kind": "js",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/kimnt93/dnse-data/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "Explorer and live candle chart of your DNSE datasets: coverage, last bar and feed state for stocks, indices and VN30 futures.",
+      "tags": [
+        "vth-community",
+        "dnse",
+        "vietnam",
+        "ohlcv",
+        "chart"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/kimnt93/dnse-data/assets/cover.webp",
+        "sha256": "5c3df7675cb688beb44c318aaa99677f2562e810398147c22b51c396279511cd",
+        "bytes": 37952
+      },
+      "screenshots": [
+        {
+          "path": "plugins/kimnt93/dnse-data/assets/shot-1.webp",
+          "sha256": "176d2bc609a07d07f7b9393037042e3150e3b32e765492f491eabb3f741dc77f",
+          "bytes": 81402,
+          "alt": "The DNSE datasets table with coverage, bars and live feed, beside a 5-minute candle chart of VN30F1M with volume"
+        },
+        {
+          "path": "plugins/kimnt93/dnse-data/assets/shot-2.webp",
+          "sha256": "b97b903b8e83e804c00649c30f97d47879efb1aeabd0568d253d2a8a1872352d",
+          "bytes": 51908,
+          "alt": "The VN30 index charted at 15 minutes in the dark theme, with the indices filter on in the datasets table"
+        }
+      ],
+      "permissions": [
+        "market.read"
       ]
     }
   ]
