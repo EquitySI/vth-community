@@ -52,7 +52,8 @@ The rules live in the core (`vector_trading/extensions/rules.py`); fix the cause
 ignore comment. `CON-PLUGIN` is the core's rule for a plugin's status calls; the community mock
 host reports what it sees when it runs an iframe plugin's page under the same id, and the core's
 worker mock host when it runs a worker plugin (it must draw within 2 s and answer its first
-control). A worker plugin also has `HC-WORKER-BUNDLE`, `HC-WORKER-DOM` and `HC-VIEW`.
+control). A worker plugin also has `HC-WORKER-BUNDLE`, `HC-WORKER-DOM`, `HC-WORKER-BROKER`
+(`broker.read` in a worker of an owner other than `equitysi`) and `HC-VIEW`.
 
 ## Done
 

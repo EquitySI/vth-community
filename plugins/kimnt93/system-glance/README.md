@@ -27,9 +27,10 @@ stacked bars and a table, from `vth.usage.summary` and then `vth.usage.subscribe
   `system.read` and `usage.read` to a community owner only because the installed manifest says
   `runtime: "worker"`: the same plugin as a page (`runtime: "iframe"`) is refused with
   `PERMISSION`.
-- It does not get `broker.read`: that stays with the official owner. Whatever its manifest asks
-  for, every `vth.broker.*` call of a community plugin is answered `PERMISSION` ("broker.read is
-  granted to plugins of equitysi only") by the host page and by the server. Do not ask for it.
+- It does not get `broker.read`: that stays with the official owner. The core checker refuses it in
+  the manifest (`HC-WORKER-BROKER`), and every `vth.broker.*` call of a community plugin is
+  answered `PERMISSION` ("broker.read is granted to plugins of equitysi only") by the host page
+  and by the server.
 - With `system.read`, `usage.read` or `broker.read`, `connect` is empty. It has no way out, so it
   can show the data and cannot send it anywhere. Say so in `sends`.
 - It has no `document`, `window`, `localStorage`, `location` or `innerHTML` (`HC-WORKER-DOM`), no
