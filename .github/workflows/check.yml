@@ -292,7 +292,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # The core at CORE_REVISION (57e82df), from the public repository with no credential and the
+      # The core at CORE_REVISION (8a0502a), from the public repository with no credential and the
       # cached build of the checks job. The five data/<name> packages need the source contract
       # (Source.contract_revision, extensions.testing.check_source,
       # extensions.manifest.parse_package_manifest, the group `vector_trading.sources`, Spec 41)
