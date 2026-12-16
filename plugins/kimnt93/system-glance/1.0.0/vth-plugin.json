@@ -1,0 +1,16 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "system-glance",
+  "title": "System glance",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "runtime": "worker",
+  "icon": "chart",
+  "host_api": 4,
+  "permissions": [
+    "system.read",
+    "usage.read"
+  ],
+  "connect": [],
+  "sends": "Nothing: it reads the CPU, memory, disks and network of this vth server and the token use of your agent sessions through the host, and has no way out."
+}
