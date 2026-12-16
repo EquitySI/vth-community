@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v1",
-  "revision": 6,
-  "generated_at": "2026-12-16T09:44:01Z",
+  "revision": 7,
+  "generated_at": "2026-12-16T09:56:50Z",
   "plugins": [
     {
       "id": "equitysi.connectors",
@@ -1189,6 +1189,55 @@
       ],
       "permissions": [
         "market.read"
+      ]
+    },
+    {
+      "id": "kimnt93/system-glance",
+      "owner": "kimnt93",
+      "name": "system-glance",
+      "title": "System glance",
+      "kind": "js",
+      "runtime": "worker",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "plugins/kimnt93/system-glance/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "CPU, memory, disks and network of your vth server, live, and the token use of your agent sessions, in a worker plugin.",
+      "tags": [
+        "vth-community",
+        "system",
+        "usage",
+        "worker"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "plugins/kimnt93/system-glance/assets/cover.webp",
+        "sha256": "199e75eb2e9e670c252d2f6bde75b899dce468a347dbf98b3ccddf2892b19f81",
+        "bytes": 37506
+      },
+      "screenshots": [
+        {
+          "path": "plugins/kimnt93/system-glance/assets/shot-1.webp",
+          "sha256": "677f721f437c0539aec96f031e4d49f5924454509ab49e83360f7586d245b546",
+          "bytes": 46746,
+          "alt": "System glance, System tab: gauges, a CPU and memory chart and the disks of the server"
+        },
+        {
+          "path": "plugins/kimnt93/system-glance/assets/shot-2.webp",
+          "sha256": "eeff10713fd3601a80ac55cd5eaaeaf202f58c5842a3737a57310c78a19dfed6",
+          "bytes": 43186,
+          "alt": "System glance, Usage tab: tokens per model as stacked bars and a table of turns, tokens and cost"
+        }
+      ],
+      "permissions": [
+        "system.read",
+        "usage.read"
       ]
     }
   ]
