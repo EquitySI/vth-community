@@ -85,7 +85,9 @@ def test_new_entry_has_the_new_identity(repo: Path, template: str) -> None:
     if type_ in entries.PACKAGES:
         assert (folder / "src/vth/community_alice_b/my_thing/__init__.py").is_file()
         assert "alice-b.my-thing" in (folder / "pyproject.toml").read_text()
-    assert (folder / f".agents/skills/{type_}-developer/SKILL.md").is_file()
+    # A native template shares its type's skill; the worker plugin template has its own.
+    skill = template if template == "plugin-worker" else type_
+    assert (folder / f".agents/skills/{skill}-developer/SKILL.md").is_file()
 
 
 @pytest.mark.parametrize(
