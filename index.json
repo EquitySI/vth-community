@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v1",
-  "revision": 5,
-  "generated_at": "2026-12-15T04:21:26Z",
+  "revision": 6,
+  "generated_at": "2026-12-16T09:44:01Z",
   "plugins": [
     {
       "id": "equitysi.connectors",
@@ -353,6 +353,7 @@
       "name": "yahoo-chart",
       "title": "Yahoo chart",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "official",
       "latest": "1.0.1",
       "versions": [
@@ -855,6 +856,7 @@
       "name": "crypto-movers",
       "title": "Crypto movers",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -902,6 +904,7 @@
       "name": "market-board",
       "title": "Market board",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -949,6 +952,7 @@
       "name": "system-monitor",
       "title": "System monitor",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -996,6 +1000,7 @@
       "name": "usage-cost",
       "title": "Usage and cost",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -1043,6 +1048,7 @@
       "name": "dnse-account",
       "title": "DNSE account",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "community",
       "latest": "1.0.0",
       "versions": [
@@ -1091,6 +1097,7 @@
       "name": "dnse-dashboard",
       "title": "DNSE dashboard",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "community",
       "latest": "1.0.0",
       "versions": [
@@ -1141,6 +1148,7 @@
       "name": "dnse-data",
       "title": "DNSE data",
       "kind": "js",
+      "runtime": "iframe",
       "tier": "community",
       "latest": "1.0.0",
       "versions": [
