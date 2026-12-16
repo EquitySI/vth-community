@@ -43,11 +43,13 @@ TEMPLATES: Final = {
 }
 #: Every template folder under `_template/`: (type, owner, slug). A type's own template is its
 #: type's name; a native package's (PLG-36) adds the language: Rust built by maturin, C++ by
-#: scikit-build-core, each a wheel (scripts/build_entry.py).
+#: scikit-build-core, each a wheel (scripts/build_entry.py); a worker plugin's (PLG-52) adds its
+#: runtime, `make new TYPE=plugin RUNTIME=worker`.
 TEMPLATE_FOLDERS: Final = {
     **{type_: (type_, *identity) for type_, identity in TEMPLATES.items()},
     "execution-rust": ("execution", "kimnt93", "demo-rust"),
     "data-cpp": ("data", "kimnt93", "demo-cpp"),
+    "plugin-worker": ("plugin", "kimnt93", "demo-worker"),
 }
 TEMPLATE_DIR: Final = "_template"
 #: Build folders a template copy leaves out (a local cargo, CMake or pip run makes them).

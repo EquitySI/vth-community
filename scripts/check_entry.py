@@ -7,7 +7,8 @@
 For each entry it runs the core checker (`python -m vector_trading.extensions.check`: the entry
 template, the manifest, the syntax, the contract, hard-coded hosts and secrets), then, unless
 `--static`, the entry's own tests (pytest for a package, `node --test` for a plugin) and, for a
-plugin, every version in the mock host (scripts/js-host/host.mjs, jsdom, offline). A template
+plugin, every version in the mock host (scripts/js-host/host.mjs, jsdom, offline; a worker version
+has no page: the core checker runs it in its own worker mock host). A template
 (`_template/<type>`) is checked as the entry of its example identity, where the placeholder rule
 does not apply; an entry made from it fails that rule until every placeholder is replaced.
 
@@ -331,12 +332,23 @@ def _tests(entry: Entry, folder: Path, result: Result) -> None:
         result.failed.append(f"TESTS {' '.join(command[-4:])} failed:\n    " + "\n    ".join(tail))
 
 
+def _worker(version: Path) -> bool:
+    """Whether the manifest of a version folder says `runtime: worker` (Spec 41 section 8.8)."""
+    try:
+        manifest = json.loads((version / "vth-plugin.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(manifest, dict) and manifest.get("runtime") == "worker"
+
+
 def _host(entry: Entry, folder: Path, shim: Path, result: Result) -> None:
     if not (HOST.parent / "node_modules" / "jsdom").is_dir():
         result.failed.append("error: the mock host needs jsdom: run `make install-js` first.")
         return
     versions = sorted(p for p in folder.iterdir() if (p / "vth-plugin.json").is_file())
     for version in versions:
+        if _worker(version):
+            continue  # no page: the core checker's contract step ran it in its worker mock host
         done = subprocess.run(
             ["node", str(HOST), "--dir", str(version), "--shim", str(shim)],
             capture_output=True,
