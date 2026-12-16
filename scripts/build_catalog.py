@@ -17,8 +17,9 @@ One generator for every kind. It reads the entries at the git ref ``REF`` (defau
 
 It keeps every line of the existing ``index.json`` as it is (a line is only ever appended; a
 pull request may flip ``yanked``), appends a line for every version that has none, recomputes
-``latest``, writes the derived fields (``id``, ``owner``, ``slug``, ``tier``) and the entry fields
-of ``entry.json`` (``extensions/entry.py``), adds one to ``revision`` and sets ``generated_at``.
+``latest``, writes the derived fields (``id``, ``owner``, ``slug``, ``tier``, and on every JS
+line ``runtime``, ``iframe`` or ``worker`` from the latest manifest) and the entry fields of
+``entry.json`` (``extensions/entry.py``), adds one to ``revision`` and sets ``generated_at``.
 A native package's line lists the prebuilt wheels the tree holds for its versions,
 ``wheels/<id>/<version>/<file>.whl`` (written by the ``catalog.yml`` workflow only), as
 ``wheels: [{file, platform, sha256, bytes}]`` (scripts/wheels.py); a line with none has no
@@ -28,7 +29,8 @@ written when nothing but ``revision`` and ``generated_at`` would change.
 
 ``--check`` writes nothing: it exits 1 when a version released at ``REF`` has no line, or when
 ``index.json`` differs from what the generator writes at ``REF`` (a stale or hand-edited
-catalog), and 0 otherwise. Only the ``catalog.yml`` workflow writes ``index.json`` on ``main``.
+catalog; a JS line without ``runtime`` is read as ``iframe``, as the core reads it), and 0
+otherwise. Only the ``catalog.yml`` workflow writes ``index.json`` on ``main``.
 
 It runs ``git`` (read-only) and nothing else: no network. Exit 0 ok, 1 a check failed, 2 usage.
 """
@@ -55,7 +57,11 @@ from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
 from vector_trading.extensions.catalog import CATALOG_SCHEMA, parse_catalog, version_key
 from vector_trading.extensions.contracts import CATALOG_PATH, parse_dataset
-from vector_trading.extensions.manifest import parse_js_manifest, parse_package_manifest
+from vector_trading.extensions.manifest import (
+    JS_RUNTIMES,
+    parse_js_manifest,
+    parse_package_manifest,
+)
 from wheels import WHEELS_DIR
 from wheels import listing as wheel_listing
 
@@ -381,6 +387,20 @@ def _permissions(tree: Tree, found: Found, latest: str | None) -> list[str]:
     return sorted(manifest.permissions)
 
 
+def _runtime(tree: Tree, found: Found, latest: str | None, old: dict[str, Any]) -> str:
+    """A JS line's ``runtime``: the one of its latest manifest (``iframe`` when the manifest says
+    none), else the old line's, else ``iframe``. The core refuses a line whose runtime is not the
+    latest manifest's, and reads a line without one as ``iframe``."""
+    if latest is not None:
+        try:
+            path = f"{found.path}/{latest}/vth-plugin.json"
+            return parse_js_manifest(tree.text(path) or "").runtime
+        except ConfigError:
+            pass
+    stated = old.get("runtime")
+    return stated if stated in JS_RUNTIMES else "iframe"
+
+
 def _title(tree: Tree, found: Found, old: dict[str, Any]) -> str:
     text = tree.text(f"{found.path}/entry.json")
     if text is not None:
@@ -465,6 +485,8 @@ def build_line(
     line["name"] = found.name
     line["title"] = _title(tree, found, old)
     line["kind"] = found.kind
+    if found.kind == "js":
+        line["runtime"] = _runtime(tree, found, latest, old)
     line["tier"] = entries.tier_of(found.owner)
     if not found.copy:
         line["folder"] = found.path
@@ -581,12 +603,20 @@ def read_catalog(repo: Path) -> dict[str, Any] | None:
     return document
 
 
+def _as_read(line: dict[str, Any]) -> dict[str, Any]:
+    """``line`` as the core reads it: a JS line without ``runtime`` is an ``iframe`` one, so a
+    catalog written before the generator wrote ``runtime`` is not stale for an iframe plugin."""
+    if line.get("kind", "js") != "js" or "runtime" in line:
+        return line
+    return {**line, "runtime": "iframe"}
+
+
 def differences(want: dict[str, Any], have: dict[str, Any] | None) -> list[str]:
     """What ``have`` (the file) would need to become ``want`` (the generator's), per line."""
     have = have or {}
     out: list[str] = []
     want_lines = {line_id(x): x for x in want.get("plugins", [])}
-    have_lines = {line_id(x): x for x in have.get("plugins", []) if isinstance(x, dict)}
+    have_lines = {line_id(x): _as_read(x) for x in have.get("plugins", []) if isinstance(x, dict)}
     for key, line in want_lines.items():
         current = have_lines.get(key)
         if current is None:

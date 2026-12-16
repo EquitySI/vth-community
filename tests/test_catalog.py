@@ -487,3 +487,59 @@ def test_a_plugin_line_lists_its_wss_origins(repo: Repo) -> None:
     line = {x["id"]: x for x in repo.catalog()["plugins"]}["kimnt93/demo"]
     assert line["latest"] == "1.1.0"
     assert line["hosts"] == ["https://api.demo.example", "wss://stream.demo.example"]
+
+
+# ------------------------------------------------------------------------------- runtime
+
+WORKER = "plugins/kimnt93/glance"
+
+
+def worker_manifest(name: str, version: str) -> str:
+    manifest = json.loads(plugin_manifest(name, version))
+    manifest.update(entry="main.js", runtime="worker", host_api=4, permissions=["system.read"])
+    return json.dumps(manifest)
+
+
+def _add_worker(repo: Repo) -> None:
+    repo.write(entry_files("js", "Glance", ("1.0.0",)), WORKER)
+    repo.write({"1.0.0/vth-plugin.json": worker_manifest("glance", "1.0.0")}, WORKER)
+    repo.write({"1.0.0/main.js": 'vth.view.render({ t: "Text", props: { text: "up" } });\n'},
+               WORKER)  # fmt: skip
+    repo.commit("worker")
+
+
+def test_every_js_line_states_its_runtime_and_no_other_line_has_one(repo: Repo) -> None:
+    _add_worker(repo)
+    assert repo.build() == 0
+    lines = {x["id"]: x for x in repo.catalog()["plugins"]}
+    assert lines["kimnt93/demo"]["runtime"] == "iframe"
+    assert lines["kimnt93/glance"]["runtime"] == "worker"
+    assert "runtime" not in lines["kimnt93.feed"] and "runtime" not in lines["equitysi.tape"]
+    assert repo.build("--check") == 0
+
+
+def test_the_runtime_is_the_latest_manifest_s(repo: Repo) -> None:
+    repo.write({"1.1.0/vth-plugin.json": worker_manifest("demo", "1.1.0")}, PLUGIN)
+    repo.write({"1.1.0/main.js": 'vth.view.render({ t: "Text", props: { text: "up" } });\n'},
+               PLUGIN)  # fmt: skip
+    repo.write({"CHANGELOG.md": "# Changelog\n\n## 1.1.0\n\nWorker.\n\n## 1.0.0\n\nA version.\n"},
+               PLUGIN)  # fmt: skip
+    repo.commit("1.1.0 is a worker")
+    assert repo.build() == 0
+    line = {x["id"]: x for x in repo.catalog()["plugins"]}["kimnt93/demo"]
+    assert (line["latest"], line["runtime"]) == ("1.1.0", "worker")
+
+
+def test_the_check_reads_a_line_without_runtime_as_an_iframe(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _add_worker(repo)
+    assert repo.build() == 0
+    document = repo.catalog()
+    for line in document["plugins"]:
+        line.pop("runtime", None)
+    repo.set_catalog(document)
+    assert repo.build("--check") == 1
+    out = capsys.readouterr().out
+    assert "kimnt93/glance: runtime differ" in out
+    assert "kimnt93/demo" not in out
