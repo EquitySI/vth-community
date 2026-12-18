@@ -1,0 +1,15 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "demo-vite",
+  "title": "Demo vite",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "runtime": "iframe",
+  "icon": "chart",
+  "host_api": 1,
+  "permissions": [
+    "market.read"
+  ],
+  "connect": [],
+  "sends": "Nothing: it reads the datasets on this machine through the host."
+}

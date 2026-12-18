@@ -5,7 +5,8 @@ An entry is `<top>/<owner>.<slug>` for a package (execution, data, broker) and
 `<top>/<owner>/<name>` for a copy kind (plugins, profiles, datasets). A template is
 `_template/<type>`, or `_template/<type>-<language>` for a native package (`TEMPLATE_FOLDERS`:
 `execution-rust`, `data-cpp`); it is an entry of one example identity, checked where the core
-skips the placeholder rule (a path part named `_template`).
+skips the placeholder rule (a path part named `_template`). A template in `LOCAL_ONLY` is not an
+entry: `make new` copies it, the catalog checks do not judge it, its own CI job builds it.
 """
 
 from __future__ import annotations
@@ -50,7 +51,14 @@ TEMPLATE_FOLDERS: Final = {
     "execution-rust": ("execution", "kimnt93", "demo-rust"),
     "data-cpp": ("data", "kimnt93", "demo-cpp"),
     "plugin-worker": ("plugin", "kimnt93", "demo-worker"),
+    "plugin-vite": ("plugin", "kimnt93", "demo-vite"),
 }
+#: Templates whose builds install only on the person's own machine (`vth plugins js-install
+#: <owner>/<name> --path dist`), so they are no catalog entry: `plugin-vite` (UX-08n), a Vite +
+#: React + TypeScript project whose build the core checker refuses (HC-URL: React DOM's XML
+#: namespace names). `make new` copies them; `locate` and `every_entry` leave them out, and the
+#: `plugin-vite` job of .github/workflows/check.yml builds and tests the template.
+LOCAL_ONLY: Final = frozenset({"plugin-vite"})
 TEMPLATE_DIR: Final = "_template"
 #: Build folders a template copy leaves out (a local cargo, CMake or pip run makes them).
 BUILD_FOLDERS: Final = ("node_modules", "__pycache__", "target", "build", "_skbuild", "dist")
@@ -105,6 +113,8 @@ def entry_path(type_: str, owner: str, name: str) -> str:
 def locate(path: str) -> Entry | None:
     """The entry that ``path`` (from the repository root, `/` separated) sits in, or None."""
     parts = [p for p in path.strip("/").split("/") if p not in ("", ".")]
+    if len(parts) >= 2 and parts[0] == TEMPLATE_DIR and parts[1] in LOCAL_ONLY:
+        return None
     if len(parts) >= 2 and parts[0] == TEMPLATE_DIR and parts[1] in TEMPLATE_FOLDERS:
         type_, owner, name = TEMPLATE_FOLDERS[parts[1]]
         return Entry(type_, "/".join(parts[:2]), owner, name)
@@ -128,7 +138,7 @@ def every_entry(root: Path = ROOT) -> list[Entry]:
     """Every entry folder in the working tree and every template, sorted by path."""
     found: dict[str, Entry] = {}
     for folder, (type_, owner, name) in TEMPLATE_FOLDERS.items():
-        if (root / TEMPLATE_DIR / folder).is_dir():
+        if folder not in LOCAL_ONLY and (root / TEMPLATE_DIR / folder).is_dir():
             found[f"{TEMPLATE_DIR}/{folder}"] = Entry(
                 type_, f"{TEMPLATE_DIR}/{folder}", owner, name
             )

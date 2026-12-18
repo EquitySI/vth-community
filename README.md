@@ -17,6 +17,7 @@ datasets/<owner>/<name>/<version>/ a dataset recipe                     dataset.
 _template/<type>/                  a filled example of each type: `make new` copies it
 _template/execution-rust/          a native package: Rust behind the Python interface (maturin)
 _template/data-cpp/                a native package: C++ behind the Python interface (CMake)
+_template/plugin-vite/             a JS plugin in Vite + React + TypeScript, local install only
 wheels/<id>/<version>/             native packages' prebuilt wheels, written by the catalog workflow
 mk/entry.mk                        the commands of one entry; each entry's Makefile includes it
 scripts/                           the generator, the checks, `make new` and `make build`
@@ -91,6 +92,17 @@ of each entry) and lists them in the line as `wheels: [{file, platform, sha256, 
 `raw.githubusercontent.com`, checks its size, SHA-256 and file list, and installs it with
 `pip install --no-deps`; no toolchain or build script runs on the person's machine, and a
 platform with no wheel is refused. A pull request never touches `wheels/`.
+
+### A plugin in Vite, React and TypeScript (local install only)
+
+`make new TYPE=plugin TEMPLATE=plugin-vite OWNER=<login> SLUG=<name>` starts a Vite + React +
+TypeScript project (`_template/plugin-vite`, its README and skill `plugin-vite-developer`):
+`npm ci && npm run build && npm test`, then `vth plugins js-install <login>/<name> --path dist`
+installs the build on your own machine. It is not a catalog entry: the core checker refuses the
+React build (HC-URL on the XML namespace names and the error-decoder link React DOM carries as
+text), so `make check` fails on it and it is not published. The catalog checks leave the template
+out (`LOCAL_ONLY` in `scripts/entries.py`); the `plugin-vite` job of the `check` workflow builds
+and tests it.
 
 ## Catalog
 

@@ -3,8 +3,9 @@
     python scripts/new_entry.py --type data --owner kimnt93 --slug my-feed
     python scripts/new_entry.py --type execution --template execution-rust --owner kimnt93 --slug x
 
-It copies `_template/<type>` (or the native `--template`: `execution-rust`, `data-cpp`) to the
-entry's folder (`data/kimnt93.my-feed`,
+It copies `_template/<type>` (or `--template`: the native `execution-rust`, `data-cpp`, the worker
+`plugin-worker`, or `plugin-vite`, a Vite + React + TypeScript project that installs locally only)
+to the entry's folder (`data/kimnt93.my-feed`,
 `plugins/kimnt93/my-chart`, ...) and writes the new identity everywhere the template's example
 identity stood: the folder of the Python package, the distribution name, the entry point, the
 manifest's name. Then `make check TYPE=<type> ENTRY=<folder>` fails on the placeholder rule until
@@ -104,7 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--template",
         choices=tuple(TEMPLATE_FOLDERS),
-        help="A native template of the type (execution-rust, data-cpp); default: the type's own.",
+        help="Another template of the type (execution-rust, data-cpp, plugin-worker, plugin-vite); "
+        "default: the type's own.",
     )
     parser.add_argument("--repo", type=Path, default=ROOT)
     args = parser.parse_args(argv)

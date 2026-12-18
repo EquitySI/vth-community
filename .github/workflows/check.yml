@@ -1,7 +1,8 @@
 name: check
 
 # The checks job (the catalog, every entry the pull request changes, then every entry and
-# template checked and built), then one job per legacy package: connectors and exec on the core
+# template checked and built), the plugin-vite job (the local-install-only template built and
+# tested with npm), then one job per legacy package: connectors and exec on the core
 # commit their own pin names, data on CORE_REVISION. Every job installs the core from the public EquitySI/vth repository at a pinned
 # commit; no job needs a secret. Local: `make check`, `make check-all`; `make check-connectors`,
 # `make check-exec` and `make check-data` one legacy package each.
@@ -53,6 +54,29 @@ jobs:
         run: make check
       - name: Check and build every entry and template
         run: make check-entries build
+
+  # The Vite + React + TypeScript plugin template (UX-08n). It installs locally only, so the catalog
+  # checks above do not judge it (scripts/entries.py LOCAL_ONLY); this job installs the exact
+  # versions of its lockfile with no install script, type-checks and builds it, and runs its tests
+  # (App against a fake host, and the build: one page, one script, no network call, no import()).
+  plugin-vite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: _template/plugin-vite
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: _template/plugin-vite/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
 
   connectors:
     runs-on: ubuntu-24.04
