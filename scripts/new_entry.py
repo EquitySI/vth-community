@@ -20,7 +20,15 @@ import sys
 from pathlib import Path
 
 from build_catalog import ROOT
-from entries import BUILD_FOLDERS, PACKAGES, TEMPLATE_DIR, TEMPLATE_FOLDERS, TOP, entry_path
+from entries import (
+    BUILD_FOLDERS,
+    LOCAL_ONLY,
+    PACKAGES,
+    TEMPLATE_DIR,
+    TEMPLATE_FOLDERS,
+    TOP,
+    entry_path,
+)
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import ids
 
@@ -116,8 +124,15 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"error: {exc}\n")
         return 2
     folder = target.relative_to(args.repo.resolve()).as_posix()
+    sys.stdout.write(f"Made {folder} from {TEMPLATE_DIR}/{args.template or args.type_}.\n")
+    if args.template in LOCAL_ONLY:
+        sys.stdout.write(
+            f"Next: `npm ci && npm run build && npm test` in {folder}, then "
+            f"`vth plugins js-install {args.owner}/{args.slug} --path dist` there. It installs "
+            "on your machine only and is no catalog entry: see its README.md.\n"
+        )
+        return 0
     sys.stdout.write(
-        f"Made {folder} from {TEMPLATE_DIR}/{args.template or args.type_}.\n"
         f"Next: replace every placeholder (DESCRIPTION.txt, the summary in entry.json, "
         f"assets/*.webp), then `make check TYPE={args.type_} ENTRY={folder}`.\n"
     )

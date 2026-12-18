@@ -8,12 +8,16 @@ the one you pick. It reads only through the host and makes no network call.
 ## Local install only
 
 This template installs on your own machine (`vth plugins js-install`), not from the community
-catalog. The catalog checker refuses its build: React DOM's script holds the XML namespace names
-of SVG, MathML, XLink and XML (`http://www.w3.org/2000/svg` and the like) and the link of React's
-error decoder
-(`https://react.dev/errors/`), and the rule HC-URL fails every URL whose host the manifest's
-`connect` does not name. The page never contacts them, but the rule reads text, and `connect`
-stays empty. So:
+catalog. The catalog checker refuses its build for React DOM's own code:
+
+- HC-URL: React DOM's script holds the XML namespace names of SVG, MathML, XLink and XML
+  (`http://www.w3.org/2000/svg` and the like) and the link of React's error decoder
+  (`https://react.dev/errors/`), and the rule fails every URL whose host `connect` does not name.
+  The page never contacts them, but the rule reads text, and `connect` stays empty.
+- HC-ORDER: React DOM calls `cancel()` and `form.submit()`, and the rule fails any call named like
+  an order. The page sends no order.
+
+So:
 
 - Install your build with `vth plugins js-install` (below). It is yours, on your machine.
 - Do not open a pull request with it in EquitySI/vth-community: `make check` fails on it.

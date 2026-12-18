@@ -35,6 +35,10 @@ describe("dist/", () => {
     expect(page).not.toMatch(/type="module"|crossorigin|<script>/);
   });
 
+  it("keeps the text vth.ui.setStatus that the core checker looks for (CON-PLUGIN)", () => {
+    expect(text("main.js")).toMatch(/\bvth\.ui\.setStatus\s*\(/);
+  });
+
   it("makes no network call and imports no module at run time", () => {
     for (const name of ["index.html", "main.js"]) expect(text(name).match(NETWORK)?.[0], name).toBeUndefined();
   });

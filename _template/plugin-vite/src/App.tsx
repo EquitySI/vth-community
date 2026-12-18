@@ -1,7 +1,8 @@
 // Demo vite: says who the host runs (vth.hello), lists the datasets on this machine and draws the last closes of the
 // first symbol of the one picked. Read only, no network: the manifest's `connect` is empty, so the frame's policy blocks
 // every request, and the only calls are vth.hello, vth.market.* and vth.ui.*. `vth` is a prop, so the tests give it a
-// fake host.
+// fake host; it is read as `props.vth`, a property name the minifier keeps, so the build still says `vth.ui.setStatus`
+// where the core checker (CON-PLUGIN) looks for it.
 import { useEffect, useState } from "react";
 import type { Vth, VthDataset, VthHello, VthHistory } from "./vth";
 
@@ -33,7 +34,7 @@ type View =
   | { kind: "error"; message: string }
   | { kind: "ready"; datasets: VthDataset[] };
 
-export function App({ vth }: { vth: Vth }) {
+export function App(props: { vth: Vth }) {
   const [hello, setHello] = useState<VthHello | null>(null);
   const [view, setView] = useState<View>({ kind: "loading" });
   const [picked, setPicked] = useState<string>("");
@@ -42,13 +43,13 @@ export function App({ vth }: { vth: Vth }) {
 
   const say = (state: "running" | "disconnected", text: string) => {
     setStatus(text);
-    vth.ui.setStatus({ state, detail: text.slice(0, 200) }).catch(() => {});
+    props.vth.ui.setStatus({ state, detail: text.slice(0, 200) }).catch(() => {});
   };
 
   useEffect(() => {
     let live = true;
     (async () => {
-      const [who, datasets] = await Promise.all([vth.hello(), vth.market.datasets()]);
+      const [who, datasets] = await Promise.all([props.vth.hello(), props.vth.market.datasets()]);
       if (!live) return;
       setHello(who);
       if (datasets.length === 0) {
@@ -76,7 +77,7 @@ export function App({ vth }: { vth: Vth }) {
     const symbol = dataset?.symbols[0];
     if (dataset === undefined || symbol === undefined) return;
     let live = true;
-    vth.market
+    props.vth.market
       .history({ dataset: dataset.id, symbols: [symbol], limit: MAX_POINTS })
       .then((history) => {
         if (!live) return;

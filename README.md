@@ -100,7 +100,8 @@ TypeScript project (`_template/plugin-vite`, its README and skill `plugin-vite-d
 `npm ci && npm run build && npm test`, then `vth plugins js-install <login>/<name> --path dist`
 installs the build on your own machine. It is not a catalog entry: the core checker refuses the
 React build (HC-URL on the XML namespace names and the error-decoder link React DOM carries as
-text), so `make check` fails on it and it is not published. The catalog checks leave the template
+text, HC-ORDER on React DOM's `cancel()` and `submit()` calls), so `make check` fails on it and it
+is not published. The catalog checks leave the template
 out (`LOCAL_ONLY` in `scripts/entries.py`); the `plugin-vite` job of the `check` workflow builds
 and tests it.
 

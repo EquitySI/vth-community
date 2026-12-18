@@ -14,7 +14,8 @@ through `window.vth`.
 
 It installs on the person's own machine only, with `vth plugins js-install <owner>/<name> --path
 dist`. It is not a catalog entry: the catalog checker refuses the React build (HC-URL on the XML
-namespace names and the error-decoder link React DOM carries as text), and `make check` in
+namespace names and the error-decoder link React DOM carries as text, HC-ORDER on React DOM's
+`cancel()` and `submit()` calls), and `make check` in
 EquitySI/vth-community fails on it. For a plugin in the catalog, use `make new TYPE=plugin` (plain
 JavaScript) or `make new TYPE=plugin RUNTIME=worker`.
 
