@@ -3,8 +3,9 @@
     python scripts/new_entry.py --type data --owner kimnt93 --slug my-feed
     python scripts/new_entry.py --type execution --template execution-rust --owner kimnt93 --slug x
 
-It copies `_template/<type>` (or the native `--template`: `execution-rust`, `data-cpp`) to the
-entry's folder (`data/kimnt93.my-feed`,
+It copies `_template/<type>` (or `--template`: the native `execution-rust`, `data-cpp`, the worker
+`plugin-worker`, or `plugin-vite`, a Vite + React + TypeScript project that installs locally only)
+to the entry's folder (`data/kimnt93.my-feed`,
 `plugins/kimnt93/my-chart`, ...) and writes the new identity everywhere the template's example
 identity stood: the folder of the Python package, the distribution name, the entry point, the
 manifest's name. Then `make check TYPE=<type> ENTRY=<folder>` fails on the placeholder rule until
@@ -19,7 +20,15 @@ import sys
 from pathlib import Path
 
 from build_catalog import ROOT
-from entries import BUILD_FOLDERS, PACKAGES, TEMPLATE_DIR, TEMPLATE_FOLDERS, TOP, entry_path
+from entries import (
+    BUILD_FOLDERS,
+    LOCAL_ONLY,
+    PACKAGES,
+    TEMPLATE_DIR,
+    TEMPLATE_FOLDERS,
+    TOP,
+    entry_path,
+)
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import ids
 
@@ -104,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--template",
         choices=tuple(TEMPLATE_FOLDERS),
-        help="A native template of the type (execution-rust, data-cpp); default: the type's own.",
+        help="Another template of the type (execution-rust, data-cpp, plugin-worker, plugin-vite); "
+        "default: the type's own.",
     )
     parser.add_argument("--repo", type=Path, default=ROOT)
     args = parser.parse_args(argv)
@@ -114,8 +124,15 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"error: {exc}\n")
         return 2
     folder = target.relative_to(args.repo.resolve()).as_posix()
+    sys.stdout.write(f"Made {folder} from {TEMPLATE_DIR}/{args.template or args.type_}.\n")
+    if args.template in LOCAL_ONLY:
+        sys.stdout.write(
+            f"Next: `npm ci && npm run build && npm test` in {folder}, then "
+            f"`vth plugins js-install {args.owner}/{args.slug} --path dist` there. It installs "
+            "on your machine only and is no catalog entry: see its README.md.\n"
+        )
+        return 0
     sys.stdout.write(
-        f"Made {folder} from {TEMPLATE_DIR}/{args.template or args.type_}.\n"
         f"Next: replace every placeholder (DESCRIPTION.txt, the summary in entry.json, "
         f"assets/*.webp), then `make check TYPE={args.type_} ENTRY={folder}`.\n"
     )

@@ -56,6 +56,7 @@ def test_locate() -> None:
     assert entries.locate("_template/data-cpp/CMakeLists.txt") == entries.Entry(
         "data", "_template/data-cpp", "kimnt93", "demo-cpp"
     )
+    assert entries.locate("_template/plugin-vite/src/App.tsx") is None
     legacy = entries.locate("data/okx/pyproject.toml")
     assert legacy is not None and legacy.legacy and legacy.owner == "equitysi"
     assert entries.locate("README.md") is None
@@ -80,14 +81,32 @@ def test_new_entry_has_the_new_identity(repo: Path, template: str) -> None:
             text = path.read_text(encoding="utf-8")
             assert owner not in text, path
             assert slug not in text and slug.replace("-", "_") not in text, path
-    depth = len(folder.relative_to(repo).parts)
-    assert f"ROOT ?= {'/'.join(['..'] * depth)}\n" in (folder / "Makefile").read_text()
+    if template not in entries.LOCAL_ONLY:
+        depth = len(folder.relative_to(repo).parts)
+        assert f"ROOT ?= {'/'.join(['..'] * depth)}\n" in (folder / "Makefile").read_text()
     if type_ in entries.PACKAGES:
         assert (folder / "src/vth/community_alice_b/my_thing/__init__.py").is_file()
         assert "alice-b.my-thing" in (folder / "pyproject.toml").read_text()
-    # A native template shares its type's skill; the worker plugin template has its own.
-    skill = template if template == "plugin-worker" else type_
+    # A native template shares its type's skill; each other plugin template has its own.
+    skill = template if template in ("plugin-worker", "plugin-vite") else type_
     assert (folder / f".agents/skills/{skill}-developer/SKILL.md").is_file()
+
+
+def test_a_local_only_template_is_no_catalog_entry() -> None:
+    assert set(entries.LOCAL_ONLY) <= set(entries.TEMPLATE_FOLDERS)
+    paths = {entry.path for entry in entries.every_entry(ROOT)}
+    assert "_template/plugin-vite" not in paths
+    assert "_template/plugin" in paths
+
+
+def test_the_vite_template_names_the_new_plugin_in_its_project(repo: Path) -> None:
+    folder = new_entry.create(repo, "plugin", "alice-b", "my-chart", "plugin-vite")
+    assert json.loads((folder / "vth-plugin.json").read_text())["name"] == "my-chart"
+    assert json.loads((folder / "package.json").read_text())["name"] == "my-chart"
+    lock = json.loads((folder / "package-lock.json").read_text())
+    assert lock["name"] == lock["packages"][""]["name"] == "my-chart"
+    assert "alice-b/my-chart --path dist" in (folder / "README.md").read_text()
+    assert not (folder / "node_modules").exists() and not (folder / "dist").exists()
 
 
 @pytest.mark.parametrize(

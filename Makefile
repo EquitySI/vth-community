@@ -89,7 +89,8 @@ endif
 
 # A new entry from its template: make new TYPE=data OWNER=<login> SLUG=<slug>; a native package
 # from its template: TEMPLATE=execution-rust or TEMPLATE=data-cpp; a worker plugin:
-# make new TYPE=plugin RUNTIME=worker (the template plugin-worker; RUNTIME=iframe is the default).
+# make new TYPE=plugin RUNTIME=worker (the template plugin-worker; RUNTIME=iframe is the default);
+# a Vite + React + TypeScript plugin that installs locally only: TYPE=plugin TEMPLATE=plugin-vite.
 new:
 	$(PYTHON) scripts/new_entry.py --type "$(TYPE)" --owner "$(OWNER)" --slug "$(SLUG)" $(if $(TEMPLATE),--template "$(TEMPLATE)",$(if $(filter-out iframe,$(RUNTIME)),--template "$(TYPE)-$(RUNTIME)"))
 
