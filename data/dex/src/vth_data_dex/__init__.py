@@ -150,6 +150,7 @@ class DexSource(Source):
             description="On-chain DEX pools identified as <network>:<pool_address>.",
         ),
     )
+    hosts = ("api.geckoterminal.com",)
     min_delay = 2.1
 
     def _get(self, url: str, params: dict[str, Any] | None = None) -> Any:

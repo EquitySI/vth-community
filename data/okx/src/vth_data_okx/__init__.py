@@ -88,6 +88,7 @@ class OkxSource(Source):
             profile="binance_perp",
         ),
     )
+    hosts = ("www.okx.com",)
     min_delay = 0.12
 
     def __init__(self, http: Http | None = None) -> None:

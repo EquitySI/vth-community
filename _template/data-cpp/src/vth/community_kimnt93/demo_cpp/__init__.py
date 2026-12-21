@@ -53,6 +53,8 @@ class VendorSource(Source):
     description = "Daily bars of one vendor, one market, each bar checked in C++."
     notes = ("A template: it reads a vendor that does not exist. Point BASE at yours.",)
     markets = (Market("spot", "Spot", "crypto", "USD", "UTC", ("1d",)),)
+    #: The hosts `self.http` may reach, the same list as `[tool.vth] hosts`; it reaches no other.
+    hosts = ("api.vendor.example",)
 
     def plan(self, request: DownloadRequest) -> list[Chunk]:
         """One chunk per symbol; split a long range here if the vendor caps the rows."""

@@ -48,3 +48,9 @@ def test_the_code_contacts_only_the_hosts_the_manifest_names() -> None:
     text = Path(vth_data_vietnam_ssi.__file__).read_text(encoding="utf-8")
     contacted = sorted(set(re.findall(r"https?://([a-z0-9.-]+)", text)))
     assert contacted == sorted(HOSTS)
+
+
+def test_the_class_names_the_hosts_of_its_manifest() -> None:
+    manifest = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["tool"]["vth"]["hosts"]
+    assert VietnamSource.hosts is not None
+    assert list(VietnamSource.hosts) == manifest == HOSTS

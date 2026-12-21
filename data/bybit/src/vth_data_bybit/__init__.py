@@ -81,6 +81,7 @@ class BybitSource(Source):
             suffix=".PERP",
         ),
     )
+    hosts = ("api.bybit.com",)
     min_delay = 0.1
 
     def __init__(self, http: Http | None = None) -> None:

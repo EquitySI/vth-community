@@ -171,6 +171,7 @@ class VietnamSource(Source):
             close=VN_CLOSE,
         ),
     )
+    hosts = ("iboard-api.ssi.com.vn", "iboard-query.ssi.com.vn")
     min_delay = 0.15
     _cache: ClassVar[dict[str, tuple[float, list[dict[str, Any]]]]] = {}
 
