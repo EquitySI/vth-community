@@ -2,7 +2,7 @@
 // version folder of a plugin in jsdom, offline, with the host's own shim (window.vth over
 // postMessage), answers host API 1 from fixtures, and reports what a real host would refuse.
 //
-//   node scripts/js-host/host.mjs --dir <plugins/<owner>/<name>/<version>> --shim <shim.js> [--ms 2000]
+//   node scripts/js-host/host.mjs --dir <page/<owner>/<name>/<version>> --shim <shim.js> [--ms 2000]
 //
 // It asserts: the page renders without an uncaught error within the time; it calls
 // vth.ui.setStatus with a valid state; it calls only the host methods its permissions open; and it

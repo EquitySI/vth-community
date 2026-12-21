@@ -1,0 +1,12 @@
+{
+  "request": {
+    "market": "spot",
+    "symbols": [
+      "DEMO"
+    ],
+    "interval": "1d",
+    "start": "2025-01-01T00:00:00+00:00",
+    "end": "2025-01-05T00:00:00+00:00"
+  },
+  "responses": []
+}

@@ -1,38 +1,38 @@
 """Validate ``index.json``, every entry folder and, for a pull request, its edits and its author.
 
     python scripts/validate_catalog.py [--repo DIR] [--main REF] [--base REF] [--author LOGIN]
+                                       [--v1 REF]
 
 The rules exist once, in the core (``vector_trading.extensions``): the catalog is read by
-``catalog.parse_catalog``, the ids by ``ids``, the entry template by ``entry.check_entry``. This
-script adds what only this repository can show (Spec 41 sections 15 and 17):
+``catalog.parse_catalog``, the ids by ``ids``, the listing by ``entry.check_entry``. This script
+adds what only this repository can show (Spec 41 sections 15 and 17):
 
-* **catalog and git:** each package version's commit exists, is reachable from ``--main``
-  (default ``origin/main``, else ``main``), and holds ``<folder>/pyproject.toml`` with the line's
-  name, version and ``[tool.vth] kind``; each line has its folder in the working tree;
-* **entries:** every folder under ``data|execution|broker`` is ``<owner>.<slug>`` (or one of the
-  seven legacy folders) and every folder under ``plugins|profiles|datasets`` is
-  ``<owner>/<name>/<version>``; no reserved owner (``equitysi`` is the maintainers'); every entry
-  passes the entry template (``entry.json``, ``DESCRIPTION.txt``, ``CHANGELOG.md``, a cover and
-  2 to 6 screenshots of 1280x720, no SVG, alt text of 10 to 140 characters), except the entries of
-  ``PENDING_ENTRIES`` that have no ``entry.json`` yet; no file of an entry folder still holds the
-  template's placeholder mark; no file of the repository is over 5 MB (a wheel: 15 MB); pip
-  reads no two package names as one;
-* **wheels** (``wheels/<id>/<version>/<file>.whl``, PLG-36): each is a wheel of a native package
-  of the tree (``[tool.vth] native = true``) for a version of its catalog line, named for that
-  package and version, on the stable ABI, at most 15 MB, with only the package's import tree and
-  its dist-info (the core's stage rule, scripts/wheels.py); one per platform of a version, the
-  two newest versions of an entry at most; the catalog line lists exactly these
-  (``build_catalog.py --check``);
-* **with ``--base REF``** (a pull request): ``index.json`` keeps every line of the base and
-  changes only ``yanked`` (the generator writes everything else, on ``main``); no file of a
-  copy-kind version folder that exists at the base is changed or removed; nothing under
-  ``wheels/`` changes (the catalog workflow writes it, on ``main``);
+* **catalog and git** (``vth.plugin.catalog.v2``): every version's folder is in the working tree
+  with its manifest; a package version's commit exists, is reachable from ``--main`` (default
+  ``origin/main``, else ``main``) and holds ``<folder>/pyproject.toml`` with the line's package
+  name, version and kind; a built-in profile names the core profile its entry stands for;
+* **the version 1 compatibility check**, when ``index.json`` is still ``vth.plugin.catalog.v1``
+  (before the catalog workflow converts it), or for the catalog of ``--v1 REF``: the core parses
+  it with each page folder read at its new place; every line has its entry folder, or names what
+  replaced it (``REPLACED``); every copy version's folder exists and holds, byte for byte, what
+  its version 1 folder held at ``--main`` (``REF`` with ``--v1``) while that folder exists there;
+  every package version's commit holds its ``pyproject.toml`` with that name, version and kind,
+  and its new version folder holds the same name and version; and the generator converts it to a
+  version 2 catalog the core parses;
+* **entries:** every folder under the five kinds is ``<kind>/<owner>/<name>`` with a version
+  folder (or a built-in profile), no reserved owner (``equitysi`` is the maintainers'), its
+  ``README.md`` listing passes the entry template, no file of an entry still holds the template's
+  placeholder mark, no file is over 5 MB, and pip reads no two package names as one;
+* **with ``--base REF``** (a pull request): ``index.json`` keeps its schema and every line of the
+  base and changes only ``yanked`` (the generator writes everything else, on ``main``); no file of
+  a version folder that exists at the base changes or is removed, except a version 1 folder moved
+  unchanged to its version 2 place;
 * **with ``--author LOGIN``** too: every changed path belongs to the author. A path under
-  ``<kind>/<owner>`` (and a line of ``index.json`` of that owner) belongs to the owner, the PR
-  author's lower-cased login; a path under ``equitysi`` (the seven legacy folders included) and
-  every other path of the repository (``.github/``, ``scripts/``, ``Makefile`` ...) belongs to
-  the maintainers, the logins listed in ``.github/MAINTAINERS`` **at the base** (a pull request
-  cannot add its author). No GitHub API call, no token.
+  ``<kind>/<owner>`` (and a line of ``index.json`` of that owner) belongs to that owner; a path
+  under ``equitysi`` (the legacy folders included) and every other path of the repository
+  (``.github/``, ``scripts/``, ``Makefile`` ...) belongs to the maintainers, the logins of
+  ``.github/MAINTAINERS`` **at the base** (a pull request cannot add its author). No GitHub API
+  call, no token.
 
 It runs ``git`` (read-only) and nothing else: no network, no file written. Exit 0 when valid, 1
 when not (one line per problem), 2 on a usage error.
@@ -41,44 +41,60 @@ when not (one line per problem), 2 on a usage error.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
 from build_catalog import (
-    COPY_TOPS,
-    MANIFEST_OF,
-    PACKAGE_TOPS,
-    PENDING_ENTRIES,
+    REPLACED,
+    discover,
+    dumps,
+    generate,
+    is_v1,
+    line_key,
+    parse,
+    show_key,
+    stamp,
+)
+from entries import (
+    COPY_MANIFEST,
+    KINDS,
+    LISTING,
+    PROJECT,
     ROOT,
+    V1_TOPS,
     Failed,
-    Found,
     Tree,
     WorkTree,
     built_in_profile,
     check_ref,
-    discover,
     git,
-    line_id,
-    parse,
+    is_version,
     ref_exists,
+    v1_id,
+    v1_identity,
 )
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
-from vector_trading.extensions.catalog import version_key
-from vector_trading.extensions.contracts import CATALOG_PATH, FILE_MAX_BYTES
+from vector_trading.extensions.contracts import (
+    CATALOG_PATH,
+    FILE_MAX_BYTES,
+    V1_KIND_OF,
+    plugin_kind,
+)
 from vector_trading.extensions.rules import PLACEHOLDER_MARK
-from wheels import KEEP_VERSIONS, WHEELS_DIR, native, package_of, parse_name, split_path
-from wheels import problems as wheel_problems
 
 MAINTAINERS: Final = ".github/MAINTAINERS"
 #: Keys of a catalog line a pull request may change: the yank flag (``latest`` follows it).
 _FREE_LINE_KEYS: Final = frozenset({"latest"})
 _FREE_VERSION_KEYS: Final = frozenset({"yanked"})
+#: The top folders of the version 1 copy kinds.
+_V1_COPY_TOPS: Final = ("plugins", "profiles", "datasets")
+_PLACEHOLDER_COMMIT: Final = "0" * 40
 
 
 # ------------------------------------------------------------------------------- the catalog
@@ -90,84 +106,192 @@ def check_catalog(repo: Path, work: Tree, main_ref: str) -> tuple[list[str], dic
         return [f"{CATALOG_PATH} is missing."], None
     text = path.read_text(encoding="utf-8")
     try:
+        document = json.loads(text)
+    except ValueError as exc:
+        return [f"{CATALOG_PATH} is not valid JSON ({exc})."], None
+    if not isinstance(document, dict):
+        return [f"{CATALOG_PATH} must be a JSON object."], None
+    if is_v1(document):
+        return check_v1(repo, document, text, Tree(repo, main_ref), work, main_ref), document
+    try:
         parse(text, work)
     except ConfigError as exc:
         return [str(exc)], None
-    document = json.loads(text)
     out: list[str] = []
-    for line in document["plugins"]:
-        if line.get("kind", "js") in MANIFEST_OF:
-            out.extend(_copy_line(work, line))
-        else:
-            out.extend(_package_line(repo, work, line, main_ref))
+    for line in document["entries"]:
+        out.extend(_line(repo, work, line, main_ref))
     return out, document
 
 
-def _copy_line(work: Tree, line: dict[str, Any]) -> list[str]:
-    manifest = MANIFEST_OF[line.get("kind", "js")]
+def _commit(
+    repo: Path, where: str, commit: str, main_ref: str, path: str
+) -> tuple[list[str], dict[str, Any] | None]:
+    """The problems of a package commit, and the ``pyproject.toml`` at ``path`` it holds."""
+    if git(repo, "cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode != 0:
+        return [f"{where}: the commit {commit} does not exist in this repository."], None
+    out: list[str] = []
+    reach = git(repo, "merge-base", "--is-ancestor", commit, main_ref, check=False)
+    if reach.returncode == 1:
+        out.append(f"{where}: the commit {commit} is not reachable from {main_ref}.")
+    elif reach.returncode != 0:
+        out.append(f"{where}: cannot compare {commit} with {main_ref}.")
+    shown = git(repo, "show", f"{commit}:{path}", check=False)
+    if shown.returncode != 0:
+        return [*out, f"{where}: {path} does not exist at {commit}."], None
+    try:
+        document = tomllib.loads(shown.stdout.decode("utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return [*out, f"{where}: {path} at {commit} is not TOML."], None
+    return out, document
+
+
+def _project_problems(
+    where: str, document: dict[str, Any], name: str, version: str, kind: str, at: str
+) -> list[str]:
+    """What the ``pyproject.toml`` ``document`` says that the line does not."""
+    project = document.get("project", {})
+    tool = document.get("tool", {}).get("vth", {})
+    out: list[str] = []
+    if ids.pip_key(str(project.get("name", ""))) != ids.pip_key(name):
+        out.append(f"{where}: {at} the package is named {project.get('name')!r}.")
+    if project.get("version") != version:
+        out.append(f"{where}: {at} pyproject.toml has version {project.get('version')!r}.")
+    try:
+        same = plugin_kind(str(tool.get("kind"))) == plugin_kind(kind)
+    except ConfigError:
+        same = False
+    if not same:
+        out.append(f"{where}: {at} [tool.vth] kind is {tool.get('kind')!r}.")
+    return out
+
+
+def _line(repo: Path, work: Tree, line: dict[str, Any], main_ref: str) -> list[str]:
+    key = line_key(line)
+    entry = show_key(key)
     out: list[str] = []
     for version in line["versions"]:
-        folder = version.get("folder")
-        if folder is not None and work.read(f"{folder}/{manifest}") is None:
-            out.append(f"{line_id(line)} {version['version']}: the folder {folder} is missing.")
+        number = str(version["version"])
+        where = f"{entry} {number}"
         market = version.get("built_in")
         if market is not None:
-            owner, name = line_id(line).split("/", 1)
-            entry = f"profiles/{owner}/{name}"
-            if built_in_profile(owner, name) != market:
+            if built_in_profile(key[1], key[2]) != market:
                 out.append(
-                    f"{line_id(line)} {version['version']}: built_in {market} is not the core "
-                    f"profile {entry} stands for."
+                    f"{where}: built_in {market} is not the core profile {entry} stands for."
                 )
-            elif work.read(f"{entry}/entry.json") is None:
-                out.append(f"{line_id(line)} {version['version']}: {entry}/entry.json is missing.")
+            elif work.read(f"{entry}/{LISTING}") is None:
+                out.append(f"{where}: {entry}/{LISTING} is missing.")
+            continue
+        folder = version["folder"]
+        commit = version.get("commit")
+        if commit is None:
+            manifest = COPY_MANIFEST[key[0]]
+            if work.read(f"{folder}/{manifest}") is None:
+                out.append(f"{where}: the folder {folder} is missing.")
+            continue
+        if work.read(f"{folder}/{PROJECT}") is None:
+            out.append(f"{where}: the folder {folder} has no {PROJECT}.")
+        problems, document = _commit(repo, where, commit, main_ref, f"{folder}/{PROJECT}")
+        out.extend(problems)
+        if document is not None:
+            at = f"at {commit[:12]}"
+            out.extend(_project_problems(where, document, line["package"], number, key[0], at))
     return out
 
 
-def _package_line(repo: Path, work: Tree, line: dict[str, Any], main_ref: str) -> list[str]:
-    key = line_id(line)
-    folder = line["folder"]
+# ------------------------------------------------------------- the version 1 compatibility check
+
+
+def v2_folder(folder: str) -> str:
+    """The version 2 place of a version 1 copy version folder: ``plugins/<owner>/<name>/<v>`` is
+    ``page/<owner>/<name>/<v>`` (``plugins/<name>/<v>``, a line with no owner, is
+    ``equitysi``'s)."""
+    parts = folder.split("/")
+    kind = V1_KIND_OF[V1_TOPS[parts[0]]]
+    if len(parts) == 3:
+        parts.insert(1, ids.MAINTAINER_OWNER)
+    return "/".join([kind, *parts[1:]])
+
+
+def check_v1(
+    repo: Path, document: dict[str, Any], text: str, v1_tree: Tree, work: Tree, main_ref: str
+) -> list[str]:
+    """The version 1 catalog ``document`` against the version 2 working tree; ``v1_tree`` is the
+    tree it was written for (its version 1 folders)."""
     out: list[str] = []
-    if work.read(f"{folder}/pyproject.toml") is None:
-        out.append(f"{key}: the folder {folder} has no pyproject.toml.")
-    for wheel in line.get("wheels", []):
-        data = work.read(wheel["file"])
-        if data is None:
-            out.append(f"{key}: the wheel {wheel['file']} is missing.")
-        elif len(data) != wheel["bytes"] or hashlib.sha256(data).hexdigest() != wheel["sha256"]:
-            out.append(f"{key}: the wheel {wheel['file']} differs from its sha256 and bytes.")
-    for version in line["versions"]:
-        where = f"{key} {version['version']}"
-        commit = version["commit"]
-        if git(repo, "cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode != 0:
-            out.append(f"{where}: the commit {commit} does not exist in this repository.")
+    try:
+        parse(text, work, folder_of=v2_folder)
+    except ConfigError as exc:
+        out.append(f"the version 1 catalog, its pages read at their new place: {exc}")
+    found = {f.key: f for f in discover(work)[0]}
+    for line in document.get("plugins", []):
+        line_id = v1_id(line)
+        key = v1_identity(line)
+        replaced = REPLACED.get(line_id)
+        if replaced is not None and tuple(replaced[0].split("/")) not in found:
+            out.append(f"{line_id}: {replaced[0]}, which replaces it, is missing.")
+        if replaced is None and key not in found:
+            out.append(f"{line_id}: the version 1 line has no entry folder {show_key(key)}.")
             continue
-        reach = git(repo, "merge-base", "--is-ancestor", commit, main_ref, check=False)
-        if reach.returncode == 1:
-            out.append(f"{where}: the commit {commit} is not reachable from {main_ref}.")
-        elif reach.returncode != 0:
-            out.append(f"{where}: cannot compare {commit} with {main_ref}.")
-        shown = git(repo, "show", f"{commit}:{folder}/pyproject.toml", check=False)
-        if shown.returncode != 0:
-            out.append(f"{where}: {folder}/pyproject.toml does not exist at {commit}.")
-            continue
-        try:
-            document = tomllib.loads(shown.stdout.decode("utf-8"))
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError):
-            out.append(f"{where}: {folder}/pyproject.toml at {commit} is not TOML.")
-            continue
-        project = document.get("project", {})
-        tool = document.get("tool", {}).get("vth", {})
-        if ids.pip_key(str(project.get("name", ""))) != ids.pip_key(line["name"]):
-            out.append(f"{where}: at {commit[:12]} the package is named {project.get('name')!r}.")
-        if project.get("version") != version["version"]:
-            out.append(
-                f"{where}: at {commit[:12]} {folder}/pyproject.toml has version "
-                f"{project.get('version')!r}."
-            )
-        if tool.get("kind") != line["kind"]:
-            out.append(f"{where}: at {commit[:12]} [tool.vth] kind is {tool.get('kind')!r}.")
+        package = line.get("kind", "js") in ("source", "execution", "connector")
+        for version in line.get("versions", []):
+            number = str(version.get("version"))
+            where = f"{line_id} {number}"
+            if package:
+                out.extend(_v1_package(repo, work, line, number, version, main_ref, replaced))
+            elif version.get("folder") is not None:
+                old, new = version["folder"], v2_folder(version["folder"])
+                held, holds = v1_tree.under(old), work.under(new)
+                if not holds:
+                    out.append(f"{where}: {new} is missing.")
+                elif held and held != holds:
+                    out.append(f"{where}: {new} does not hold what {old} held at {v1_tree.ref}.")
+            elif found[key].built_in != version.get("built_in"):
+                out.append(
+                    f"{where}: {show_key(key)} is not the built-in {version.get('built_in')}."
+                )
+    if not out:
+        out.extend(_converts(document, work))
     return out
+
+
+def _v1_package(
+    repo: Path,
+    work: Tree,
+    line: dict[str, Any],
+    number: str,
+    version: dict[str, Any],
+    main_ref: str,
+    replaced: tuple[str, str] | None,
+) -> list[str]:
+    where = f"{v1_id(line)} {number}"
+    folder = line["folder"]
+    problems, document = _commit(repo, where, version["commit"], main_ref, f"{folder}/{PROJECT}")
+    if document is not None:
+        at = f"at {version['commit'][:12]} {folder}:"
+        problems += _project_problems(where, document, line["name"], number, line["kind"], at)
+    if replaced is not None:
+        return problems
+    kind, owner, name = v1_identity(line)
+    path = f"{kind}/{owner}/{name}/{number}/{PROJECT}"
+    try:
+        moved = tomllib.loads(work.text(path) or "")
+    except tomllib.TOMLDecodeError:
+        moved = {}
+    if not moved:
+        return [*problems, f"{where}: {path} is missing."]
+    return problems + _project_problems(where, moved, line["name"], number, line["kind"], "in")
+
+
+def _converts(document: dict[str, Any], work: Tree) -> list[str]:
+    """The generator converts the version 1 catalog over the working tree and the core parses
+    the result (a package version's commit is a placeholder: it exists after the merge)."""
+    missing: list[str] = []
+    try:
+        converted = generate(work, document, lambda _f, _v: _PLACEHOLDER_COMMIT, missing)
+        parse(dumps(stamp(converted, document, datetime.now(UTC))), work)
+    except (Failed, ConfigError) as exc:
+        return [f"the version 1 catalog does not convert to version 2: {exc}"]
+    return [f"the version 1 catalog does not convert to version 2: {m}" for m in missing]
 
 
 # ---------------------------------------------------------------------------------- entries
@@ -175,25 +299,23 @@ def _package_line(repo: Path, work: Tree, line: dict[str, Any], main_ref: str) -
 
 def check_entries(work: Tree) -> list[str]:
     found, stray = discover(work)
-    out = [f"{path}: a file outside any entry folder." for path in stray]
+    out = [f"{path}: a file outside any entry folder <kind>/<owner>/<name>/." for path in stray]
     names: list[str] = []
     for item in found:
         out.extend(item.problems)
         out.extend(_reserved(item))
-        out.extend(_entry_files(work, item))
-        if not item.copy:
-            names.append(item.name)
+        if not item.problems:
+            out.extend(_entry_files(work, item))
+        if item.package:
+            names.append(item.package)
     for first, second in ids.find_collisions(names):
         out.append(f"{first} and {second} collide: pip reads them as one name.")
     mark = PLACEHOLDER_MARK.encode()
     for path in work.paths:
-        if path.startswith(f"{WHEELS_DIR}/"):
-            continue  # check_wheels: a wheel has its own limit
         data = work.read(path) or b""
         if len(data) > FILE_MAX_BYTES:
             out.append(f"{path}: {len(data)} bytes is over the limit of {FILE_MAX_BYTES} bytes.")
-        in_entry = path.split("/", 1)[0] in PACKAGE_TOPS or path.split("/", 1)[0] in COPY_TOPS
-        if mark in data and in_entry:
+        if mark in data and path.split("/", 1)[0] in KINDS:
             out.append(
                 f"{path}: still holds the template's placeholder ({PLACEHOLDER_MARK}); replace "
                 "it with the real content."
@@ -201,61 +323,7 @@ def check_entries(work: Tree) -> list[str]:
     return out
 
 
-def check_wheels(work: Tree, document: dict[str, Any] | None) -> list[str]:
-    """Every file under ``wheels/`` is a prebuilt wheel of a native package's listed version."""
-    found, _stray = discover(work)
-    packages = {f.id: f for f in found if not f.copy and not f.legacy}
-    listed = {line_id(line): line for line in (document or {}).get("plugins", [])}
-    out: list[str] = []
-    seen: dict[str, set[str]] = {}
-    platforms: set[tuple[str, str, str]] = set()
-    for path in work.paths:
-        if not path.startswith(f"{WHEELS_DIR}/"):
-            continue
-        parts = split_path(path)
-        if parts is None:
-            out.append(f"{path}: a file of {WHEELS_DIR}/ is {WHEELS_DIR}/<id>/<version>/<file>.whl.")
-            continue
-        key, version, file = parts
-        item = packages.get(key)
-        if item is None or not native(work.text(f"{item.path}/pyproject.toml")):
-            out.append(f"{path}: {key} is not a native package of this repository.")
-            continue
-        line = listed.get(key, {})
-        versions = {str(v.get("version")) for v in line.get("versions", [])} or set(item.versions)
-        if version not in versions:
-            out.append(f"{path}: {key} has no version {version} in {CATALOG_PATH}.")
-            continue
-        seen.setdefault(key, set()).add(version)
-        data = work.read(path) or b""
-        for problem in wheel_problems(
-            data, file, name=item.name, version=version, package=package_of(key)
-        ):
-            out.append(f"{path}: {problem}")
-        parsed = parse_name(file)
-        if parsed is not None:
-            if (key, version, parsed.platform) in platforms:
-                out.append(f"{path}: a second wheel of {key} {version} for {parsed.platform}.")
-            platforms.add((key, version, parsed.platform))
-    for key, versions in sorted(seen.items()):
-        if len(versions) > KEEP_VERSIONS:
-            out.append(
-                f"{WHEELS_DIR}/{key}: holds the wheels of {len(versions)} versions; the "
-                f"repository keeps the newest {KEEP_VERSIONS}."
-            )
-    return out
-
-
-def wheel_edits(changed: list[tuple[str, str]]) -> list[str]:
-    """A pull request changes nothing under ``wheels/``: the catalog workflow writes it."""
-    return [
-        f"{path}: {WHEELS_DIR}/ is written by the catalog workflow only, after the merge ({status})."
-        for status, path in changed
-        if path.startswith(f"{WHEELS_DIR}/")
-    ]
-
-
-def _reserved(item: Found) -> list[str]:
+def _reserved(item: Any) -> list[str]:
     """An owner nobody may claim: every reserved name but ``equitysi``, which is checked by
     the author rule (only maintainers)."""
     if item.owner in ids.RESERVED_OWNERS and item.owner != ids.MAINTAINER_OWNER:
@@ -263,14 +331,17 @@ def _reserved(item: Found) -> list[str]:
     return []
 
 
-def _entry_files(work: Tree, item: Found) -> list[str]:
+def _entry_files(work: Tree, item: Any) -> list[str]:
+    if not item.versions:
+        return [f"{item.path}: no version folder <major.minor.patch>/ (and no built-in profile)."]
     files = work.under(item.path)
-    if "entry.json" not in files and item.id in PENDING_ENTRIES:
-        return []
+    if LISTING not in files:
+        return [f"{item.path}: {LISTING} is missing; its front matter is the listing."]
     try:
         entries.check_entry(
-            item.kind, files, item.versions, built_in=item.built_in is not None, base=item.path
-        )
+            item.check_kind, files, item.versions, built_in=item.built_in is not None,
+            base=item.path,
+        )  # fmt: skip
     except ConfigError as exc:
         return [f"{item.path}: {exc}"]
     return []
@@ -280,22 +351,21 @@ def _entry_files(work: Tree, item: Found) -> list[str]:
 
 
 def _lines(document: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
-    return {
-        line_id(line): line
-        for line in (document or {}).get("plugins", [])
-        if isinstance(line, dict)
-    }
+    if document is None:
+        return {}
+    if is_v1(document):
+        return {v1_id(x): _derived(x) for x in document.get("plugins", []) if isinstance(x, dict)}
+    return {show_key(line_key(x)): x for x in document.get("entries", []) if isinstance(x, dict)}
 
 
 def _derived(line: dict[str, Any]) -> dict[str, Any]:
-    """The line with the fields a line written before the namespace leaves out filled in
+    """A version 1 line with the fields a line written before the namespace leaves out filled in
     (``id``, ``owner``, ``slug``, ``tier``), so that writing them is not an edit."""
     out = dict(line)
-    key = line_id(line)
-    copy_kind = line.get("kind", "js") in MANIFEST_OF
+    key = v1_id(line)
     out["id"] = key
     out.setdefault("owner", ids.MAINTAINER_OWNER)
-    if not copy_kind:
+    if line.get("kind", "js") in ("source", "execution", "connector"):
         out.setdefault("slug", key.split(".", 1)[1])
     out.setdefault("tier", entries.tier_of(out["owner"]))
     return out
@@ -307,16 +377,17 @@ def catalog_edits(base: dict[str, Any] | None, head: dict[str, Any] | None) -> l
     if base is None:
         return []
     out: list[str] = []
-    for key in ("revision", "generated_at"):
+    for key in ("schema", "revision", "generated_at"):
         if key in base and base.get(key) != (head or {}).get(key):
             out.append(f"{CATALOG_PATH}: {key} was edited; only the catalog workflow writes it.")
+    if base.get("schema") != (head or {}).get("schema"):
+        return out
     old_lines, new_lines = _lines(base), _lines(head)
     for key, old in old_lines.items():
         new = new_lines.get(key)
         if new is None:
             out.append(f"{key} was removed from {CATALOG_PATH}; an entry is yanked, never deleted.")
             continue
-        old, new = _derived(old), _derived(new)
         for field in sorted((set(old) | set(new)) - {"versions"} - _FREE_LINE_KEYS):
             if old.get(field) != new.get(field):
                 out.append(f"{key}: {field} was edited; only the catalog workflow writes it.")
@@ -346,29 +417,34 @@ def changed_paths(repo: Path, base: str) -> list[tuple[str, str]]:
     return [(parts[n], parts[n + 1]) for n in range(0, len(parts) - 1, 2)]
 
 
-def released_edits(base_tree: Tree, changed: list[tuple[str, str]]) -> list[str]:
-    """No file of a copy-kind version folder (``<major.minor.patch>``) that exists at the base
-    changes; the entry's other folders (``assets/``, ``tests/``) may."""
+def version_folder(path: str) -> str | None:
+    """The version folder ``path`` sits in: ``<kind>/<owner>/<name>/<version>``, or a version 1
+    copy kind's ``<plugins|profiles|datasets>/<owner>/<name>/<version>``."""
+    parts = path.split("/")
+    if (parts[0] in KINDS or parts[0] in _V1_COPY_TOPS) and len(parts) >= 5:
+        if "." not in parts[1] and is_version(parts[3]):
+            return "/".join(parts[:4])
+    return None
 
-    def version_folder(path: str) -> str | None:
-        parts = path.split("/")
-        if parts[0] not in COPY_TOPS or len(parts) < 5:
-            return None
-        try:
-            version_key(parts[3])
-        except ConfigError:
-            return None
-        return "/".join(parts[:4])
 
+def released_edits(base_tree: Tree, work: Tree, changed: list[tuple[str, str]]) -> list[str]:
+    """No file of a version folder that exists at the base changes; the entry's other files
+    (``README.md``, ``assets/``, ``tests/``) may. A version 1 folder may move, unchanged, to its
+    version 2 place."""
     released = {folder for folder in map(version_folder, base_tree.paths) if folder}
     out: list[str] = []
     for status, path in changed:
         folder = version_folder(path)
-        if folder in released:
-            out.append(
-                f"{path}: the version folder {folder} is released and never changes "
-                f"({status}); add a new version folder instead."
-            )
+        if folder not in released:
+            continue
+        if status == "D" and path.split("/", 1)[0] in _V1_COPY_TOPS:
+            moved = v2_folder(folder) + path[len(folder) :]
+            if base_tree.read(path) == work.read(moved):
+                continue
+        out.append(
+            f"{path}: the version folder {folder} is released and never changes "
+            f"({status}); add a new version folder instead."
+        )
     return out
 
 
@@ -376,12 +452,13 @@ def owner_of(path: str) -> str:
     """The owner of a changed path: the ``<owner>`` of an entry folder, ``equitysi`` for the
     legacy folders and for every path outside the entry folders."""
     parts = path.split("/")
-    if parts[0] in COPY_TOPS and len(parts) >= 3:
+    if len(parts) < 3:
+        return ids.MAINTAINER_OWNER
+    if any(p.folder == "/".join(parts[:2]) for p in ids.LEGACY.values()):
+        return ids.MAINTAINER_OWNER
+    if (parts[0] in KINDS or parts[0] in _V1_COPY_TOPS) and "." not in parts[1]:
         return parts[1]
-    if parts[0] in PACKAGE_TOPS and len(parts) >= 3:
-        folder = "/".join(parts[:2])
-        if any(p.folder == folder for p in ids.LEGACY.values()):
-            return ids.MAINTAINER_OWNER
+    if parts[0] in V1_TOPS:
         owner, dot, _slug = parts[1].partition(".")
         return owner if dot else ids.MAINTAINER_OWNER
     return ids.MAINTAINER_OWNER
@@ -398,6 +475,10 @@ def maintainers(repo: Path, base: str, work: Tree) -> set[str]:
         if line:
             logins.add(line)
     return logins
+
+
+def _line_owner(line: dict[str, Any]) -> str:
+    return str(line.get("owner", ids.MAINTAINER_OWNER))
 
 
 def authorship(
@@ -417,7 +498,7 @@ def authorship(
     for key in sorted(set(old_lines) | set(new_lines)):
         if old_lines.get(key) != new_lines.get(key):
             line = new_lines.get(key) or old_lines[key]
-            owners.setdefault(_derived(line)["owner"], []).append(f"{CATALOG_PATH} ({key})")
+            owners.setdefault(_line_owner(line), []).append(f"{CATALOG_PATH} ({key})")
     out: list[str] = []
     for owner, paths in sorted(owners.items()):
         example = paths[0] + (f" and {len(paths) - 1} more" if len(paths) > 1 else "")
@@ -441,21 +522,24 @@ def authorship(
     return out
 
 
-def _base_catalog(repo: Path, base: str) -> dict[str, Any] | None:
-    shown = git(repo, "show", f"{base}:{CATALOG_PATH}", check=False)
+def _catalog_at(repo: Path, ref: str) -> tuple[dict[str, Any] | None, str]:
+    shown = git(repo, "show", f"{ref}:{CATALOG_PATH}", check=False)
     if shown.returncode != 0:
-        return None
+        return None, ""
     try:
-        document = json.loads(shown.stdout.decode("utf-8"))
+        text = shown.stdout.decode("utf-8")
+        document = json.loads(text)
     except (ValueError, UnicodeDecodeError) as exc:
-        raise Failed(f"the catalog at {base} is not valid JSON ({exc}).") from exc
-    return document if isinstance(document, dict) else None
+        raise Failed(f"the catalog at {ref} is not valid JSON ({exc}).") from exc
+    return (document if isinstance(document, dict) else None), text
 
 
 # ------------------------------------------------------------------------------------ main
 
 
-def validate(repo: Path, main_ref: str, base: str | None, author: str | None) -> list[str]:
+def validate(
+    repo: Path, main_ref: str, base: str | None, author: str | None, v1_ref: str | None = None
+) -> list[str]:
     if git(repo, "rev-parse", "--git-dir", check=False).returncode != 0:
         raise Failed(f"{repo} is not a git repository.")
     if not ref_exists(repo, main_ref):
@@ -463,15 +547,20 @@ def validate(repo: Path, main_ref: str, base: str | None, author: str | None) ->
     work = WorkTree(repo)
     out, head_doc = check_catalog(repo, work, main_ref)
     out.extend(check_entries(work))
-    out.extend(check_wheels(work, head_doc))
+    if v1_ref is not None:
+        if not ref_exists(repo, v1_ref):
+            raise Failed(f"the ref {v1_ref} does not exist; fetch it first.")
+        document, text = _catalog_at(repo, v1_ref)
+        if not is_v1(document):
+            raise Failed(f"{CATALOG_PATH} at {v1_ref} is not a version 1 catalog.")
+        out.extend(check_v1(repo, document or {}, text, Tree(repo, v1_ref), work, main_ref))
     if base is not None:
         if not ref_exists(repo, base):
             raise Failed(f"the ref {base} does not exist; fetch it first.")
-        base_doc = _base_catalog(repo, base)
+        base_doc, _text = _catalog_at(repo, base)
         out.extend(catalog_edits(base_doc, head_doc))
         changed = changed_paths(repo, base)
-        out.extend(released_edits(Tree(repo, base), changed))
-        out.extend(wheel_edits(changed))
+        out.extend(released_edits(Tree(repo, base), work, changed))
         if author is not None:
             allowed = maintainers(repo, base, work)
             out.extend(authorship(author, changed, base_doc, head_doc, allowed))
@@ -494,6 +583,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--main", help="The ref every catalog commit is reachable from.")
     parser.add_argument("--base", help="The pull request's base: check its edits.")
     parser.add_argument("--author", help="The pull request's author (with --base).")
+    parser.add_argument(
+        "--v1", metavar="REF", help="Also check the version 1 catalog of REF against this tree."
+    )
     args = parser.parse_args(argv)
     if args.author is not None and args.base is None:
         parser.error("--author needs --base.")
@@ -501,7 +593,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         main_ref = check_ref(args.main) if args.main else _default_main(repo)
         base = check_ref(args.base) if args.base else None
-        problems = validate(repo, main_ref, base, args.author)
+        v1_ref = check_ref(args.v1) if args.v1 else None
+        problems = validate(repo, main_ref, base, args.author, v1_ref)
     except Failed as exc:
         sys.stderr.write(f"error: {exc}\n")
         return 2

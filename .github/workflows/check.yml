@@ -1,11 +1,11 @@
 name: check
 
 # The checks job (the catalog, every entry the pull request changes, then every entry and
-# template checked and built), the plugin-vite job (the local-install-only template built and
-# tested with npm), then one job per legacy package: connectors and exec on the core
-# commit their own pin names, data on CORE_REVISION. Every job installs the core from the public EquitySI/vth repository at a pinned
-# commit; no job needs a secret. Local: `make check`, `make check-all`; `make check-connectors`,
-# `make check-exec` and `make check-data` one legacy package each.
+# template checked and built), then one job per group of legacy packages: the venue connectors,
+# the iceberg algorithm and the five data sources. Every job installs the core from the public
+# EquitySI/vth repository at CORE_REVISION; no job needs a secret. Local: `make check`,
+# `make check-all`; `make check-connectors`, `make check-iceberg` and `make check-data` one group
+# each.
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
   # scripts/check_entry.py, scripts/build_entry.py) with the rules of the core, installed from the
   # public repository at CORE_REVISION with no credential. It reads the whole history, because the
   # validator proves every catalog commit is reachable from main. A pull request's entry code runs
-  # here (its contract, its tests, a plugin in the jsdom mock host) with a read-only token.
+  # here (its contract, its tests, a page in its mock host) with a read-only token.
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -35,14 +35,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/install-core
-        with:
-          native: "true"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: scripts/js-host/package-lock.json
-      - name: Install jsdom for the plugin mock host (no install script runs)
+      - name: Install jsdom for the page mock host (no install script runs)
         run: make install-js
       - name: Check index.json, the entries the change touches, and its edits and author
         env:
@@ -55,55 +53,18 @@ jobs:
       - name: Check and build every entry and template
         run: make check-entries build
 
-  # The Vite + React + TypeScript plugin template (UX-08n). It installs locally only, so the catalog
-  # checks above do not judge it (scripts/entries.py LOCAL_ONLY); this job installs the exact
-  # versions of its lockfile with no install script, type-checks and builds it, and runs its tests
-  # (App against a fake host, and the build: one page, one script, no network call, no import()).
-  plugin-vite:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: _template/plugin-vite
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: _template/plugin-vite/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run build
-      - run: npm test
-
   connectors:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      # The core is installed from the public repository at this exact commit, with no credential.
-      # Pin:     82e3c31bf6992099f4fe4fae2720219a67103f50 -> e2b119a98b6b14fce8192494c4ffa093513a5503
-      # Subject: docs(next-12): describe the sandbox connectors in specs and the guide
-      # Bump this SHA in the same PR as a breaking core contract change; the next step proves
-      # the installed core actually carries the contract these live connectors target.
-      # Pin rationale: this commit holds NEXT-12 (D-115, Spec 34 section 12): a venue connector
-      # serves one environment, core's are `<venue>-sandbox` and this package's are `<venue>`,
-      # `KNOWN_LIVE` names this distribution, and a stored pre-split SANDBOX account resolves to
-      # core's sandbox connector. It also carries `Connector.instrument()` (the caps currency
-      # check of a live order) and the four venue bases and `wire.py` modules these connectors
-      # import. Do not pin backwards: core before it registers its sandbox classes under the
-      # venue ids, so these connectors' own descriptors would be refused as disagreeing halves.
-      - name: Install core at pinned SHA e2b119a
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-        run: pip install "vector-trading @ git+https://github.com/EquitySI/vth@e2b119a98b6b14fce8192494c4ffa093513a5503"
+      # The core at CORE_REVISION. The next step proves it carries the contract these live
+      # connectors target: NEXT-12 (D-115, Spec 34 section 12), a venue connector serves one
+      # environment, core's are `<venue>-sandbox` and this package's are `<venue>`, `KNOWN_LIVE`
+      # names this distribution, and `Connector.instrument()` and the four venue bases exist.
+      - uses: ./.github/actions/install-core
       - name: Verify the core carries the connector split
         run: |
           python - <<'PY'
@@ -131,7 +92,7 @@ jobs:
               raise SystemExit(
                   f"stale core pin: vector_trading.connectors.CONTRACT_REVISION is {revision!r}, "
                   "not 2; the live connectors declare contract_revision = 2 (Spec 34 C18) and "
-                  "the registry refuses a mismatch. Bump the pin in .github/workflows/check.yml."
+                  "the registry refuses a mismatch. Bump CORE_REVISION."
               )
 
           required = ("hosts", "sandbox_headers", "contract_revision", "quote", "instrument")
@@ -141,7 +102,7 @@ jobs:
                   "stale core pin: vector_trading.connectors.Connector has no "
                   f"{', '.join(missing)}; the core at this commit predates the contract "
                   "these venues target (Spec 34 C14/C18, Spec 35 C20, Spec 33 D8). Bump "
-                  "the pinned SHA in .github/workflows/check.yml."
+                  "CORE_REVISION."
               )
 
           from vector_trading.connectors.models import Environment
@@ -189,49 +150,26 @@ jobs:
       - run: make install-connectors
       - run: make check-connectors
 
-  exec:
+  iceberg:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      # The core is installed from the public repository at this exact commit, with no credential.
-      # Pin:     b9f88d8bd2e6f875ed53dca5753a318942fb42b0 -> b9f88d8
-      # Subject: feat(exe-06): load external execution algorithms through the Spec 35 section 12 seam
-      # This is the first main commit with the external algorithm loader: discover_algos,
-      # lint_algo, and the OrderType and TimeInForce exports of vector_trading.services.execution,
-      # on top of the ExecutionAlgo seam, the frozen models and execution/testing.py. A bump must keep
-      # EXEC_CONTRACT_REVISION = 1 or update this package's contract_revision in the same PR.
-      - name: Install core at pinned SHA b9f88d8
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-        run: pip install "vector-trading @ git+https://github.com/EquitySI/vth@b9f88d8bd2e6f875ed53dca5753a318942fb42b0"
+      # The core at CORE_REVISION: the external algorithm loader (discover_algos, lint_algo) on the
+      # ExecutionAlgo seam of Spec 35 section 12. A bump must keep EXEC_CONTRACT_REVISION = 1 or
+      # update the package's contract_revision in the same pull request.
+      - uses: ./.github/actions/install-core
       - name: Verify the installed core carries the execution contract
         run: |
           python - <<'PY'
-          import importlib.metadata
-          import json
-          import pathlib
-
-          distribution = importlib.metadata.distribution("vector-trading")
-          raw = distribution.read_text("direct_url.json")
-          if raw is None:
-              raise SystemExit("vector-trading was not installed from the pinned git URL")
-          commit = json.loads(raw)["vcs_info"]["commit_id"]
-          pin = pathlib.Path("execution/exec/CORE_REVISION").read_text(encoding="utf-8").strip()
-          if commit != pin:
-              raise SystemExit(f"core pin mismatch: installed {commit}, CORE_REVISION {pin}")
-
           import vector_trading.services.execution as execution
 
           if execution.EXEC_CONTRACT_REVISION != 1:
               raise SystemExit(
                   "stale core pin: EXEC_CONTRACT_REVISION is "
-                  f"{execution.EXEC_CONTRACT_REVISION!r}, not 1; bump the pin and this "
+                  f"{execution.EXEC_CONTRACT_REVISION!r}, not 1; bump CORE_REVISION and the "
                   "package's contract_revision together."
               )
           for name in (
@@ -251,7 +189,7 @@ jobs:
           ):
               if not hasattr(execution, name):
                   raise SystemExit(f"stale core pin: execution.{name} is missing")
-          print("core pin ok:", commit, "revision", execution.EXEC_CONTRACT_REVISION)
+          print("core contract ok: revision", execution.EXEC_CONTRACT_REVISION)
           PY
       - name: Core works without this package (the acceptance line)
         run: |
@@ -261,8 +199,15 @@ jobs:
           from datetime import UTC, datetime, timedelta
           from decimal import Decimal
 
-          if importlib.util.find_spec("vector_trading_exec") is not None:
-              raise SystemExit("vector-trading-exec is installed; the acceptance line needs it absent")
+          def installed(module: str) -> bool:
+              try:
+                  return importlib.util.find_spec(module) is not None
+              except ModuleNotFoundError:
+                  return False
+
+          for module in ("vth.community_equitysi.iceberg", "vector_trading_exec"):
+              if installed(module):
+                  raise SystemExit(f"{module} is installed; the acceptance line needs it absent")
 
           from vector_trading.connectors.models import Constraints, Side
           from vector_trading.services.execution import (
@@ -304,24 +249,23 @@ jobs:
           decisions = run_algo(get_algo("market"), order, [snapshot])
           if len(decisions) != 1 or type(decisions[0]).__name__ != "Send":
               raise SystemExit(f"core's market algorithm did not send: {decisions!r}")
-          print("core execution works with vector-trading-exec absent")
+          print("core execution works with the iceberg package absent")
           PY
-      - run: make install-exec
-      - run: make check-exec
+      - run: make install-iceberg
+      - run: make check-iceberg
 
   data:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      # The core at CORE_REVISION (ef2e43a), from the public repository with no credential and the
-      # cached build of the checks job. The five data/<name> packages need the source contract
-      # (Source.contract_revision, extensions.testing.check_source,
-      # extensions.manifest.parse_package_manifest, the group `vector_trading.sources`, Spec 41)
-      # and services.markets.available(), which the former pin 6109273 lacks: its run stopped at
-      # the CORE_TOKEN step, so the gap never showed. Bump CORE_REVISION forward, never back.
+      # The core at CORE_REVISION, from the public repository with no credential. The five
+      # dataset/equitysi/<name> packages need the source contract (Source.contract_revision,
+      # extensions.testing.check_source, extensions.manifest.parse_package_manifest, the group
+      # `vector_trading.sources`, Spec 41) and services.markets.available(). Bump CORE_REVISION
+      # forward, never back.
       - uses: ./.github/actions/install-core
       - name: Verify the installed core carries the source contract
         run: |

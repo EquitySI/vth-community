@@ -1,4 +1,4 @@
-"""The official dataset recipes (``datasets/equitysi/*``, PLG-32) run through the core's own install
+"""The official dataset recipes (``dataset/equitysi/*``, PLG-32) run through the core's own install
 front, ``plugin_datasets.install_dataset``, as ``vth plugins install equitysi/<name>`` runs them.
 
 Each committed ``dataset.json`` is the fixture: the core checks it (``check_recipe``), resolves its
@@ -26,7 +26,7 @@ from vector_trading.services.sources.binance import BinanceSource
 from vector_trading.services.sources.dnse import DnseSource
 
 ROOT = Path(__file__).resolve().parent.parent
-RECIPES = sorted(ROOT.glob("datasets/equitysi/*/*/dataset.json"))
+RECIPES = sorted(ROOT.glob("dataset/equitysi/*/*/dataset.json"))
 #: The hosts PLG-32 names; a recipe reaches no other.
 CARD_HOSTS = {
     "https://api.dnse.com.vn",
@@ -113,7 +113,7 @@ def test_a_recipe_reaches_only_the_hosts_of_the_card_and_sends_no_credential(
         id=f"equitysi/{name}", entry=SimpleNamespace(name=name),
         source=SimpleNamespace(id="community", url="https://github.com/EquitySI/vth-community"),
     )  # fmt: skip
-    chosen = SimpleNamespace(version=version, folder=f"datasets/equitysi/{name}/{version}")
+    chosen = SimpleNamespace(version=version, folder=f"dataset/equitysi/{name}/{version}")
     settings = load_settings({"VT_HOME": str(tmp_path / "vt")})
     notices: list[str] = []
     result = plugin_datasets.install_dataset(

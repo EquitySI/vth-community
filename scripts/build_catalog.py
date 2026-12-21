@@ -1,49 +1,48 @@
-"""Write ``index.json``, the catalog of this repository, from its folders (Spec 41 section 15).
+"""Write ``index.json`` (``vth.plugin.catalog.v2``) from the entry folders (Spec 41 section 15.6).
 
     python scripts/build_catalog.py [--ref REF] [--check] [--repo DIR]
 
-One generator for every kind. It reads the entries at the git ref ``REF`` (default ``HEAD``):
+One generator for every kind. It reads the entries at the git ref ``REF`` (default ``HEAD``), laid
+out as ``scripts/entries.py`` says, ``<kind>/<owner>/<name>/<version>/``:
 
-* ``data|execution|broker/<owner>.<slug>/`` (and the seven legacy folders): a package; its version
-  is ``[project].version`` of ``pyproject.toml`` and a new version's line names the commit that
-  carries it (the first commit of the first-parent history of ``REF`` whose ``pyproject.toml``
-  has that version: on ``main``, the merge commit that released it);
-* ``plugins|profiles|datasets/<owner>/<name>/<version>/``: a copy kind; each version folder that
-  holds its manifest (``vth-plugin.json``, ``profile.yaml``, ``dataset.json``) is a version;
-* ``profiles/equitysi/<name>/`` with no version folder, where ``<name>`` with ``-`` read as ``_``
-  is the ``market_id`` of a profile the core ships: a built-in profile. Its one version,
-  ``BUILT_IN_VERSION``, has the locator ``built_in: <market_id>`` and no folder (Spec 41
-  section 17: a built-in profile has no ``profile.yaml``, so no copy can drift from the core).
+* a version folder that holds its manifest (``vth-plugin.json``, ``profile.yaml``,
+  ``dataset.json``) is a copy version, ``{"version", "folder", "yanked"}``;
+* a version folder that holds ``pyproject.toml`` is a package version; it also gets the
+  ``commit`` pip builds it at: the first commit of the first-parent history of ``REF`` whose
+  ``<folder>/pyproject.toml`` has that version (on ``main``, the merge commit that released it);
+* ``profile/equitysi/<name>/`` with no version folder, where ``<name>`` with ``-`` read as ``_`` is
+  a profile the core ships: a built-in profile, one version ``{"version": "1.0.0", "built_in":
+  <market_id>}``.
 
-It keeps every line of the existing ``index.json`` as it is (a line is only ever appended; a
-pull request may flip ``yanked``), appends a line for every version that has none, recomputes
-``latest``, writes the derived fields (``id``, ``owner``, ``slug``, ``tier``, and on every JS
-line ``runtime``, ``iframe`` or ``worker`` from the latest manifest) and the entry fields of
-``entry.json`` (``extensions/entry.py``), adds one to ``revision`` and sets ``generated_at``.
-A native package's line lists the prebuilt wheels the tree holds for its versions,
-``wheels/<id>/<version>/<file>.whl`` (written by the ``catalog.yml`` workflow only), as
-``wheels: [{file, platform, sha256, bytes}]`` (scripts/wheels.py); a line with none has no
-``wheels``.
-The result is parsed by the core's own ``parse_catalog`` before it is written. Nothing is
-written when nothing but ``revision`` and ``generated_at`` would change.
+A line is ``id``, ``kind``, ``owner``, ``name``, ``package`` (a package: ``<owner>.<name>``, or the
+name of a legacy package), ``title``, ``tier``, ``runtime`` (a page: its latest manifest's),
+``latest``, ``versions``, then the listing of the entry's ``README.md`` front matter (``summary``,
+``tags``, ``license``, ``support_url``, and ``cover`` and ``screenshots`` with their sha256 and
+size when the entry has them) and the ``hosts`` and ``permissions`` of the latest manifest.
+
+It keeps every version of the existing ``index.json`` as it is (a version is only ever appended; a
+pull request may flip ``yanked``), appends one for each new version folder, recomputes ``latest``,
+writes the derived fields and the listing, adds one to ``revision`` and sets ``generated_at``. A
+version 1 ``index.json`` is converted once: each line becomes the line of its entry with the same
+versions and yank flags, a package version at the commit where its version folder first holds
+it; a line of ``REPLACED`` has no version 2 line. The result is parsed by the core's
+``parse_catalog`` before it is written; nothing is written when nothing but ``revision`` and
+``generated_at`` would change.
 
 ``--check`` writes nothing: it exits 1 when a version released at ``REF`` has no line, or when
-``index.json`` differs from what the generator writes at ``REF`` (a stale or hand-edited
-catalog; a JS line without ``runtime`` is read as ``iframe``, as the core reads it), and 0
-otherwise. Only the ``catalog.yml`` workflow writes ``index.json`` on ``main``.
+``index.json`` differs from what the generator writes at ``REF`` (a stale or hand-edited catalog).
+With a version 1 ``index.json`` (before its conversion) it checks only that every version
+released at ``REF`` has a line, in either layout. Only the ``catalog.yml`` workflow writes
+``index.json``.
 
-It runs ``git`` (read-only) and nothing else: no network. Exit 0 ok, 1 a check failed, 2 usage.
+It runs ``git`` (read-only) and nothing else: no network. Exit 0 ok, 1 a check failed.
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
-import importlib.resources
 import json
-import os
-import shutil
-import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Iterable
@@ -52,141 +51,56 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+from entries import (
+    BUILT_IN_VERSION,
+    COPY_MANIFEST,
+    KINDS,
+    LISTING,
+    PACKAGE_KINDS,
+    PROJECT,
+    ROOT,
+    V1_TOPS,
+    Failed,
+    Tree,
+    built_in_profile,
+    check_ref,
+    git,
+    is_version,
+    ref_exists,
+    v1_id,
+    v1_identity,
+)
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
-from vector_trading.extensions.catalog import CATALOG_SCHEMA, parse_catalog, version_key
-from vector_trading.extensions.contracts import CATALOG_PATH, parse_dataset
-from vector_trading.extensions.manifest import (
-    JS_RUNTIMES,
-    parse_js_manifest,
-    parse_package_manifest,
+from vector_trading.extensions.catalog import (
+    CATALOG_SCHEMA,
+    CATALOG_SCHEMA_V2,
+    parse_catalog,
+    version_key,
 )
-from wheels import WHEELS_DIR
-from wheels import listing as wheel_listing
+from vector_trading.extensions.contracts import (
+    CATALOG_PATH,
+    V1_KIND_OF,
+    parse_dataset,
+    plugin_kind,
+)
+from vector_trading.extensions.manifest import parse_js_manifest, parse_package_manifest
 
-ROOT: Final = Path(__file__).resolve().parent.parent
-
-#: The top folder of each package kind and of each copy kind (``contracts.CATALOG_KIND_FOLDER``).
-PACKAGE_TOPS: Final = {"data": "source", "execution": "execution", "broker": "connector"}
-COPY_TOPS: Final = {"plugins": "js", "profiles": "profile", "datasets": "dataset"}
-#: The manifest that makes a folder ``<version>/`` of a copy kind a version.
-MANIFEST_OF: Final = {"js": "vth-plugin.json", "profile": "profile.yaml", "dataset": "dataset.json"}
-
-#: Entries allowed to lack their entry files (``entry.json``, ``DESCRIPTION.txt``,
-#: ``CHANGELOG.md``, cover and screenshots) for now. PLG-31 wrote them for every entry and emptied
-#: it; an entry listed here that has an ``entry.json`` is checked in full.
-PENDING_ENTRIES: Final[tuple[str, ...]] = ()
-
-#: The one version of a built-in profile entry (a built-in has exactly one, so it never changes).
-BUILT_IN_VERSION: Final = "1.0.0"
+#: The lines of the version 1 catalog that have no version 2 line, by id: what replaced each.
+REPLACED: Final = {
+    "equitysi.exec": (
+        "execution/equitysi/iceberg",
+        "vector-trading-exec 0.1.0 is re-released as the package equitysi.iceberg; the algorithm "
+        "keeps its name, iceberg",
+    ),
+}
 
 _SOURCE_ID: Final = "vth-community"
-_GIT_TIMEOUT: Final = 120
 _IGNORED_KEYS: Final = ("revision", "generated_at")
+_PLACEHOLDER_COMMIT: Final = "0" * 40
 
-
-class Failed(Exception):
-    """A rule the repository breaks; the message says which."""
-
-
-# ------------------------------------------------------------------------------------- git
-
-
-def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[bytes]:
-    """``git -C repo args`` with no user or system configuration, hooks or prompts."""
-    exe = shutil.which("git")
-    if exe is None:
-        raise Failed("git is not installed.")
-    env = {
-        "PATH": os.environ.get("PATH", ""),
-        "HOME": str(repo),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": os.devnull,
-        "GIT_TERMINAL_PROMPT": "0",
-        "LC_ALL": "C",
-    }
-    done = subprocess.run(
-        [exe, "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", str(repo),
-         *args],
-        capture_output=True, timeout=_GIT_TIMEOUT, env=env, check=False,
-    )  # fmt: skip
-    if check and done.returncode != 0:
-        message = done.stderr.decode("utf-8", "replace").strip()[:300]
-        raise Failed(f"git {' '.join(args[:3])} failed: {message}")
-    return done
-
-
-def ref_exists(repo: Path, ref: str) -> bool:
-    return (
-        git(repo, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}", check=False).returncode == 0
-    )
-
-
-def check_ref(ref: str) -> str:
-    if not ref or ref.startswith("-") or any(c.isspace() for c in ref):
-        raise Failed(f"{ref!r} is not a git ref.")
-    return ref
-
-
-class Tree:
-    """The files of the repository at one git ref: paths and their bytes."""
-
-    def __init__(self, repo: Path, ref: str) -> None:
-        self.repo = repo
-        self.ref = check_ref(ref)
-        listed = git(repo, "ls-tree", "-r", "-z", "--name-only", f"{ref}^{{tree}}").stdout
-        self.paths: tuple[str, ...] = tuple(
-            p.decode("utf-8", "surrogateescape") for p in listed.split(b"\0") if p
-        )
-        self._cache: dict[str, bytes | None] = {}
-
-    def read(self, path: str) -> bytes | None:
-        if path not in self._cache:
-            done = git(self.repo, "cat-file", "blob", f"{self.ref}:{path}", check=False)
-            self._cache[path] = done.stdout if done.returncode == 0 else None
-        return self._cache[path]
-
-    def text(self, path: str) -> str | None:
-        data = self.read(path)
-        try:
-            return None if data is None else data.decode("utf-8")
-        except UnicodeDecodeError:
-            return None
-
-    def under(self, folder: str) -> dict[str, bytes]:
-        """Every file under ``folder``, by its path relative to it."""
-        prefix = folder.rstrip("/") + "/"
-        out: dict[str, bytes] = {}
-        for path in self.paths:
-            if path.startswith(prefix):
-                data = self.read(path)
-                if data is not None:
-                    out[path[len(prefix) :]] = data
-        return out
-
-
-class WorkTree(Tree):
-    """The files of the working tree that git tracks or would track (ignored files left out)."""
-
-    def __init__(self, repo: Path) -> None:
-        self.repo = repo
-        self.ref = "worktree"
-        listed = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout
-        self.paths = tuple(
-            p
-            for p in sorted(
-                {x.decode("utf-8", "surrogateescape") for x in listed.split(b"\0") if x}
-            )
-            if (repo / p).is_file() and not (repo / p).is_symlink()
-        )
-        self._cache = {}
-
-    def read(self, path: str) -> bytes | None:
-        if path not in self._cache:
-            target = self.repo / path
-            self._cache[path] = target.read_bytes() if target.is_file() else None
-        return self._cache[path]
+Key = tuple[str, str, str]
 
 
 # ---------------------------------------------------------------------------------- entries
@@ -194,257 +108,223 @@ class WorkTree(Tree):
 
 @dataclass
 class Found:
-    """One entry folder of the repository."""
+    """One entry folder of the repository at a ref."""
 
     kind: str
-    path: str  # the entry folder: data/okx, execution/kimnt93.ppo, plugins/equitysi/yahoo-chart
+    path: str  # the entry folder: page/equitysi/yahoo-chart, dataset/equitysi/okx
     owner: str
-    name: str  # the distribution name of a package, the folder name of a copy kind
-    slug: str
-    legacy: bool = False
+    name: str
+    package: str | None = None  # the distribution name of a package entry
     versions: tuple[str, ...] = ()
     built_in: str | None = None  # the market id of a built-in profile
     problems: list[str] = field(default_factory=list)
 
     @property
-    def copy(self) -> bool:
-        return self.kind in MANIFEST_OF
+    def key(self) -> Key:
+        return (self.kind, self.owner, self.name)
 
     @property
     def id(self) -> str:
-        return f"{self.owner}/{self.name}" if self.copy else f"{self.owner}.{self.slug}"
+        return f"{self.owner}.{self.name}" if self.package else f"{self.owner}/{self.name}"
+
+    @property
+    def check_kind(self) -> str:
+        """The kind ``entry.check_entry`` reads: a dataset package is a source (no recipe file)."""
+        return "source" if self.kind == "dataset" and self.package else self.kind
 
 
 def entry_folders(paths: Iterable[str]) -> tuple[dict[str, str], list[str]]:
-    """``({entry folder: catalog kind}, stray paths)`` of the repository's kind folders."""
+    """``({entry folder: kind}, stray paths)`` of the five kind folders."""
     folders: dict[str, str] = {}
     stray: list[str] = []
     for path in paths:
         parts = path.split("/")
-        if parts[0] in PACKAGE_TOPS:
-            if len(parts) < 3:
-                stray.append(path)
-            else:
-                folders["/".join(parts[:2])] = PACKAGE_TOPS[parts[0]]
-        elif parts[0] in COPY_TOPS:
-            if len(parts) < 4:
-                stray.append(path)
-            else:
-                folders["/".join(parts[:3])] = COPY_TOPS[parts[0]]
+        if parts[0] not in KINDS:
+            continue
+        if len(parts) < 4:
+            stray.append(path)
+        else:
+            folders["/".join(parts[:3])] = parts[0]
     return folders, stray
 
 
-def core_profiles() -> frozenset[str]:
-    """The ``market_id`` of every profile the installed core ships (``vector_trading/profiles``)."""
-    folder = importlib.resources.files("vector_trading.profiles")
-    return frozenset(
-        item.name.removesuffix(".yaml") for item in folder.iterdir() if item.name.endswith(".yaml")
-    )
-
-
-def built_in_profile(owner: str, name: str) -> str | None:
-    """The ``market_id`` a profile entry ``<owner>/<name>`` stands for when it is a built-in: an
-    official entry whose name, ``-`` read as ``_``, is a profile of the core. ``None`` otherwise."""
-    market = name.replace("-", "_")
-    if owner != ids.MAINTAINER_OWNER or market not in core_profiles():
-        return None
-    return market
-
-
-def _project(tree: Tree, folder: str) -> dict[str, Any]:
-    text = tree.text(f"{folder}/pyproject.toml")
-    if text is None:
-        return {}
+def _project(tree: Tree, path: str) -> dict[str, Any]:
     try:
-        project = tomllib.loads(text).get("project", {})
+        document = tomllib.loads(tree.text(path) or "")
     except tomllib.TOMLDecodeError:
         return {}
-    return project if isinstance(project, dict) else {}
+    return document if isinstance(document, dict) else {}
+
+
+def _package_version(tree: Tree, found: Found, number: str) -> str | None:
+    """The distribution name of the package in the version folder ``number``; a problem of
+    ``found`` for each rule it breaks."""
+    where = f"{found.path}/{number}"
+    document = _project(tree, f"{where}/{PROJECT}")
+    project = document.get("project", {}) if isinstance(document.get("project"), dict) else {}
+    tool = document.get("tool", {}).get("vth", {}) if isinstance(document.get("tool"), dict) else {}
+    name = str(project.get("name", ""))
+    legacy = ids.legacy_package(name)
+    if legacy is not None:
+        if (legacy.plugin_kind, legacy.owner, legacy.slug) != found.key:
+            found.problems.append(
+                f"{where}: {legacy.name} is a legacy package; its entry is {legacy.entry_folder}."
+            )
+        dist = legacy.name
+    else:
+        dist = f"{found.owner}.{found.name}"
+        if ids.pip_key(name) != ids.pip_key(dist):
+            found.problems.append(f"{where}: [project].name must be the id {dist}.")
+    if project.get("version") != number:
+        found.problems.append(
+            f"{where}: [project].version is {project.get('version')!r}; the folder is {number}."
+        )
+    try:
+        stated = plugin_kind(str(tool.get("kind")))
+    except ConfigError:
+        stated = None
+    if stated != found.kind:
+        found.problems.append(
+            f"{where}: [tool.vth] kind is {tool.get('kind')!r}, not {found.kind}."
+        )
+    return dist
 
 
 def find(tree: Tree, folder: str, kind: str) -> Found:
-    """The entry in ``folder`` of ``kind``; its ``problems`` say what breaks the id rules."""
-    if kind in MANIFEST_OF:
-        _, owner, name = folder.split("/")
-        found = Found(kind, folder, owner, name, name)
-        try:
-            ids.check_owner(owner, maintainer=True)
-            ids.check_js_name(name)
-        except ConfigError as exc:
-            found.problems.append(f"{folder}: {exc}")
-        manifest = MANIFEST_OF[kind]
-        numbers = {
-            p[len(folder) + 1 :].split("/", 1)[0]
-            for p in tree.paths
-            if p.startswith(f"{folder}/") and p.endswith(f"/{manifest}") and p.count("/") == 4
-        }
-        found.versions = tuple(sorted((v for v in numbers if _is_version(v)), key=version_key))
-        if kind == "profile" and not found.versions and not found.problems:
-            found.built_in = built_in_profile(owner, name)
-            if found.built_in is not None:
-                found.versions = (BUILT_IN_VERSION,)
-        return found
-    top, base = folder.split("/")
-    project = _project(tree, folder)
-    name = project.get("name") if isinstance(project.get("name"), str) else base
-    version = project.get("version")
-    legacy = next((p for p in ids.LEGACY.values() if p.folder == folder), None)
-    if legacy is not None:
-        found = Found(kind, folder, ids.MAINTAINER_OWNER, legacy.name, legacy.slug, legacy=True)
-        if ids.pip_key(str(name)) != ids.pip_key(legacy.name):
-            found.problems.append(f"{folder}: [project].name must stay {legacy.name}.")
-    else:
-        owner, dot, slug = base.partition(".")
-        found = Found(kind, folder, owner, base, slug)
-        if not dot:
-            found.problems.append(f"{folder}: a package folder is {top}/<owner>.<slug>.")
+    """The entry in ``folder`` of ``kind``; its ``problems`` say what breaks the layout."""
+    _, owner, name = folder.split("/")
+    found = Found(kind, folder, owner, name)
+    numbers: set[str] = set()
+    for path in tree.paths:
+        parts = path.split("/")
+        if path.startswith(f"{folder}/") and len(parts) >= 5 and is_version(parts[3]):
+            numbers.add(parts[3])
+    manifest = COPY_MANIFEST.get(kind)
+    python = kind in PACKAGE_KINDS
+    packages = sorted(
+        (n for n in numbers if python and tree.read(f"{folder}/{n}/{PROJECT}") is not None),
+        key=version_key,
+    )
+    copies = sorted(
+        (n for n in numbers if manifest and tree.read(f"{folder}/{n}/{manifest}") is not None),
+        key=version_key,
+    )
+    wanted = " or ".join(name for name in (manifest, PROJECT if python else None) if name)
+    for number in sorted(numbers - set(packages) - set(copies), key=version_key):
+        found.problems.append(f"{folder}/{number}: holds no {wanted}.")
+    if packages and copies:
+        found.problems.append(f"{folder}: its versions are all recipes or all Python packages.")
+    try:
+        ids.check_owner(owner, maintainer=True)
+        if packages or kind in ("connector", "execution"):
+            ids.check_slug(name)
         else:
-            try:
-                ids.check_owner(owner, maintainer=True)
-                ids.check_slug(slug)
-            except ConfigError as exc:
-                found.problems.append(f"{folder}: {exc}")
-            if ids.pip_key(str(name)) != ids.pip_key(base):
-                found.problems.append(f"{folder}: [project].name must be the id {base}.")
-    if tree.read(f"{folder}/pyproject.toml") is None:
-        found.problems.append(f"{folder}: pyproject.toml is missing.")
-    if isinstance(version, str) and _is_version(version):
-        found.versions = (version,)
+            ids.check_js_name(name)
+    except ConfigError as exc:
+        found.problems.append(f"{folder}: {exc}")
+    if packages:
+        names = {_package_version(tree, found, n) for n in packages}
+        found.package = sorted(n for n in names if n)[0] if names else None
+        found.versions = tuple(packages)
     else:
-        found.problems.append(f"{folder}: [project].version is not a version.")
+        found.versions = tuple(copies)
+    if kind == "profile" and not found.versions and not found.problems:
+        found.built_in = built_in_profile(owner, name)
+        if found.built_in is not None:
+            found.versions = (BUILT_IN_VERSION,)
     return found
 
 
 def discover(tree: Tree) -> tuple[list[Found], list[str]]:
-    """Every entry of the tree, sorted by id, and the paths that sit in no entry folder."""
+    """Every entry of the tree, sorted by its folder, and the paths that sit in no entry folder."""
     folders, stray = entry_folders(tree.paths)
-    found = [find(tree, folder, kind) for folder, kind in folders.items()]
-    return sorted(found, key=lambda f: f.id), stray
-
-
-def _is_version(text: str) -> bool:
-    try:
-        version_key(text)
-    except ConfigError:
-        return False
-    return True
+    found = [find(tree, folder, kind) for folder, kind in sorted(folders.items())]
+    return found, stray
 
 
 # ---------------------------------------------------------------------------------- lines
 
 
-def line_id(line: dict[str, Any]) -> str:
-    """The id of a catalog line, with the defaults of a line written before the namespace."""
-    kind = line.get("kind", "js")
-    owner = line.get("owner", ids.MAINTAINER_OWNER)
-    if kind in MANIFEST_OF:
-        return f"{owner}/{line.get('name')}"
-    legacy = ids.legacy_package(str(line.get("name", "")))
-    slug = line.get("slug") or (legacy.slug if legacy else line.get("name"))
-    return f"{owner}.{slug}"
+def line_key(line: dict[str, Any]) -> Key:
+    """``(kind, owner, name)`` of a version 2 line."""
+    return (str(line.get("kind")), str(line.get("owner")), str(line.get("name")))
+
+
+def show_key(key: Key) -> str:
+    return f"{key[0]}/{key[1]}/{key[2]}"
 
 
 def latest_of(versions: list[dict[str, Any]]) -> str | None:
+    """The highest release that is not yanked; when every version is yanked, the highest one."""
     releases = [
         v["version"]
         for v in versions
         if not v.get("yanked", False) and "-" not in str(v.get("version"))
     ]
+    if not releases and versions and all(v.get("yanked", False) for v in versions):
+        releases = [v["version"] for v in versions]
     return max(releases, key=version_key) if releases else None
 
 
-def _hosts(tree: Tree, found: Found, latest: str | None, old: dict[str, Any]) -> list[str]:
+def _manifest_text(tree: Tree, found: Found, version: str | None) -> str:
+    if version is None or found.built_in is not None:
+        return ""
+    name = PROJECT if found.package else COPY_MANIFEST.get(found.kind, "")
+    return tree.text(f"{found.path}/{version}/{name}") or ""
+
+
+def _hosts(tree: Tree, found: Found, latest: str | None) -> list[str]:
     """The hosts of the latest version (advisory; the install review reads the manifest at the
-    pinned commit): ``https://`` URLs, and for a plugin every origin of its ``connect``, its
-    ``wss://`` origins included (the core's listing takes them for a JS line). With no version
-    that is not yanked, the old line's latest."""
-    if latest is None:
-        latest = old.get("latest") or None
-    if found.copy and latest is not None:
-        text = tree.text(f"{found.path}/{latest}/{MANIFEST_OF[found.kind]}") or ""
-        try:
-            if found.kind == "js":
-                return sorted(set(parse_js_manifest(text).connect))
-            if found.kind == "dataset":
-                return sorted(set(parse_dataset(text).hosts))
-        except ConfigError:
-            return []
+    pinned commit): ``https://`` URLs, and for a page every origin of its ``connect``."""
+    text = _manifest_text(tree, found, latest)
+    if not text:
         return []
-    if not found.copy:
-        text = tree.text(f"{found.path}/pyproject.toml") or ""
-        try:
+    try:
+        if found.package:
             hosts = parse_package_manifest(text).hosts
-        except ConfigError:
-            return []
-        return sorted({h if h.startswith("https://") else f"https://{h}" for h in hosts})
+            return sorted({h if h.startswith("https://") else f"https://{h}" for h in hosts})
+        if found.kind == "page":
+            return sorted(set(parse_js_manifest(text).connect))
+        if found.kind == "dataset":
+            return sorted(set(parse_dataset(text).hosts))
+    except ConfigError:
+        return []
     return []
 
 
-def _permissions(
-    tree: Tree, found: Found, latest: str | None, old: dict[str, Any]
-) -> list[str]:
-    """The permissions of the latest manifest; with no version that is not yanked, the old line's
-    latest."""
-    if latest is None:
-        latest = old.get("latest") or None
-    if found.kind != "js" or latest is None:
+def _permissions(tree: Tree, found: Found, latest: str | None) -> list[str]:
+    if found.kind != "page":
         return []
     try:
-        manifest = parse_js_manifest(tree.text(f"{found.path}/{latest}/vth-plugin.json") or "")
+        return sorted(parse_js_manifest(_manifest_text(tree, found, latest)).permissions)
     except ConfigError:
         return []
-    return sorted(manifest.permissions)
 
 
 def _runtime(tree: Tree, found: Found, latest: str | None, old: dict[str, Any]) -> str:
-    """A JS line's ``runtime``: the one of its latest manifest (``iframe`` when the manifest says
-    none), else the old line's, else ``iframe``. The core refuses a line whose runtime is not the
-    latest manifest's, and reads a line without one as ``iframe``."""
-    if latest is not None:
-        try:
-            path = f"{found.path}/{latest}/vth-plugin.json"
-            return parse_js_manifest(tree.text(path) or "").runtime
-        except ConfigError:
-            pass
-    stated = old.get("runtime")
-    return stated if stated in JS_RUNTIMES else "iframe"
+    """A page line's ``runtime``: its latest manifest's (``iframe`` when it says none), else the
+    old line's, else ``iframe``."""
+    try:
+        return parse_js_manifest(_manifest_text(tree, found, latest)).runtime
+    except ConfigError:
+        stated = old.get("runtime")
+        return stated if stated in ("iframe", "worker") else "iframe"
 
 
-def _title(tree: Tree, found: Found, old: dict[str, Any]) -> str:
-    text = tree.text(f"{found.path}/entry.json")
-    if text is not None:
-        try:
-            document = json.loads(text)
-        except ValueError:
-            document = {}
-        if isinstance(document, dict) and isinstance(document.get("title"), str):
-            return document["title"]
-    if "title" in old:
-        return str(old["title"])
-    if found.kind == "js" and found.versions:
-        try:
-            path = f"{found.path}/{found.versions[-1]}/vth-plugin.json"
-            return parse_js_manifest(tree.text(path) or "").title
-        except ConfigError:
-            pass
-    return found.name
-
-
-def listing(tree: Tree, found: Found, versions: list[str]) -> dict[str, Any] | None:
-    """The entry fields of the line (``entry.check_entry``), or ``None`` for a pending entry
-    without ``entry.json``. ``Failed`` when the entry breaks the template.
-
-    The generator writes what the folders hold; the gate on missing entry files is
-    ``validate_catalog.py`` and ``check_entry.py`` (``PENDING_ENTRIES``). So an entry without
-    ``entry.json`` has a line without the entry fields, as the lines of ``main`` before PLG-31 have,
-    and ``--check --ref <BASE>`` still reads such a base."""
+def listing(
+    tree: Tree, found: Found, versions: list[str]
+) -> tuple[str | None, dict[str, Any] | None]:
+    """``(title, entry fields)`` of the entry's ``README.md`` (``entry.check_entry``), or
+    ``(None, None)`` for an entry without one (the validator refuses it). ``Failed`` when the
+    entry breaks the template."""
     files = tree.under(found.path)
-    if "entry.json" not in files:
-        return None
+    if LISTING not in files:
+        return None, None
     try:
         checked = entries.check_entry(
-            found.kind, files, versions, built_in=found.built_in is not None, base=found.path
-        )
+            found.check_kind, files, versions, built_in=found.built_in is not None,
+            base=found.path,
+        )  # fmt: skip
     except ConfigError as exc:
         raise Failed(f"{found.path}: {exc}") from exc
     item = checked.listing
@@ -453,69 +333,105 @@ def listing(tree: Tree, found: Found, versions: list[str]) -> dict[str, Any] | N
         "tags": list(item.tags),
         "license": item.license,
         "support_url": item.support_url,
-        "cover": {"path": item.cover.path, "sha256": item.cover.sha256, "bytes": item.cover.bytes},
-        "screenshots": [
+    }
+    if item.cover is not None:
+        out["cover"] = {
+            "path": item.cover.path, "sha256": item.cover.sha256, "bytes": item.cover.bytes,
+        }  # fmt: skip
+    if item.screenshots:
+        out["screenshots"] = [
             {"path": s.path, "sha256": s.sha256, "bytes": s.bytes, "alt": s.alt}
             for s in item.screenshots
-        ],
-    }
-    return out
+        ]
+    return checked.entry.title, out
 
 
 CommitOf = Callable[[Found, str], str | None]
 
 
+def _locator(found: Found, number: str, commit_of: CommitOf) -> dict[str, Any] | None:
+    """The locator fields of version ``number``, or ``None`` when a package's commit is unknown."""
+    if found.built_in is not None:
+        return {"built_in": found.built_in}
+    folder = f"{found.path}/{number}"
+    if not found.package:
+        return {"folder": folder}
+    commit = commit_of(found, number)
+    return None if commit is None else {"folder": folder, "commit": commit}
+
+
 def build_line(
     tree: Tree, found: Found, old: dict[str, Any] | None, commit_of: CommitOf, missing: list[str]
 ) -> dict[str, Any]:
-    """The catalog line of ``found``: the old line's versions kept as they are, a line appended
-    for each new version (``missing`` names the ones ``commit_of`` cannot place)."""
+    """The line of ``found``: the old line's versions kept as they are (a version converted from
+    a version 1 line gets its locator), and a version appended for each new version folder
+    (``missing`` names the ones that cannot be placed)."""
     old = copy.deepcopy(old or {})
-    versions: list[dict[str, Any]] = list(old.get("versions", []))
-    known = {str(v.get("version")) for v in versions}
-    for number in sorted(set(found.versions) - known, key=version_key):
-        if found.built_in is not None:
-            versions.append({"version": number, "built_in": found.built_in, "yanked": False})
+    versions: list[dict[str, Any]] = []
+    for item in old.get("versions", []):
+        if "folder" in item or "built_in" in item:
+            versions.append(item)
             continue
-        if found.copy:
-            versions.append(
-                {"version": number, "folder": f"{found.path}/{number}", "yanked": False}
+        number = str(item.get("version"))
+        where = f"{found.id} {number}"
+        if number not in found.versions:
+            missing.append(
+                f"{where}: the version 1 line has no version folder {found.path}/{number}"
             )
             continue
-        commit = commit_of(found, number)
-        if commit is None:
+        locator = _locator(found, number, commit_of)
+        if locator is None:
+            missing.append(where)
+            continue
+        versions.append({"version": number, **locator, "yanked": bool(item.get("yanked", False))})
+    known = {str(v.get("version")) for v in old.get("versions", [])}
+    for number in sorted(set(found.versions) - known, key=version_key):
+        locator = _locator(found, number, commit_of)
+        if locator is None:
             missing.append(f"{found.id} {number}")
             continue
-        versions.append({"version": number, "commit": commit, "yanked": False})
+        versions.append({"version": number, **locator, "yanked": False})
     latest = latest_of(versions)
-    line: dict[str, Any] = {"id": found.id, "owner": found.owner}
-    if not found.copy:
-        line["slug"] = found.slug
+    title, fields = listing(tree, found, [str(v["version"]) for v in versions])
+    line: dict[str, Any] = {"id": found.id, "kind": found.kind, "owner": found.owner}
     line["name"] = found.name
-    line["title"] = _title(tree, found, old)
-    line["kind"] = found.kind
-    if found.kind == "js":
-        line["runtime"] = _runtime(tree, found, latest, old)
+    if found.package:
+        line["package"] = found.package
+    line["title"] = title or old.get("title") or found.name
     line["tier"] = entries.tier_of(found.owner)
-    if not found.copy:
-        line["folder"] = found.path
+    if found.kind == "page":
+        line["runtime"] = _runtime(tree, found, latest, old)
     line["latest"] = latest if latest is not None else old.get("latest", "")
     line["versions"] = versions
-    fields = listing(tree, found, [str(v["version"]) for v in versions])
     if fields is not None:
         line.update(fields)
-        hosts = _hosts(tree, found, latest, old)
-        permissions = _permissions(tree, found, latest, old)
+        hosts = _hosts(tree, found, latest or old.get("latest"))
+        permissions = _permissions(tree, found, latest or old.get("latest"))
         if hosts:
             line["hosts"] = hosts
         if permissions:
             line["permissions"] = permissions
-    if not found.copy:
-        paths = tuple(p for p in tree.paths if p.startswith(f"{WHEELS_DIR}/{found.id}/"))
-        listed = wheel_listing(paths, tree.read, found.id, [str(v["version"]) for v in versions])
-        if listed:
-            line["wheels"] = listed
     return line
+
+
+def is_v1(document: dict[str, Any] | None) -> bool:
+    return document is not None and document.get("schema") == CATALOG_SCHEMA
+
+
+def convert(old: dict[str, Any]) -> list[tuple[Key, dict[str, Any]]]:
+    """The lines of a version 1 catalog as version 2 lines without locators, in their order: the
+    title, the version numbers and the yank flags. A line of ``REPLACED`` is left out."""
+    out: list[tuple[Key, dict[str, Any]]] = []
+    for line in old.get("plugins", []):
+        if not isinstance(line, dict) or v1_id(line) in REPLACED:
+            continue
+        versions = [
+            {"version": str(v.get("version")), "yanked": bool(v.get("yanked", False))}
+            for v in line.get("versions", [])
+            if isinstance(v, dict)
+        ]
+        out.append((v1_identity(line), {"title": line.get("title"), "versions": versions}))
+    return out
 
 
 def generate(
@@ -527,22 +443,33 @@ def generate(
     problems = [p for f in found for p in f.problems]
     if problems:
         raise Failed("; ".join(problems))
-    old_lines = list((old or {}).get("plugins", []))
-    by_id = {line_id(line): line for line in old_lines if isinstance(line, dict)}
-    built: dict[str, dict[str, Any]] = {}
+    if is_v1(old):
+        old_lines = convert(old or {})
+        by_found = {f.key for f in found}
+        for key, _line in old_lines:
+            if key not in by_found:
+                raise Failed(
+                    f"{show_key(key)}: a line of the version 1 catalog has no entry folder; "
+                    "move the entry, or name what replaced it in REPLACED."
+                )
+    else:
+        old_lines = [
+            (line_key(line), line)
+            for line in (old or {}).get("entries", [])
+            if isinstance(line, dict)
+        ]
+    by_key = dict(old_lines)
+    built: dict[Key, dict[str, Any]] = {}
     for item in found:
-        if item.versions or item.id in by_id:
-            built[item.id] = build_line(tree, item, by_id.get(item.id), commit_of, missing)
-    lines: list[dict[str, Any]] = []
-    for line in old_lines:
-        key = line_id(line) if isinstance(line, dict) else ""
-        lines.append(built.pop(key, line))
+        if item.versions or item.key in by_key:
+            built[item.key] = build_line(tree, item, by_key.get(item.key), commit_of, missing)
+    lines = [built.pop(key, line) for key, line in old_lines]
     lines.extend(built[key] for key in sorted(built))
-    document: dict[str, Any] = {"schema": CATALOG_SCHEMA}
-    for key in _IGNORED_KEYS:
-        if old is not None and key in old:
-            document[key] = old[key]
-    document["plugins"] = lines
+    document: dict[str, Any] = {"schema": CATALOG_SCHEMA_V2}
+    for field_name in _IGNORED_KEYS:
+        if old is not None and field_name in old:
+            document[field_name] = old[field_name]
+    document["entries"] = lines
     return document
 
 
@@ -551,7 +478,7 @@ def stamp(document: dict[str, Any], old: dict[str, Any] | None, now: datetime) -
     previous = (old or {}).get("revision", 0)
     out["revision"] = (previous if isinstance(previous, int) else 0) + 1
     out["generated_at"] = now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out["plugins"] = document["plugins"]
+    out["entries"] = document["entries"]
     return out
 
 
@@ -565,27 +492,31 @@ def dumps(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 
 
-def parse(text: str, tree: Tree) -> None:
-    """The core's ``parse_catalog`` over ``text``; JS folders are read from ``tree``."""
+def parse(text: str, tree: Tree, folder_of: Callable[[str], str] = lambda f: f) -> None:
+    """The core's ``parse_catalog`` over ``text``; a page's folders are read from ``tree`` (at
+    ``folder_of(folder)``: the version 1 compatibility check reads them at their new place)."""
 
     def manifest_of(folder: str) -> str | None:
-        return tree.text(f"{folder}/vth-plugin.json")
+        return tree.text(f"{folder_of(folder)}/vth-plugin.json")
 
     parse_catalog(text, source_id=_SOURCE_ID, revision=tree.ref.replace("/", "-")[:128] or "x",
                   manifest_of=manifest_of)  # fmt: skip
 
 
 def first_commit_of(repo: Path, ref: str) -> CommitOf:
-    """The first commit of ``ref``'s first-parent history whose ``<folder>/pyproject.toml`` has
-    the version: on ``main``, the merge commit that released it."""
+    """The first commit of ``ref``'s first-parent history whose
+    ``<entry>/<version>/pyproject.toml`` has the version: on ``main``, the merge commit that
+    released it."""
 
     def find_commit(found: Found, version: str) -> str | None:
-        listed = git(
-            repo, "rev-list", "--first-parent", "--reverse", ref, "--",
-            f"{found.path}/pyproject.toml",
-        ).stdout.decode().split()  # fmt: skip
+        path = f"{found.path}/{version}/{PROJECT}"
+        listed = (
+            git(repo, "rev-list", "--first-parent", "--reverse", ref, "--", path)
+            .stdout.decode()
+            .split()
+        )
         for commit in listed:
-            done = git(repo, "show", f"{commit}:{found.path}/pyproject.toml", check=False)
+            done = git(repo, "show", f"{commit}:{path}", check=False)
             if done.returncode != 0:
                 continue
             try:
@@ -612,31 +543,90 @@ def read_catalog(repo: Path) -> dict[str, Any] | None:
     return document
 
 
-def _as_read(line: dict[str, Any]) -> dict[str, Any]:
-    """``line`` as the core reads it: a JS line without ``runtime`` is an ``iframe`` one, so a
-    catalog written before the generator wrote ``runtime`` is not stale for an iframe plugin."""
-    if line.get("kind", "js") != "js" or "runtime" in line:
-        return line
-    return {**line, "runtime": "iframe"}
-
-
 def differences(want: dict[str, Any], have: dict[str, Any] | None) -> list[str]:
     """What ``have`` (the file) would need to become ``want`` (the generator's), per line."""
     have = have or {}
     out: list[str] = []
-    want_lines = {line_id(x): x for x in want.get("plugins", [])}
-    have_lines = {line_id(x): _as_read(x) for x in have.get("plugins", []) if isinstance(x, dict)}
+    want_lines = {line_key(x): x for x in want.get("entries", [])}
+    have_lines = {line_key(x): x for x in have.get("entries", []) if isinstance(x, dict)}
     for key, line in want_lines.items():
         current = have_lines.get(key)
         if current is None:
-            out.append(f"{key}: has no line in {CATALOG_PATH}.")
+            out.append(f"{show_key(key)}: has no line in {CATALOG_PATH}.")
             continue
         fields = sorted(k for k in set(line) | set(current) if line.get(k) != current.get(k))
         if fields:
-            out.append(f"{key}: {', '.join(fields)} differ from what the generator writes.")
-    if not out and [line_id(x) for x in want.get("plugins", [])] != list(have_lines):
+            out.append(
+                f"{show_key(key)}: {', '.join(fields)} differ from what the generator writes."
+            )
+    if not out and list(want_lines) != list(have_lines):
         out.append(f"the lines of {CATALOG_PATH} are not in the generator's order.")
     return out
+
+
+# --------------------------------------------------- a version 1 catalog, before it is converted
+
+
+def v1_layout(tree: Tree) -> bool:
+    """Whether ``tree`` has the version 1 layout (``plugins/``, ``data/``, ``broker/`` ...)."""
+    tops = set(V1_TOPS) - set(KINDS)
+    return any(path.split("/", 1)[0] in tops for path in tree.paths)
+
+
+def _v1_package_key(top: str, folder: str) -> Key:
+    legacy = next((p for p in ids.LEGACY.values() if p.folder == f"{top}/{folder}"), None)
+    kind = V1_KIND_OF[V1_TOPS[top]]
+    if legacy is not None:
+        return kind, legacy.owner, legacy.slug
+    owner, _dot, slug = folder.partition(".")
+    return kind, owner, slug
+
+
+def released(tree: Tree) -> set[tuple[Key, str]]:
+    """``(entry, version)`` of every version released at ``tree``, in either layout."""
+    if not v1_layout(tree):
+        found, _stray = discover(tree)
+        return {(f.key, v) for f in found for v in f.versions}
+    out: set[tuple[Key, str]] = set()
+    manifests = {"js": "vth-plugin.json", "profile": "profile.yaml", "dataset": "dataset.json"}
+    for path in tree.paths:
+        parts = path.split("/")
+        v1_kind = V1_TOPS.get(parts[0])
+        if v1_kind in manifests and len(parts) == 5 and parts[4] == manifests[v1_kind]:
+            if is_version(parts[3]):
+                out.add(((V1_KIND_OF[v1_kind], parts[1], parts[2]), parts[3]))
+        elif v1_kind == "profile" and len(parts) == 4 and parts[3] == "entry.json":
+            prefix = "/".join(parts[:3]) + "/"
+            has_version = any(
+                p.startswith(prefix) and is_version(p[len(prefix) :].split("/", 1)[0])
+                for p in tree.paths
+            )
+            if not has_version and built_in_profile(parts[1], parts[2]) is not None:
+                out.add((("profile", parts[1], parts[2]), BUILT_IN_VERSION))
+        elif v1_kind in ("source", "execution", "connector") and len(parts) == 3:
+            if parts[2] == PROJECT:
+                version = _project(tree, path).get("project", {}).get("version")
+                if isinstance(version, str) and is_version(version):
+                    out.add((_v1_package_key(parts[0], parts[1]), version))
+    return out
+
+
+def v1_unlisted(tree: Tree, old: dict[str, Any]) -> list[str]:
+    """The versions released at ``tree`` that the version 1 catalog ``old`` has no line for."""
+    listed = {
+        (v1_identity(line), str(v.get("version")))
+        for line in old.get("plugins", [])
+        if isinstance(line, dict)
+        for v in line.get("versions", [])
+        if isinstance(v, dict)
+    }
+    return [
+        f"{show_key(key)} {version}: the released version has no line in {CATALOG_PATH}."
+        for key, version in sorted(released(tree) - listed)
+    ]
+
+
+# ------------------------------------------------------------------------------------ main
 
 
 def run(repo: Path, ref: str, *, check: bool, now: datetime | None = None) -> list[str]:
@@ -647,11 +637,11 @@ def run(repo: Path, ref: str, *, check: bool, now: datetime | None = None) -> li
     old = read_catalog(repo)
     missing: list[str] = []
     if check:
+        if is_v1(old):
+            return v1_unlisted(tree, old or {})
         want = generate(tree, old, lambda _found, _version: None, missing)
         problems = [f"{m}: the released version has no line in {CATALOG_PATH}." for m in missing]
-        if not problems:
-            problems = differences(want, old)
-        return problems
+        return problems or differences(want, old)
     want = generate(tree, old, first_commit_of(repo, ref), missing)
     if missing:
         return [f"{m}: no commit of {ref} carries this version." for m in missing]
@@ -685,7 +675,7 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         return 1
     if args.check:
-        sys.stdout.write(f"{CATALOG_PATH} is what the generator writes at {args.ref}.\n")
+        sys.stdout.write(f"{CATALOG_PATH} lists every version released at {args.ref}.\n")
     return 0
 
 
