@@ -1,3 +1,0 @@
-vth-template-placeholder: the long description of demo cpp, in plain text (8000 characters at most, no HTML, no markdown).
-
-Say what it does, what it reads and sends, what it needs, and what it does not do.

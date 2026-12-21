@@ -1,45 +1,57 @@
 ---
 name: dataset-developer
-description: Build or change a vth community dataset entry (a dataset recipe) in this folder, from the template to a pull request that `make check` passes. Use when asked to write, fix or release this entry.
+description: Build or change a vth community dataset entry in this folder, from the template to a pull request that `make check` passes. Use when asked to write, fix or release this entry.
 ---
 
 # dataset-developer
 
 ## Purpose
 
-This entry is a dataset recipe: a JSON file that tells vth which bars to download from which source. It lives in `datasets/<owner>/<name>/<version>` of EquitySI/vth-community. `vth plugins
-install` installs it after the repository's checks pass.
+A dataset is market data for vth. This template is a data source: a Python package that downloads
+bars from one vendor, which vth stores as a dataset on the user's machine. A dataset may instead be
+a recipe (`dataset.json`) that names a built-in source and holds no code: see `docs/RECIPE.md`. It
+lives in `dataset/<owner>/<name>/` of EquitySI/vth-community. `vth plugins install` installs it
+after the repository's checks pass.
 
 ## When to use
 
 - You are asked to build, change, fix or release this dataset entry.
-- You are starting a new dataset entry: run `make new TYPE=dataset OWNER=<login> SLUG=<name>` at
-  the repository root first. It copies `_template/dataset` and writes your identity.
+- You are starting a new dataset: run `make new TYPE=dataset OWNER=<login> SLUG=<name>` at the
+  repository root first. It copies `_template/dataset` and writes your identity.
 
 ## The contract
 
-Files: <version>/dataset.json.
+Files: `0.1.0/pyproject.toml` (`[tool.vth] kind = "source"`, `hosts`, `sends`, `credentials`,
+`adjusted`, one entry point in `vector_trading.sources`),
+`0.1.0/src/vth/community_<owner_>/<name_>/__init__.py`, `0.1.0/tests/test_contract.py`,
+`0.1.0/tests/fixtures/check.json`.
 
-- One `dataset.json` per version: `schema: "vth.dataset.v1"`, `requests` (each with
-  `source`, `market`, `interval`, `symbols` and `start`, optionally `end`), `hosts` (every URL
-  the requests reach) and `sends` (what leaves the machine).
-- At most 4 requests and 200 symbols. It holds no data, only the recipe; vth downloads on the
-  user's machine.
-- A released version folder never changes. A fix is a new version folder.
+- A `Source` subclass with `id` (lower-case letters, digits, hyphens; not a built-in id), `name`,
+  `description`, `notes` and `markets`.
+- `plan(request)` splits a `DownloadRequest` into `Chunk`s; `fetch(chunk, request)` returns the
+  `Bar`s of one chunk. `Bar.end` is the END of the bar, in UTC, timezone-aware.
+- The network is `self.http` only. It retries, spaces requests, checks cancel and refuses any host
+  `[tool.vth] hosts` does not name.
+- The core builds the polars frame (`datetime`, `symbol`, `open`, `high`, `low`, `close`, `volume`),
+  sorts it and writes the dataset. A source never writes a file.
+- `adjusted` says whether the prices are adjusted for splits and dividends.
+- `tests/fixtures/check.json` holds the vendor's recorded answers that the contract step replays
+  offline.
+- Python only: no compiled code (the core's PY-ONLY rule).
 
-Every entry also has `entry.json` (`schema: "vth.entry.v1"`, a title, a summary of 140
-characters at most, the `vth-community` tag, a license and alt texts), `DESCRIPTION.txt`,
-`CHANGELOG.md`, `LICENSE` and three images in `assets/`. The images are a cover and two
-screenshots, WebP, PNG or JPEG, 1280x720 each, cover at most 300 KB, each screenshot at most
-400 KB.
+Every entry also has `README.md`: YAML front matter (`kind`, `title`, a `summary` of 140
+characters at most, `tags`, `license`, `support_url`, a `changelog` note for every version, and an
+optional `cover` and `screenshots` in `assets/`, 1280x720) and a markdown description (no HTML,
+images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has the layout and
+`docs/SOURCE.md`, `docs/RECIPE.md` the details of this kind.
 
 ## Start
 
-1. Read this file, the repository's `AGENTS.md` and the template's code comments.
-2. `make new TYPE=dataset OWNER=<login> SLUG=<name>`. The owner is your GitHub login in lower
-   case. A pull request may only touch folders of its author's login.
-3. `make check TYPE=dataset ENTRY=datasets/<owner>/<name>` fails on the placeholder rule (ENT-PLACEHOLDER). That is
-   expected until step 4 of Build it.
+1. Read this file, the repository's `AGENTS.md`, `docs/` and the template's code comments.
+2. `make new TYPE=dataset OWNER=<login> SLUG=<name>`. The owner is your GitHub login in lower case.
+   A pull request may only touch folders of its author's login.
+3. `make check TYPE=dataset ENTRY=dataset/<login>/<name>` fails on the placeholder rule
+   (ENT-PLACEHOLDER). That is expected until step 4 of Build it.
 
 ## Build it
 
@@ -47,17 +59,19 @@ screenshots, WebP, PNG or JPEG, 1280x720 each, cover at most 300 KB, each screen
    each step.
 2. Replace every value that names the example (the vendor, host or market) with yours.
 3. Write the tests for what you added.
-4. Replace every placeholder: `DESCRIPTION.txt`, the `summary` in `entry.json`, and
-   `assets/cover.webp`, `assets/shot-1.webp` and `assets/shot-2.webp` with real 1280x720 images
-   of your entry. Write alt texts that say what each image shows.
-5. Add a new `<version>/` folder for every change and a CHANGELOG.md line; the catalog workflow adds its line after the merge.
+4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the
+   `summary` and the description in `README.md`.
+5. For a new version, copy the last version folder to the next version, change it there, and add
+   its note to `changelog`. The catalog workflow adds the version's line after the merge.
 
 ## Prefer built-ins
 
-- Name a built-in source (`binance`, `yahoo`, `dnse`): their hosts are
-  `https://data-api.binance.vision`, `https://query1.finance.yahoo.com` and
-  `https://api.dnse.com.vn`. A recipe needs no code; write a data source only when no built-in
-  source has the market.
+- The core ships `binance`, `yahoo`, `dnse`, `tradingview` and `synthetic` (`vth data sources`). A
+  source with the same id or hosts is warned (W-BUILTIN-SOURCE). Use the built-in source, and open
+  an issue on EquitySI/vth if it lacks a market.
+- A recipe that names a built-in source is often all you need: it needs no code (`docs/RECIPE.md`).
+- Use `self.http`, `self.check(request)` and the core's `Bar`, `Chunk` and `Market`. Do not add a
+  dependency: `dependencies = []`, and the core's environment has httpx and polars.
 
 ## Checks
 
@@ -65,7 +79,7 @@ screenshots, WebP, PNG or JPEG, 1280x720 each, cover at most 300 KB, each screen
 
 - the core checker, `python -m vector_trading.extensions.check`: entry, manifest, syntax,
   contract, hard-coded hosts and orders, secrets;
-- no tests of its own: the checker parses the recipe with the core's `parse_dataset`.
+- pytest: `0.1.0/tests/test_contract.py` runs the core's source contract against `tests/fixtures/check.json`, offline.
 
 Its rules are listed with their fixtures in the core (`vector_trading/extensions/rules.py`). Each
 finding names its rule, file and line. Fix the cause; there is no ignore comment.
@@ -77,13 +91,17 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 | `make new TYPE=dataset OWNER=<login> SLUG=<name>` | the entry from its template (repository root) |
 | `make check` | every check of this entry (entry folder) |
 | `make check-static` | the checks that run none of its code |
-| `make build` | the manifest of every version, as `vth plugins install` reads it |
+| `make build` | the entry built and loaded as `vth plugins install` does |
 | `make check` (repository root) | the catalog and every entry your branch changed |
 
 ## Do not
 
-- Do not ship data files: the 5 MB cap and the format allow only the recipe.
-- Do not name a host the requests do not reach.
+- Do not open a socket, call httpx or requests directly, or contact a host `hosts` does not name
+  (HC-NET, HC-URL).
+- Do not write files, cache, or read environment variables. A credential is a named `credentials`
+  entry that the core supplies.
+- Do not put a key or token in the code, the tests or the fixtures (SEC-*).
+- Do not ship data files: a dataset holds the code or the recipe, never the bars.
 - Do not edit a released version folder: add `<next version>/`.
 - Do not edit `index.json`: the catalog workflow writes it after the merge.
 - Do not touch another owner's folder, `_template/`, `scripts/` or `.github/` in an entry's pull
@@ -94,13 +112,13 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 
 - `make check TYPE=dataset ENTRY=<folder>` exits 0 with no placeholder left.
 - `make build TYPE=dataset ENTRY=<folder>` exits 0.
-- Every behaviour you added has a test, and the CHANGELOG.md has its line.
+- Every behaviour you added has a test, and `README.md` has the version's `changelog` note.
 - `git status` shows only files in your entry's folder.
 
 ## PR
 
 - One entry per pull request, from a branch of your fork, opened by the owner's login.
-- Title: `feat(datasets/<owner>/<name>): <what it adds>`. The body says what it does, which hosts it
+- Title: `feat(dataset/<owner>/<name>): <what it adds>`. The body says what it does, which hosts it
   reaches and what it sends there, and pastes the `make check` summary.
 - CI (`.github/workflows/check.yml`) runs the same `make check` with no secret. A maintainer
   reviews and merges; the catalog line appears after the merge.
