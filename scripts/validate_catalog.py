@@ -69,6 +69,7 @@ from build_catalog import (
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
+from vector_trading.extensions.catalog import version_key
 from vector_trading.extensions.contracts import CATALOG_PATH, FILE_MAX_BYTES
 from vector_trading.extensions.rules import PLACEHOLDER_MARK
 from wheels import KEEP_VERSIONS, WHEELS_DIR, native, package_of, parse_name, split_path
@@ -346,16 +347,24 @@ def changed_paths(repo: Path, base: str) -> list[tuple[str, str]]:
 
 
 def released_edits(base_tree: Tree, changed: list[tuple[str, str]]) -> list[str]:
-    """No file of a copy-kind version folder that exists at the base changes."""
-    released = {
-        "/".join(p.split("/")[:4])
-        for p in base_tree.paths
-        if p.split("/")[0] in COPY_TOPS and p.count("/") >= 4
-    }
+    """No file of a copy-kind version folder (``<major.minor.patch>``) that exists at the base
+    changes; the entry's other folders (``assets/``, ``tests/``) may."""
+
+    def version_folder(path: str) -> str | None:
+        parts = path.split("/")
+        if parts[0] not in COPY_TOPS or len(parts) < 5:
+            return None
+        try:
+            version_key(parts[3])
+        except ConfigError:
+            return None
+        return "/".join(parts[:4])
+
+    released = {folder for folder in map(version_folder, base_tree.paths) if folder}
     out: list[str] = []
     for status, path in changed:
-        folder = "/".join(path.split("/")[:4])
-        if path.split("/")[0] in COPY_TOPS and folder in released:
+        folder = version_folder(path)
+        if folder in released:
             out.append(
                 f"{path}: the version folder {folder} is released and never changes "
                 f"({status}); add a new version folder instead."

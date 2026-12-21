@@ -407,6 +407,19 @@ def test_a_released_version_folder_never_changes(
     assert "is released and never changes" in capsys.readouterr().out
 
 
+def test_the_entry_folders_beside_the_versions_may_change(repo: Repo) -> None:
+    """Only a ``<major.minor.patch>`` folder is released: the entry's ``assets/`` and ``tests/``
+    change with a new version."""
+    repo.git("checkout", "-q", "main")
+    repo.write({"tests/main.test.js": "// the tests of every version\n"}, PLUGIN)
+    repo.commit("tests")
+    repo.git("checkout", "-q", "-B", "pr")
+    repo.write({"assets/shot-1.png": png() + b"\0"}, PLUGIN)
+    repo.write({"tests/main.test.js": "// the tests of every version, changed\n"}, PLUGIN)
+    repo.commit()
+    assert repo.pr("kimnt93") == 0
+
+
 def test_a_line_whose_folder_is_gone_fails(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     repo.remove(PACKAGE)
     repo.commit()
