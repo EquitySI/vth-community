@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v1",
-  "revision": 7,
-  "generated_at": "2026-12-16T09:56:50Z",
+  "revision": 8,
+  "generated_at": "2026-12-21T05:28:18Z",
   "plugins": [
     {
       "id": "equitysi.connectors",
@@ -1099,15 +1099,20 @@
       "kind": "js",
       "runtime": "iframe",
       "tier": "community",
-      "latest": "1.0.0",
+      "latest": "1.0.1",
       "versions": [
         {
           "version": "1.0.0",
           "folder": "plugins/kimnt93/dnse-dashboard/1.0.0",
           "yanked": true
+        },
+        {
+          "version": "1.0.1",
+          "folder": "plugins/kimnt93/dnse-dashboard/1.0.1",
+          "yanked": false
         }
       ],
-      "summary": "VN30F1M candles, basis and premium against VN30, the VN30F2M calendar spread, the touch and a compact strip of a DNSE account.",
+      "summary": "VN30F1M candles, the basis and premium against VN30 and the VN30F2M calendar spread, from the DNSE datasets, read only.",
       "tags": [
         "vth-community",
         "dnse",
@@ -1120,25 +1125,24 @@
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
         "path": "plugins/kimnt93/dnse-dashboard/assets/cover.webp",
-        "sha256": "ba6fa7a989aaa121c4eb00c2f83a6bb7a8432cb127de4f58ee1eb24d794d0790",
-        "bytes": 42056
+        "sha256": "34c83b367af8a2a830d1c02d47171074f0f3c2b4a423cc1236331c08c3a1b650",
+        "bytes": 31958
       },
       "screenshots": [
         {
           "path": "plugins/kimnt93/dnse-dashboard/assets/shot-1.webp",
-          "sha256": "0bcb580fe972b56121a2592ce4563f8972d72c80078ce4693e0b62af6983d6d1",
-          "bytes": 86626,
-          "alt": "VN30F1M 1-minute candles, the basis and premium against VN30, the calendar spread, the touch and a sandbox account strip"
+          "sha256": "75ef13e9153099551c7e84c1b835767217097a490a6b5533740d872d9d14faa2",
+          "bytes": 61472,
+          "alt": "VN30F1M 5-minute candles with volume, the basis and premium against VN30 and the VN30F2M calendar spread"
         },
         {
           "path": "plugins/kimnt93/dnse-dashboard/assets/shot-2.webp",
-          "sha256": "6747916aa0a3eb95e73ac922ab613e07d50332dee233280d81b94ab934ba47ed",
-          "bytes": 92872,
-          "alt": "The dashboard with no VN30 index dataset: the basis panel shows the download command, the host refuses the account"
+          "sha256": "c9142b325a2300cedd1152a9fbdbc22cb85c61e9d3275152a3bfb4a22bc3c91e",
+          "bytes": 63096,
+          "alt": "The dashboard, dark, with no VN30 index dataset: the basis panel shows the command that downloads it"
         }
       ],
       "permissions": [
-        "broker.read",
         "market.read"
       ]
     },
