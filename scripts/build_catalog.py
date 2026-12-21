@@ -353,10 +353,13 @@ def latest_of(versions: list[dict[str, Any]]) -> str | None:
     return max(releases, key=version_key) if releases else None
 
 
-def _hosts(tree: Tree, found: Found, latest: str | None) -> list[str]:
+def _hosts(tree: Tree, found: Found, latest: str | None, old: dict[str, Any]) -> list[str]:
     """The hosts of the latest version (advisory; the install review reads the manifest at the
     pinned commit): ``https://`` URLs, and for a plugin every origin of its ``connect``, its
-    ``wss://`` origins included (the core's listing takes them for a JS line)."""
+    ``wss://`` origins included (the core's listing takes them for a JS line). With no version
+    that is not yanked, the old line's latest."""
+    if latest is None:
+        latest = old.get("latest") or None
     if found.copy and latest is not None:
         text = tree.text(f"{found.path}/{latest}/{MANIFEST_OF[found.kind]}") or ""
         try:
@@ -377,7 +380,13 @@ def _hosts(tree: Tree, found: Found, latest: str | None) -> list[str]:
     return []
 
 
-def _permissions(tree: Tree, found: Found, latest: str | None) -> list[str]:
+def _permissions(
+    tree: Tree, found: Found, latest: str | None, old: dict[str, Any]
+) -> list[str]:
+    """The permissions of the latest manifest; with no version that is not yanked, the old line's
+    latest."""
+    if latest is None:
+        latest = old.get("latest") or None
     if found.kind != "js" or latest is None:
         return []
     try:
@@ -495,8 +504,8 @@ def build_line(
     fields = listing(tree, found, [str(v["version"]) for v in versions])
     if fields is not None:
         line.update(fields)
-        hosts = _hosts(tree, found, latest)
-        permissions = _permissions(tree, found, latest)
+        hosts = _hosts(tree, found, latest, old)
+        permissions = _permissions(tree, found, latest, old)
         if hosts:
             line["hosts"] = hosts
         if permissions:

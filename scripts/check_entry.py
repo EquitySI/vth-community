@@ -47,6 +47,8 @@ from entries import PACKAGES, TOP, Entry, built_in, every_entry, locate, stage
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import check
 from vector_trading.extensions import entry as entries
+from vector_trading.extensions.check_syntax import yanked_folders
+from vector_trading.extensions.contracts import CATALOG_PATH
 from vector_trading.extensions.rules import Finding, rule
 from vector_trading.services.js_plugins import SHIM_SOURCE
 
@@ -282,11 +284,19 @@ def _importable(entry: Entry, folder: Path) -> Iterator[None]:
 
 
 def _core(
-    entry: Entry, folder: Path, static: bool, result: Result, steps: tuple[str | None, ...] = (None,)
+    entry: Entry,
+    folder: Path,
+    static: bool,
+    result: Result,
+    steps: tuple[str | None, ...] = (None,),
+    catalog: Path | None = None,
 ) -> None:
     try:
         with _importable(entry, folder):
-            reports = [check.run(entry.type, folder, static=static, only=step) for step in steps]
+            reports = [
+                check.run(entry.type, folder, static=static, only=step, catalog=catalog)
+                for step in steps
+            ]
     except ConfigError as exc:
         result.failed.append(f"error: {exc}")
         return
@@ -305,23 +315,37 @@ def _core(
             result.notes.append(f"warning: {found.text()}")
 
 
-def _tests(entry: Entry, folder: Path, result: Result) -> None:
+def _yanked(entry: Entry, folder: Path, catalog: Path | None) -> tuple[str, ...]:
+    """The version folders of ``entry`` the catalog marks yanked (none when there is no catalog,
+    or it cannot be read: the core checker reports that)."""
+    if catalog is None:
+        return ()
+    try:
+        return yanked_folders(entry.type, folder, (), catalog)
+    except ConfigError:
+        return ()
+
+
+def _tests(entry: Entry, folder: Path, result: Result, yanked: tuple[str, ...] = ()) -> None:
     """The entry's own tests: pytest in `tests/` of a package; node's runner over every
-    `*.test.js` of a plugin (`tests/` or a version's own `<version>/tests/`)."""
+    `*.test.js` of a plugin (`tests/` or a version's own `<version>/tests/`), but those of a
+    yanked version."""
     if entry.type in PACKAGES and (folder / "tests").is_dir():
         command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     elif entry.type == "plugin" and any(folder.rglob("*.test.js")):
         command = ["node", "--test"]
+        files: tuple[str, ...] = ()
         if entry.path in KNOWN_TESTS:
             files, names, why = KNOWN_TESTS[entry.path]
             for name in names:
                 command.append(f"--test-skip-pattern=^{re.escape(name)}$")
-            command += sorted(
-                p.relative_to(folder).as_posix()
-                for p in folder.rglob("*.test.js")
-                if p.relative_to(folder).as_posix() not in files
-            )
             result.notes.append(f"known ({why}): not run: {', '.join([*files, *names])}")
+        tests = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*.test.js"))
+        kept = [p for p in tests if p not in files and p.split("/", 1)[0] not in yanked]
+        if not kept:
+            return
+        if len(kept) < len(tests):
+            command += kept
     else:
         return
     done = subprocess.run(
@@ -341,11 +365,15 @@ def _worker(version: Path) -> bool:
     return isinstance(manifest, dict) and manifest.get("runtime") == "worker"
 
 
-def _host(entry: Entry, folder: Path, shim: Path, result: Result) -> None:
+def _host(
+    entry: Entry, folder: Path, shim: Path, result: Result, yanked: tuple[str, ...] = ()
+) -> None:
     if not (HOST.parent / "node_modules" / "jsdom").is_dir():
         result.failed.append("error: the mock host needs jsdom: run `make install-js` first.")
         return
-    versions = sorted(p for p in folder.iterdir() if (p / "vth-plugin.json").is_file())
+    versions = sorted(
+        p for p in folder.iterdir() if (p / "vth-plugin.json").is_file() and p.name not in yanked
+    )
     for version in versions:
         if _worker(version):
             continue  # no page: the core checker's contract step ran it in its worker mock host
@@ -415,14 +443,18 @@ def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
     """Every check of one entry; a template is checked in a copy under ``scratch``."""
     result = Result(entry, [], [])
     folder = stage(entry, root, scratch)
+    catalog = root / CATALOG_PATH if (root / CATALOG_PATH).is_file() else None
     market = built_in(entry, root)
     if market is not None:
-        _core(entry, folder, static, result, BUILT_IN_STEPS)
+        _core(entry, folder, static, result, BUILT_IN_STEPS, catalog)
         _built_in(entry, folder, market, static, result)
         return result
     if not static:
         _fetch_crates(entry, folder, result)
-    _core(entry, folder, static, result)
+    _core(entry, folder, static, result, catalog=catalog)
+    yanked = _yanked(entry, folder, catalog)
+    if yanked:
+        result.notes.append(f"yanked, not run: {', '.join(yanked)}.")
     if static:
         return result
     if entry.legacy:
@@ -431,11 +463,11 @@ def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
             "and CI) runs its lint, types and tests."
         )
         return result
-    _tests(entry, folder, result)
+    _tests(entry, folder, result, yanked)
     if entry.type == "plugin":
         shim = scratch / "vth-shim.js"
         shim.write_text(SHIM_SOURCE, encoding="utf-8")
-        _host(entry, folder, shim, result)
+        _host(entry, folder, shim, result, yanked)
     return result
 
 

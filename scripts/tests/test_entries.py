@@ -277,6 +277,43 @@ def test_an_entry_is_checked_as_git_publishes_it(tmp_path: Path) -> None:
     assert (copy / "LINK.md").is_symlink()
 
 
+@pytest.mark.skipif(not JSDOM.is_dir(), reason="the mock host needs jsdom: make install-js")
+@pytest.mark.parametrize("yanked", [True, False])
+def test_a_yanked_version_is_not_checked_run_or_tested(repo: Path, yanked: bool) -> None:
+    """A version folder ``index.json`` marks yanked is left out of the core checker, the mock host
+    and the node tests; the same folder, not yanked, fails all three."""
+    folder = new_entry.create(repo, "plugin", "kimnt93", "two-versions")
+    shutil.copytree(folder / "1.0.0", folder / "1.0.1")
+    manifest = folder / "1.0.1" / "vth-plugin.json"
+    manifest.write_text(manifest.read_text().replace('"1.0.0"', '"1.0.1"'))
+    suite = folder / "tests" / "main.test.js"
+    suite.write_text(suite.read_text().replace('"1.0.0"', '"1.0.1"'))
+    old = folder / "1.0.0"
+    broken = '\nif (typeof window !== "undefined") vth.broker.accounts();\n'
+    (old / "main.js").write_text((old / "main.js").read_text() + broken)
+    (old / "tests").mkdir()
+    (old / "tests" / "old.test.js").write_text(
+        'require("node:test")("the old version", () => { throw new Error("old"); });\n'
+    )
+    versions = [
+        {"version": v, "folder": f"plugins/kimnt93/two-versions/{v}", "yanked": y}
+        for v, y in (("1.0.0", yanked), ("1.0.1", False))
+    ]
+    line = {"id": "kimnt93/two-versions", "owner": "kimnt93", "name": "two-versions"}
+    (repo / "index.json").write_text(json.dumps({"plugins": [{**line, "versions": versions}]}))
+    entry = entries.locate("plugins/kimnt93/two-versions")
+    assert entry is not None
+    result = check_entry.check_one(entry, repo, repo / "scratch", static=False)
+    api = [f for f in result.failed if f.startswith("JS-API 1.0.0/main.js")]
+    tests = [f for f in result.failed if f.startswith("TESTS")]
+    host = [f for f in result.failed if f.startswith(f"{check_entry.HOST_RULE} 1.0.0/")]
+    if yanked:
+        assert "yanked, not run: 1.0.0." in result.notes
+        assert (api, tests, host) == ([], [], [])
+    else:
+        assert api and tests and host, result.failed
+
+
 def test_a_built_in_profile_is_checked_against_the_core_profile(repo: Path) -> None:
     folder = repo / "profiles" / "equitysi" / "binance-spot"
     shutil.copytree(repo / "_template" / "profile", folder)
