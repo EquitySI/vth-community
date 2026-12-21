@@ -1,22 +1,22 @@
 {
-  "schema": "vth.plugin.catalog.v1",
-  "revision": 8,
-  "generated_at": "2026-12-21T05:28:18Z",
-  "plugins": [
+  "schema": "vth.plugin.catalog.v2",
+  "revision": 9,
+  "generated_at": "2026-12-21T18:57:37Z",
+  "entries": [
     {
       "id": "equitysi.connectors",
-      "owner": "equitysi",
-      "slug": "connectors",
-      "name": "vector-trading-connectors",
-      "title": "Venue connectors",
       "kind": "connector",
+      "owner": "equitysi",
+      "name": "connectors",
+      "package": "vector-trading-connectors",
+      "title": "Venue connectors",
       "tier": "official",
-      "folder": "broker/connectors",
       "latest": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "35f30156b10c330eaeaf379d06aeb91c439fd0cd",
+          "folder": "connector/equitysi/connectors/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -30,19 +30,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "broker/connectors/assets/cover.webp",
+        "path": "connector/equitysi/connectors/assets/cover.webp",
         "sha256": "02edc876bd707052cfc2699f0aba98f90533bf51078411def45ce9cfb3f2cce9",
         "bytes": 53892
       },
       "screenshots": [
         {
-          "path": "broker/connectors/assets/shot-1.webp",
+          "path": "connector/equitysi/connectors/assets/shot-1.webp",
           "sha256": "245e3f7d8a8890e3a5ec8986dcc5c3e6a2caa7caf7a7a9928a3cd66a6e703234",
           "bytes": 91004,
           "alt": "Plugins page: the Connectors package installed from git with its five live connectors"
         },
         {
-          "path": "broker/connectors/assets/shot-2.webp",
+          "path": "connector/equitysi/connectors/assets/shot-2.webp",
           "sha256": "82506158e9690d06b24ffe730dc86b7886b8161661f1f2dabfe0f2454da861c4",
           "bytes": 57980,
           "alt": "Add account with the live Binance connector chosen: real money, API key and secret"
@@ -62,64 +62,19 @@
       ]
     },
     {
-      "id": "equitysi.exec",
-      "owner": "equitysi",
-      "slug": "exec",
-      "name": "vector-trading-exec",
-      "title": "Execution algorithms",
-      "kind": "execution",
-      "tier": "official",
-      "folder": "execution/exec",
-      "latest": "0.1.0",
-      "versions": [
-        {
-          "version": "0.1.0",
-          "commit": "35f30156b10c330eaeaf379d06aeb91c439fd0cd",
-          "yanked": false
-        }
-      ],
-      "summary": "The iceberg execution algorithm: a fixed visible clip at the parent limit, one per window interval, remainder on the last clip.",
-      "tags": [
-        "execution",
-        "iceberg",
-        "algorithm"
-      ],
-      "license": "MIT",
-      "support_url": "https://github.com/EquitySI/vth-community/issues",
-      "cover": {
-        "path": "execution/exec/assets/cover.webp",
-        "sha256": "7c0f150ac398f72a3d8ba6ec850c53a22ba4f3c9d514b45a430132eb6c881fe8",
-        "bytes": 40892
-      },
-      "screenshots": [
-        {
-          "path": "execution/exec/assets/shot-1.webp",
-          "sha256": "7f72411e93523937acb4c57442c5ef7e7c0a50f56030b524eb2dc13657e5c31e",
-          "bytes": 94250,
-          "alt": "Plugins page with the Execution algorithms package loaded beside the Connectors package"
-        },
-        {
-          "path": "execution/exec/assets/shot-2.webp",
-          "sha256": "c4e3a0b980ba03662c96e9c95ee10ad834d1c289d9206fcfc1a0fac85d6d639a",
-          "bytes": 68014,
-          "alt": "The Execution algorithms card: vector-trading-exec 0.1.0 from git, providing iceberg"
-        }
-      ]
-    },
-    {
       "id": "equitysi.bybit",
+      "kind": "dataset",
       "owner": "equitysi",
-      "slug": "bybit",
-      "name": "vth-data-bybit",
+      "name": "bybit",
+      "package": "vth-data-bybit",
       "title": "Bybit data source",
-      "kind": "source",
       "tier": "official",
-      "folder": "data/bybit",
       "latest": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "folder": "dataset/equitysi/bybit/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -132,19 +87,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "data/bybit/assets/cover.webp",
+        "path": "dataset/equitysi/bybit/assets/cover.webp",
         "sha256": "6a6f10b9b0d460778bb5daf250d6d8c10c944404605460d477aad47370a80af2",
         "bytes": 35912
       },
       "screenshots": [
         {
-          "path": "data/bybit/assets/shot-1.webp",
+          "path": "dataset/equitysi/bybit/assets/shot-1.webp",
           "sha256": "90d6514a58c833e599c1f5ee7d30573437b429221218796872430ee9c1cf4cab",
           "bytes": 67738,
           "alt": "Download new data with the Bybit source chosen: its markets and notes"
         },
         {
-          "path": "data/bybit/assets/shot-2.webp",
+          "path": "dataset/equitysi/bybit/assets/shot-2.webp",
           "sha256": "a4dac0e5c09ab9e31e1e47c1a872c4cf332d9ad360d2dd2057cc8bc26ed9ee9c",
           "bytes": 60368,
           "alt": "Bybit USDT perpetuals chosen with three typed tickers, ready to download"
@@ -156,18 +111,18 @@
     },
     {
       "id": "equitysi.dex",
+      "kind": "dataset",
       "owner": "equitysi",
-      "slug": "dex",
-      "name": "vth-data-dex",
+      "name": "dex",
+      "package": "vth-data-dex",
       "title": "DEX data source",
-      "kind": "source",
       "tier": "official",
-      "folder": "data/dex",
       "latest": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "folder": "dataset/equitysi/dex/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -180,19 +135,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "data/dex/assets/cover.webp",
+        "path": "dataset/equitysi/dex/assets/cover.webp",
         "sha256": "10db25bfa3c838d32610909c461953f1ca910f87fd66b8cd5c59ad97c9808fd3",
         "bytes": 37344
       },
       "screenshots": [
         {
-          "path": "data/dex/assets/shot-1.webp",
+          "path": "dataset/equitysi/dex/assets/shot-1.webp",
           "sha256": "d92aa7d8de9cdc4344cd152a0b6aaf4656070244a17c4b87f6d5329c5f331e44",
           "bytes": 72122,
           "alt": "Download new data with the DEX pools source chosen: its markets and notes"
         },
         {
-          "path": "data/dex/assets/shot-2.webp",
+          "path": "dataset/equitysi/dex/assets/shot-2.webp",
           "sha256": "154c2e3cd8a5e061c43c599bc505eb400647776fa49d56db72cf430e47e56cf4",
           "bytes": 72034,
           "alt": "DEX pools chosen with 1m bars: the notes on the 180-day history and the rate limit"
@@ -204,18 +159,18 @@
     },
     {
       "id": "equitysi.hyperliquid",
+      "kind": "dataset",
       "owner": "equitysi",
-      "slug": "hyperliquid",
-      "name": "vth-data-hyperliquid",
+      "name": "hyperliquid",
+      "package": "vth-data-hyperliquid",
       "title": "Hyperliquid data source",
-      "kind": "source",
       "tier": "official",
-      "folder": "data/hyperliquid",
       "latest": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "folder": "dataset/equitysi/hyperliquid/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -228,19 +183,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "data/hyperliquid/assets/cover.webp",
+        "path": "dataset/equitysi/hyperliquid/assets/cover.webp",
         "sha256": "5304317068f7ec230577909ffbaf07353dac5f35a8c4b1f6e63fbe76ffe1c2b9",
         "bytes": 38400
       },
       "screenshots": [
         {
-          "path": "data/hyperliquid/assets/shot-1.webp",
+          "path": "dataset/equitysi/hyperliquid/assets/shot-1.webp",
           "sha256": "7a85b99f24ef2082f9aedaf5e5177fb880f9265d2decc78494662217c9fbb726",
           "bytes": 70294,
           "alt": "Download new data with the Hyperliquid source chosen: its markets and notes"
         },
         {
-          "path": "data/hyperliquid/assets/shot-2.webp",
+          "path": "dataset/equitysi/hyperliquid/assets/shot-2.webp",
           "sha256": "2bb3a5d2268ea6f800d7a9ce2b834b36da783be97695d7b8141214037b6d1816",
           "bytes": 60794,
           "alt": "Hyperliquid perpetuals chosen with BTC, ETH and SOL typed, ready to download"
@@ -252,18 +207,18 @@
     },
     {
       "id": "equitysi.okx",
+      "kind": "dataset",
       "owner": "equitysi",
-      "slug": "okx",
-      "name": "vth-data-okx",
+      "name": "okx",
+      "package": "vth-data-okx",
       "title": "OKX data source",
-      "kind": "source",
       "tier": "official",
-      "folder": "data/okx",
       "latest": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "folder": "dataset/equitysi/okx/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -276,19 +231,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "data/okx/assets/cover.webp",
+        "path": "dataset/equitysi/okx/assets/cover.webp",
         "sha256": "a17cdaf39bf192910d9dd678b7be9da70ed91cd37d30a1b1c6e752fbaef1630b",
         "bytes": 35438
       },
       "screenshots": [
         {
-          "path": "data/okx/assets/shot-1.webp",
+          "path": "dataset/equitysi/okx/assets/shot-1.webp",
           "sha256": "3796aadf5b63d1037b719c06f3f1f3c61c5328b698021d985e203f6ad4a865b5",
           "bytes": 68934,
           "alt": "Download new data with the OKX source chosen: its markets and notes"
         },
         {
-          "path": "data/okx/assets/shot-2.webp",
+          "path": "dataset/equitysi/okx/assets/shot-2.webp",
           "sha256": "6137af884884108d812845d2c563ee5f8accbf422b84b730dc9ff481284a053b",
           "bytes": 63086,
           "alt": "OKX perpetual swaps chosen with three typed tickers, ready to download"
@@ -300,18 +255,18 @@
     },
     {
       "id": "equitysi.vietnam-ssi",
+      "kind": "dataset",
       "owner": "equitysi",
-      "slug": "vietnam-ssi",
-      "name": "vth-data-vietnam-ssi",
+      "name": "vietnam-ssi",
+      "package": "vth-data-vietnam-ssi",
       "title": "Vietnam SSI data source",
-      "kind": "source",
       "tier": "official",
-      "folder": "data/vietnam-ssi",
       "latest": "0.1.0",
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "d9e45c1f5ea5df2bd0122e9bd3352b951997bc26",
+          "folder": "dataset/equitysi/vietnam-ssi/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -324,19 +279,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "data/vietnam-ssi/assets/cover.webp",
+        "path": "dataset/equitysi/vietnam-ssi/assets/cover.webp",
         "sha256": "026f8a051317cd8ae0f9cacd122328441a44e57239f590329124c64f2daff704",
         "bytes": 43132
       },
       "screenshots": [
         {
-          "path": "data/vietnam-ssi/assets/shot-1.webp",
+          "path": "dataset/equitysi/vietnam-ssi/assets/shot-1.webp",
           "sha256": "e5667f480d88ce34d182f513f3004cd8fc98d917168fe05031284e1a61e96779",
           "bytes": 92214,
           "alt": "Download new data with the Vietnam (SSI iboard) source chosen: its markets and notes"
         },
         {
-          "path": "data/vietnam-ssi/assets/shot-2.webp",
+          "path": "dataset/equitysi/vietnam-ssi/assets/shot-2.webp",
           "sha256": "7f9e098c3b5afe68499c9ae413601f342c48a9261e6ffbcf9042f69329b7fbdd",
           "bytes": 89710,
           "alt": "VN30 futures chosen with VN30F1M and VN30F2M ticked and the price scale of 100,000"
@@ -349,22 +304,22 @@
     },
     {
       "id": "equitysi/yahoo-chart",
+      "kind": "page",
       "owner": "equitysi",
       "name": "yahoo-chart",
       "title": "Yahoo chart",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "official",
+      "runtime": "iframe",
       "latest": "1.0.1",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/equitysi/yahoo-chart/1.0.0",
+          "folder": "page/equitysi/yahoo-chart/1.0.0",
           "yanked": false
         },
         {
           "version": "1.0.1",
-          "folder": "plugins/equitysi/yahoo-chart/1.0.1",
+          "folder": "page/equitysi/yahoo-chart/1.0.1",
           "yanked": false
         }
       ],
@@ -378,19 +333,19 @@
       "license": "Proprietary",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/equitysi/yahoo-chart/assets/cover.webp",
+        "path": "page/equitysi/yahoo-chart/assets/cover.webp",
         "sha256": "e714479b34c402361510f9c1b0c5353ce58f66aab89d03ee73ec416d93c2a871",
         "bytes": 41676
       },
       "screenshots": [
         {
-          "path": "plugins/equitysi/yahoo-chart/assets/shot-1.webp",
+          "path": "page/equitysi/yahoo-chart/assets/shot-1.webp",
           "sha256": "020f2c334ca73154ae7ed7339b2605512a7fa6f3f0975392c94379aa3a7691d5",
           "bytes": 73236,
           "alt": "^GSPC daily candles read from the global-indices-1d dataset; the stream is disconnected and retrying"
         },
         {
-          "path": "plugins/equitysi/yahoo-chart/assets/shot-2.webp",
+          "path": "page/equitysi/yahoo-chart/assets/shot-2.webp",
           "sha256": "f36623d63d3bc0fec1026224ae44631a81655eea101a6a837a1c86dd5ead3a4b",
           "bytes": 39740,
           "alt": "Yahoo chart 1.0.1 on load: status Running, a symbol box and the unofficial stream notice"
@@ -405,10 +360,10 @@
     },
     {
       "id": "equitysi/binance-perp",
+      "kind": "profile",
       "owner": "equitysi",
       "name": "binance-perp",
       "title": "Binance perpetual profile",
-      "kind": "profile",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -427,19 +382,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "profiles/equitysi/binance-perp/assets/cover.webp",
+        "path": "profile/equitysi/binance-perp/assets/cover.webp",
         "sha256": "421b73b9ad6b65e7c7d28252d501ff69052bedc96fc1ea02b016ce2a015cb522",
         "bytes": 42754
       },
       "screenshots": [
         {
-          "path": "profiles/equitysi/binance-perp/assets/shot-1.webp",
+          "path": "profile/equitysi/binance-perp/assets/shot-1.webp",
           "sha256": "44a41dc0e6112f578edae5e33e9ff3c9ddf71838f802d03faa85be91f1d6299a",
           "bytes": 83754,
           "alt": "The Profiles page with binance_perp selected: its market, orders and costs"
         },
         {
-          "path": "profiles/equitysi/binance-perp/assets/shot-2.webp",
+          "path": "profile/equitysi/binance-perp/assets/shot-2.webp",
           "sha256": "67d83b79e0bc62ddca33da26923cb923260a8f2a801d0a982a7f047eee6d2dc2",
           "bytes": 79016,
           "alt": "The rules of binance_perp scrolled to costs, shorting, leverage and what is not modelled"
@@ -448,10 +403,10 @@
     },
     {
       "id": "equitysi/binance-spot",
+      "kind": "profile",
       "owner": "equitysi",
       "name": "binance-spot",
       "title": "Binance spot profile",
-      "kind": "profile",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -470,19 +425,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "profiles/equitysi/binance-spot/assets/cover.webp",
+        "path": "profile/equitysi/binance-spot/assets/cover.webp",
         "sha256": "31e1a7f71cd28cc0dbb91d38b6eec7bee22642fdb071ca5b33e27bd486735904",
         "bytes": 40146
       },
       "screenshots": [
         {
-          "path": "profiles/equitysi/binance-spot/assets/shot-1.webp",
+          "path": "profile/equitysi/binance-spot/assets/shot-1.webp",
           "sha256": "a132efb011afdb882a6dedd1ba9acdac263c573d08cde27569012d4fc9f957ac",
           "bytes": 82196,
           "alt": "The Profiles page with binance_spot selected: its market, orders and costs"
         },
         {
-          "path": "profiles/equitysi/binance-spot/assets/shot-2.webp",
+          "path": "profile/equitysi/binance-spot/assets/shot-2.webp",
           "sha256": "b6f5e342e6f2cfbddda4b3dbf0b057d133430572ecd1ab7da036d3904923b8c3",
           "bytes": 76600,
           "alt": "The rules of binance_spot scrolled to costs, shorting, leverage and what is not modelled"
@@ -491,16 +446,16 @@
     },
     {
       "id": "equitysi/crypto-majors-1d",
+      "kind": "dataset",
       "owner": "equitysi",
       "name": "crypto-majors-1d",
       "title": "Crypto majors, daily",
-      "kind": "dataset",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "datasets/equitysi/crypto-majors-1d/1.0.0",
+          "folder": "dataset/equitysi/crypto-majors-1d/1.0.0",
           "yanked": false
         }
       ],
@@ -514,19 +469,19 @@
       "license": "Proprietary",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "datasets/equitysi/crypto-majors-1d/assets/cover.webp",
+        "path": "dataset/equitysi/crypto-majors-1d/assets/cover.webp",
         "sha256": "bae2e31d68e943c610435a0873a4cafe4bd413c8f757292e4bd88d3c5c2254e9",
         "bytes": 42554
       },
       "screenshots": [
         {
-          "path": "datasets/equitysi/crypto-majors-1d/assets/shot-1.webp",
+          "path": "dataset/equitysi/crypto-majors-1d/assets/shot-1.webp",
           "sha256": "ef6b9d35faac121177e124a7fca76fd7826bca3c57a81879b9c983936ac625ff",
           "bytes": 77684,
           "alt": "BTCUSDT daily candles from the crypto-majors-1d dataset on its Chart tab"
         },
         {
-          "path": "datasets/equitysi/crypto-majors-1d/assets/shot-2.webp",
+          "path": "dataset/equitysi/crypto-majors-1d/assets/shot-2.webp",
           "sha256": "959e97e036c7cb793317102fa98dda648a7fa5da640a9e616773fcb5115e1ae5",
           "bytes": 118668,
           "alt": "The crypto-majors-1d dataset's rows with its facts: 20 symbols, first and last bar"
@@ -538,16 +493,16 @@
     },
     {
       "id": "equitysi/global-indices-1d",
+      "kind": "dataset",
       "owner": "equitysi",
       "name": "global-indices-1d",
       "title": "Global indices, daily",
-      "kind": "dataset",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "datasets/equitysi/global-indices-1d/1.0.0",
+          "folder": "dataset/equitysi/global-indices-1d/1.0.0",
           "yanked": false
         }
       ],
@@ -561,19 +516,19 @@
       "license": "Proprietary",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "datasets/equitysi/global-indices-1d/assets/cover.webp",
+        "path": "dataset/equitysi/global-indices-1d/assets/cover.webp",
         "sha256": "95f932c3e101f1c3b2802f248ca9af32d6be944ec4e0bc65d58a5ebdf4bcaf47",
         "bytes": 42414
       },
       "screenshots": [
         {
-          "path": "datasets/equitysi/global-indices-1d/assets/shot-1.webp",
+          "path": "dataset/equitysi/global-indices-1d/assets/shot-1.webp",
           "sha256": "0563c80601ea98f6683c446e0ce9d31592851d3038a7d501f481afa318e5b139",
           "bytes": 73272,
           "alt": "S&P 500 (^GSPC) daily candles from the global-indices-1d dataset on its Chart tab"
         },
         {
-          "path": "datasets/equitysi/global-indices-1d/assets/shot-2.webp",
+          "path": "dataset/equitysi/global-indices-1d/assets/shot-2.webp",
           "sha256": "9ebef36a42116015ae1d61b9cd26e253e1b9ddec4a4ad2c54fb99ddd4fe6ba01",
           "bytes": 118234,
           "alt": "The global-indices-1d dataset's rows with its facts: 4 symbols from 2010"
@@ -585,10 +540,10 @@
     },
     {
       "id": "equitysi/vn-futures-vn30",
+      "kind": "profile",
       "owner": "equitysi",
       "name": "vn-futures-vn30",
       "title": "VN30 futures profile",
-      "kind": "profile",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -607,19 +562,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "profiles/equitysi/vn-futures-vn30/assets/cover.webp",
+        "path": "profile/equitysi/vn-futures-vn30/assets/cover.webp",
         "sha256": "88f4cd2f2e1a9eb6bf7077d64ee0649b44b7cc1741357ec54826839dcf2f8c7e",
         "bytes": 44488
       },
       "screenshots": [
         {
-          "path": "profiles/equitysi/vn-futures-vn30/assets/shot-1.webp",
+          "path": "profile/equitysi/vn-futures-vn30/assets/shot-1.webp",
           "sha256": "f48eefedcf21dee160c7cdab693dba1643248fee52595c5ba0104eef84d5eaf5",
           "bytes": 82482,
           "alt": "The Profiles page with vn_futures_vn30 selected: its market, orders and costs"
         },
         {
-          "path": "profiles/equitysi/vn-futures-vn30/assets/shot-2.webp",
+          "path": "profile/equitysi/vn-futures-vn30/assets/shot-2.webp",
           "sha256": "bb506e19e5a2554ec89172d2ae32ece0e8acceee0caabe3bec32a9bda187a7ba",
           "bytes": 79054,
           "alt": "The rules of vn_futures_vn30 scrolled to costs, shorting, leverage and what is not modelled"
@@ -628,10 +583,10 @@
     },
     {
       "id": "equitysi/vn-stock-hnx",
+      "kind": "profile",
       "owner": "equitysi",
       "name": "vn-stock-hnx",
       "title": "HNX stocks profile",
-      "kind": "profile",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -650,19 +605,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "profiles/equitysi/vn-stock-hnx/assets/cover.webp",
+        "path": "profile/equitysi/vn-stock-hnx/assets/cover.webp",
         "sha256": "668c127072dd32e60853885adf1c35e237b57732d343d03444c6db217ec69e8b",
         "bytes": 44054
       },
       "screenshots": [
         {
-          "path": "profiles/equitysi/vn-stock-hnx/assets/shot-1.webp",
+          "path": "profile/equitysi/vn-stock-hnx/assets/shot-1.webp",
           "sha256": "d99e5f28f3f4cedac69b79d87398be51312e40839865c123dec4f4a3e443b30b",
           "bytes": 81654,
           "alt": "The Profiles page with vn_stock_hnx selected: its market, orders and costs"
         },
         {
-          "path": "profiles/equitysi/vn-stock-hnx/assets/shot-2.webp",
+          "path": "profile/equitysi/vn-stock-hnx/assets/shot-2.webp",
           "sha256": "7f11d30915d55da0afdb840a5c8b5be06edbfe15baa83f66c58a8fd17addeac3",
           "bytes": 79640,
           "alt": "The rules of vn_stock_hnx scrolled to costs, shorting, leverage and what is not modelled"
@@ -671,10 +626,10 @@
     },
     {
       "id": "equitysi/vn-stock-hose",
+      "kind": "profile",
       "owner": "equitysi",
       "name": "vn-stock-hose",
       "title": "HOSE stocks profile",
-      "kind": "profile",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -693,19 +648,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "profiles/equitysi/vn-stock-hose/assets/cover.webp",
+        "path": "profile/equitysi/vn-stock-hose/assets/cover.webp",
         "sha256": "16988ca0bfffade3dd74b3c3e9df172d219d105f9f50c3e7779008d31e53fc88",
         "bytes": 45242
       },
       "screenshots": [
         {
-          "path": "profiles/equitysi/vn-stock-hose/assets/shot-1.webp",
+          "path": "profile/equitysi/vn-stock-hose/assets/shot-1.webp",
           "sha256": "664bdf56a814d7c5a34b1c95a99f941459a1325a881c9963cbe4bfa9e5f7ca94",
           "bytes": 81836,
           "alt": "The Profiles page with vn_stock_hose selected: its market, orders and costs"
         },
         {
-          "path": "profiles/equitysi/vn-stock-hose/assets/shot-2.webp",
+          "path": "profile/equitysi/vn-stock-hose/assets/shot-2.webp",
           "sha256": "6e4d7d9ede17d7877cf8a737ba0bf40b3ad4c2b5e27ca614e35d0f7473383d95",
           "bytes": 79922,
           "alt": "The rules of vn_stock_hose scrolled to costs, shorting, leverage and what is not modelled"
@@ -714,10 +669,10 @@
     },
     {
       "id": "equitysi/vn-stock-upcom",
+      "kind": "profile",
       "owner": "equitysi",
       "name": "vn-stock-upcom",
       "title": "UPCOM stocks profile",
-      "kind": "profile",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
@@ -736,19 +691,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "profiles/equitysi/vn-stock-upcom/assets/cover.webp",
+        "path": "profile/equitysi/vn-stock-upcom/assets/cover.webp",
         "sha256": "1e4b5348124305e6ba5caa5db12fea5feb6e154ccd393df746f0da3268cd755e",
         "bytes": 44600
       },
       "screenshots": [
         {
-          "path": "profiles/equitysi/vn-stock-upcom/assets/shot-1.webp",
+          "path": "profile/equitysi/vn-stock-upcom/assets/shot-1.webp",
           "sha256": "ec05a5ae2f13fa8d00a5a53a1820231e5b8369bfc7564c5a65eeb54f12578786",
           "bytes": 81636,
           "alt": "The Profiles page with vn_stock_upcom selected: its market, orders and costs"
         },
         {
-          "path": "profiles/equitysi/vn-stock-upcom/assets/shot-2.webp",
+          "path": "profile/equitysi/vn-stock-upcom/assets/shot-2.webp",
           "sha256": "b8a154d90389e4e44c0579837682727306c0f0cffe4a31e3b9f637eb297541fb",
           "bytes": 78054,
           "alt": "The rules of vn_stock_upcom scrolled to costs, shorting, leverage and what is not modelled"
@@ -757,16 +712,16 @@
     },
     {
       "id": "equitysi/vn30-1d",
+      "kind": "dataset",
       "owner": "equitysi",
       "name": "vn30-1d",
       "title": "VN30 stocks, daily",
-      "kind": "dataset",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "datasets/equitysi/vn30-1d/1.0.0",
+          "folder": "dataset/equitysi/vn30-1d/1.0.0",
           "yanked": false
         }
       ],
@@ -780,19 +735,19 @@
       "license": "Proprietary",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "datasets/equitysi/vn30-1d/assets/cover.webp",
+        "path": "dataset/equitysi/vn30-1d/assets/cover.webp",
         "sha256": "3e57f622320a43bf07610254c2a72c3065409bd4dabb0aa29ce2645ac1810884",
         "bytes": 41556
       },
       "screenshots": [
         {
-          "path": "datasets/equitysi/vn30-1d/assets/shot-1.webp",
+          "path": "dataset/equitysi/vn30-1d/assets/shot-1.webp",
           "sha256": "7e09896c5b50756c070a00e94ab1daf4d7d180e8cd978171ca5bb9b61a6cb65a",
           "bytes": 71290,
           "alt": "FPT daily candles from the vn30-1d dataset on its Chart tab, 2015 to 2026"
         },
         {
-          "path": "datasets/equitysi/vn30-1d/assets/shot-2.webp",
+          "path": "dataset/equitysi/vn30-1d/assets/shot-2.webp",
           "sha256": "3fae2ce16b54921a2bc01efd60a000818418dfcb29615bbf6314d08f1ad26546",
           "bytes": 116178,
           "alt": "The vn30-1d dataset's rows with its facts: 30 symbols, first and last bar, size"
@@ -804,16 +759,16 @@
     },
     {
       "id": "equitysi/vn30-basis-1m",
+      "kind": "dataset",
       "owner": "equitysi",
       "name": "vn30-basis-1m",
       "title": "VN30 futures basis, 1 minute",
-      "kind": "dataset",
       "tier": "official",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "datasets/equitysi/vn30-basis-1m/1.0.0",
+          "folder": "dataset/equitysi/vn30-basis-1m/1.0.0",
           "yanked": false
         }
       ],
@@ -828,19 +783,19 @@
       "license": "Proprietary",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "datasets/equitysi/vn30-basis-1m/assets/cover.webp",
+        "path": "dataset/equitysi/vn30-basis-1m/assets/cover.webp",
         "sha256": "930e0a2d2962c43cea209c6f100e781d49f12afcdebf86a6b2c394f68c773565",
         "bytes": 44448
       },
       "screenshots": [
         {
-          "path": "datasets/equitysi/vn30-basis-1m/assets/shot-1.webp",
+          "path": "dataset/equitysi/vn30-basis-1m/assets/shot-1.webp",
           "sha256": "fdfcd046aa34d619421591b5a2f70da6de157b5845838821b9400a20a3471e22",
           "bytes": 78242,
           "alt": "VN30F1M one-minute candles from the vn30-basis-1m dataset on its Chart tab"
         },
         {
-          "path": "datasets/equitysi/vn30-basis-1m/assets/shot-2.webp",
+          "path": "dataset/equitysi/vn30-basis-1m/assets/shot-2.webp",
           "sha256": "bdf745ab19d764c587f232c08cd564cd4952ab11dffee17c78dd1050f6f7e982",
           "bytes": 120346,
           "alt": "The vn30-basis-1m dataset's rows with its facts: a panel of dnse futures and index"
@@ -852,17 +807,17 @@
     },
     {
       "id": "equitysi/crypto-movers",
+      "kind": "page",
       "owner": "equitysi",
       "name": "crypto-movers",
       "title": "Crypto movers",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "official",
+      "runtime": "iframe",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/equitysi/crypto-movers/1.0.0",
+          "folder": "page/equitysi/crypto-movers/1.0.0",
           "yanked": false
         }
       ],
@@ -876,19 +831,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/equitysi/crypto-movers/assets/cover.webp",
+        "path": "page/equitysi/crypto-movers/assets/cover.webp",
         "sha256": "a733d1769a57c438220a413e40a924177eeac8b2e4160b67374c5c307a505797",
         "bytes": 84760
       },
       "screenshots": [
         {
-          "path": "plugins/equitysi/crypto-movers/assets/shot-1.webp",
+          "path": "page/equitysi/crypto-movers/assets/shot-1.webp",
           "sha256": "0ec87c96ecdf9d843c51706a129990a1d440ce460580b8e1f0941da579b30fc6",
           "bytes": 88540,
           "alt": "Crypto movers, light, with the pointer on the most active pair to show every figure of its row"
         },
         {
-          "path": "plugins/equitysi/crypto-movers/assets/shot-2.webp",
+          "path": "page/equitysi/crypto-movers/assets/shot-2.webp",
           "sha256": "6202cf5a7934ee0ab8c38f90dffa1dd952c7219940b9cf784e0dbec585381330",
           "bytes": 20268,
           "alt": "Crypto movers, dark, when the stream cannot connect: Not live, no numbers, and the time of the next retry"
@@ -900,17 +855,17 @@
     },
     {
       "id": "equitysi/market-board",
+      "kind": "page",
       "owner": "equitysi",
       "name": "market-board",
       "title": "Market board",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "official",
+      "runtime": "iframe",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/equitysi/market-board/1.0.0",
+          "folder": "page/equitysi/market-board/1.0.0",
           "yanked": false
         }
       ],
@@ -924,19 +879,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/equitysi/market-board/assets/cover.webp",
+        "path": "page/equitysi/market-board/assets/cover.webp",
         "sha256": "84bf7ae062ca7ada67199cb8dedb37f0a203e8605d8c08c56b40c42d71a8fa5a",
         "bytes": 58508
       },
       "screenshots": [
         {
-          "path": "plugins/equitysi/market-board/assets/shot-1.webp",
+          "path": "page/equitysi/market-board/assets/shot-1.webp",
           "sha256": "1830d36c7ec5e7a6f973b34eb1e80e7e4b4401e8d3fa6970c1e1f68d608f8dca",
           "bytes": 61286,
           "alt": "Market board, light, sorted by change, largest gain first, with the pointer on a sparkline"
         },
         {
-          "path": "plugins/equitysi/market-board/assets/shot-2.webp",
+          "path": "page/equitysi/market-board/assets/shot-2.webp",
           "sha256": "d6bd9dde85294bf6d8553d522ee0bee9ec9bc0be1968b630d07bdc6c6f7e1cf2",
           "bytes": 37318,
           "alt": "Market board, dark, showing one dataset sorted by volume"
@@ -948,17 +903,17 @@
     },
     {
       "id": "equitysi/system-monitor",
+      "kind": "page",
       "owner": "equitysi",
       "name": "system-monitor",
       "title": "System monitor",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "official",
+      "runtime": "iframe",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/equitysi/system-monitor/1.0.0",
+          "folder": "page/equitysi/system-monitor/1.0.0",
           "yanked": false
         }
       ],
@@ -972,19 +927,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/equitysi/system-monitor/assets/cover.webp",
+        "path": "page/equitysi/system-monitor/assets/cover.webp",
         "sha256": "a4cb15b50a43e1ab4fe6a634f10af0f77754b87a0663e3a63fbafd1a2005225d",
         "bytes": 33402
       },
       "screenshots": [
         {
-          "path": "plugins/equitysi/system-monitor/assets/shot-1.webp",
+          "path": "page/equitysi/system-monitor/assets/shot-1.webp",
           "sha256": "d03b5b7b071724e8dfca08da6ccb864fcaa407722498d871dc36fd4b17dcf7ae",
           "bytes": 35870,
           "alt": "System monitor, light, every 5 s, with the pointer on core 9 showing its load"
         },
         {
-          "path": "plugins/equitysi/system-monitor/assets/shot-2.webp",
+          "path": "page/equitysi/system-monitor/assets/shot-2.webp",
           "sha256": "cc52a357eeb8f7bd857effff86167215c18cba3c07dd2b29291dc238d7b55c6e",
           "bytes": 12716,
           "alt": "System monitor, dark, when the host answers UNAVAILABLE: this server cannot read system numbers"
@@ -996,17 +951,17 @@
     },
     {
       "id": "equitysi/usage-cost",
+      "kind": "page",
       "owner": "equitysi",
       "name": "usage-cost",
       "title": "Usage and cost",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "official",
+      "runtime": "iframe",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/equitysi/usage-cost/1.0.0",
+          "folder": "page/equitysi/usage-cost/1.0.0",
           "yanked": false
         }
       ],
@@ -1020,19 +975,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/equitysi/usage-cost/assets/cover.webp",
+        "path": "page/equitysi/usage-cost/assets/cover.webp",
         "sha256": "1fd4e665f8c83673d636e292aaca0cac674d472018d331918956dff3ef729f61",
         "bytes": 67412
       },
       "screenshots": [
         {
-          "path": "plugins/equitysi/usage-cost/assets/shot-1.webp",
+          "path": "page/equitysi/usage-cost/assets/shot-1.webp",
           "sha256": "0a1e0b1d9a47f0818cfe792087ef2eafce641153da580cd1fb4b5a85903387bc",
           "bytes": 44502,
           "alt": "Usage and cost, dark, by model: turns, tokens and cost per model; a model with no reported cost reads unknown"
         },
         {
-          "path": "plugins/equitysi/usage-cost/assets/shot-2.webp",
+          "path": "page/equitysi/usage-cost/assets/shot-2.webp",
           "sha256": "fab9786a71172c14fd75c78c72e91f917930e132f8b2dad35c83948bb0f1d3a9",
           "bytes": 40434,
           "alt": "Usage and cost, light, by harness: claude with its cost, codex with unknown cost and cache, and an at-least total"
@@ -1044,17 +999,17 @@
     },
     {
       "id": "kimnt93/dnse-account",
+      "kind": "page",
       "owner": "kimnt93",
       "name": "dnse-account",
       "title": "DNSE account",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "community",
+      "runtime": "iframe",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/kimnt93/dnse-account/1.0.0",
+          "folder": "page/kimnt93/dnse-account/1.0.0",
           "yanked": true
         }
       ],
@@ -1069,19 +1024,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/kimnt93/dnse-account/assets/cover.webp",
+        "path": "page/kimnt93/dnse-account/assets/cover.webp",
         "sha256": "5e838239497cdb7eb59d40ec9da99f3798aa623d0675ec3f42f89bf5dba025cb",
         "bytes": 42662
       },
       "screenshots": [
         {
-          "path": "plugins/kimnt93/dnse-account/assets/shot-1.webp",
+          "path": "page/kimnt93/dnse-account/assets/shot-1.webp",
           "sha256": "b80686f9421854e4838dd4244524e8a1afb7dbef6501f84149123c3406c57858",
           "bytes": 65418,
           "alt": "A sandbox DNSE account read through a dev host that grants broker.read: cash, positions with the touch, open orders and fills"
         },
         {
-          "path": "plugins/kimnt93/dnse-account/assets/shot-2.webp",
+          "path": "page/kimnt93/dnse-account/assets/shot-2.webp",
           "sha256": "1dd3c4dc4e91f1a0ff57034dd78a391078d03466b981525c75163d642c165fe0",
           "bytes": 34584,
           "alt": "The tab as vth shows it today: the host refuses broker.read to a community plugin, so nothing is read"
@@ -1093,22 +1048,22 @@
     },
     {
       "id": "kimnt93/dnse-dashboard",
+      "kind": "page",
       "owner": "kimnt93",
       "name": "dnse-dashboard",
       "title": "DNSE dashboard",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "community",
+      "runtime": "iframe",
       "latest": "1.0.1",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/kimnt93/dnse-dashboard/1.0.0",
+          "folder": "page/kimnt93/dnse-dashboard/1.0.0",
           "yanked": true
         },
         {
           "version": "1.0.1",
-          "folder": "plugins/kimnt93/dnse-dashboard/1.0.1",
+          "folder": "page/kimnt93/dnse-dashboard/1.0.1",
           "yanked": false
         }
       ],
@@ -1124,19 +1079,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/kimnt93/dnse-dashboard/assets/cover.webp",
+        "path": "page/kimnt93/dnse-dashboard/assets/cover.webp",
         "sha256": "34c83b367af8a2a830d1c02d47171074f0f3c2b4a423cc1236331c08c3a1b650",
         "bytes": 31958
       },
       "screenshots": [
         {
-          "path": "plugins/kimnt93/dnse-dashboard/assets/shot-1.webp",
+          "path": "page/kimnt93/dnse-dashboard/assets/shot-1.webp",
           "sha256": "75ef13e9153099551c7e84c1b835767217097a490a6b5533740d872d9d14faa2",
           "bytes": 61472,
           "alt": "VN30F1M 5-minute candles with volume, the basis and premium against VN30 and the VN30F2M calendar spread"
         },
         {
-          "path": "plugins/kimnt93/dnse-dashboard/assets/shot-2.webp",
+          "path": "page/kimnt93/dnse-dashboard/assets/shot-2.webp",
           "sha256": "c9142b325a2300cedd1152a9fbdbc22cb85c61e9d3275152a3bfb4a22bc3c91e",
           "bytes": 63096,
           "alt": "The dashboard, dark, with no VN30 index dataset: the basis panel shows the command that downloads it"
@@ -1148,17 +1103,17 @@
     },
     {
       "id": "kimnt93/dnse-data",
+      "kind": "page",
       "owner": "kimnt93",
       "name": "dnse-data",
       "title": "DNSE data",
-      "kind": "js",
-      "runtime": "iframe",
       "tier": "community",
+      "runtime": "iframe",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/kimnt93/dnse-data/1.0.0",
+          "folder": "page/kimnt93/dnse-data/1.0.0",
           "yanked": false
         }
       ],
@@ -1173,19 +1128,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/kimnt93/dnse-data/assets/cover.webp",
+        "path": "page/kimnt93/dnse-data/assets/cover.webp",
         "sha256": "5c3df7675cb688beb44c318aaa99677f2562e810398147c22b51c396279511cd",
         "bytes": 37952
       },
       "screenshots": [
         {
-          "path": "plugins/kimnt93/dnse-data/assets/shot-1.webp",
+          "path": "page/kimnt93/dnse-data/assets/shot-1.webp",
           "sha256": "176d2bc609a07d07f7b9393037042e3150e3b32e765492f491eabb3f741dc77f",
           "bytes": 81402,
           "alt": "The DNSE datasets table with coverage, bars and live feed, beside a 5-minute candle chart of VN30F1M with volume"
         },
         {
-          "path": "plugins/kimnt93/dnse-data/assets/shot-2.webp",
+          "path": "page/kimnt93/dnse-data/assets/shot-2.webp",
           "sha256": "b97b903b8e83e804c00649c30f97d47879efb1aeabd0568d253d2a8a1872352d",
           "bytes": 51908,
           "alt": "The VN30 index charted at 15 minutes in the dark theme, with the indices filter on in the datasets table"
@@ -1197,17 +1152,17 @@
     },
     {
       "id": "kimnt93/system-glance",
+      "kind": "page",
       "owner": "kimnt93",
       "name": "system-glance",
       "title": "System glance",
-      "kind": "js",
-      "runtime": "worker",
       "tier": "community",
+      "runtime": "worker",
       "latest": "1.0.0",
       "versions": [
         {
           "version": "1.0.0",
-          "folder": "plugins/kimnt93/system-glance/1.0.0",
+          "folder": "page/kimnt93/system-glance/1.0.0",
           "yanked": false
         }
       ],
@@ -1221,19 +1176,19 @@
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "cover": {
-        "path": "plugins/kimnt93/system-glance/assets/cover.webp",
+        "path": "page/kimnt93/system-glance/assets/cover.webp",
         "sha256": "199e75eb2e9e670c252d2f6bde75b899dce468a347dbf98b3ccddf2892b19f81",
         "bytes": 37506
       },
       "screenshots": [
         {
-          "path": "plugins/kimnt93/system-glance/assets/shot-1.webp",
+          "path": "page/kimnt93/system-glance/assets/shot-1.webp",
           "sha256": "677f721f437c0539aec96f031e4d49f5924454509ab49e83360f7586d245b546",
           "bytes": 46746,
           "alt": "System glance, System tab: gauges, a CPU and memory chart and the disks of the server"
         },
         {
-          "path": "plugins/kimnt93/system-glance/assets/shot-2.webp",
+          "path": "page/kimnt93/system-glance/assets/shot-2.webp",
           "sha256": "eeff10713fd3601a80ac55cd5eaaeaf202f58c5842a3737a57310c78a19dfed6",
           "bytes": 43186,
           "alt": "System glance, Usage tab: tokens per model as stacked bars and a table of turns, tokens and cost"
@@ -1243,6 +1198,173 @@
         "system.read",
         "usage.read"
       ]
+    },
+    {
+      "id": "equitysi.demo-connector",
+      "kind": "connector",
+      "owner": "equitysi",
+      "name": "demo-connector",
+      "package": "equitysi.demo-connector",
+      "title": "Demo connector",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "folder": "connector/equitysi/demo-connector/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        }
+      ],
+      "summary": "A demo broker connector: an in-memory venue that keeps a fake account, places no real order and reaches no host.",
+      "tags": [
+        "vth-community",
+        "broker",
+        "demo"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://broker.demo.invalid"
+      ]
+    },
+    {
+      "id": "equitysi.demo-dataset",
+      "kind": "dataset",
+      "owner": "equitysi",
+      "name": "demo-dataset",
+      "package": "equitysi.demo-dataset",
+      "title": "Demo dataset",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "folder": "dataset/equitysi/demo-dataset/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        }
+      ],
+      "summary": "A demo data source: made-up daily bars computed on your machine from each symbol's name; no download, no host.",
+      "tags": [
+        "vth-community",
+        "data",
+        "demo"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://data.demo.invalid"
+      ]
+    },
+    {
+      "id": "equitysi.demo-execution",
+      "kind": "execution",
+      "owner": "equitysi",
+      "name": "demo-execution",
+      "package": "equitysi.demo-execution",
+      "title": "Demo execution",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "folder": "execution/equitysi/demo-execution/0.1.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        }
+      ],
+      "summary": "A demo execution algorithm: half of the parent order at the start of the window, the rest at its midpoint.",
+      "tags": [
+        "vth-community",
+        "execution",
+        "demo"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "equitysi.iceberg",
+      "kind": "execution",
+      "owner": "equitysi",
+      "name": "iceberg",
+      "package": "equitysi.iceberg",
+      "title": "Iceberg",
+      "tier": "official",
+      "latest": "0.2.0",
+      "versions": [
+        {
+          "version": "0.2.0",
+          "folder": "execution/equitysi/iceberg/0.2.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        }
+      ],
+      "summary": "The iceberg execution algorithm: a fixed visible clip at the parent limit, one per window interval, remainder on the last clip.",
+      "tags": [
+        "execution",
+        "iceberg",
+        "algorithm"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "cover": {
+        "path": "execution/equitysi/iceberg/assets/cover.webp",
+        "sha256": "7c0f150ac398f72a3d8ba6ec850c53a22ba4f3c9d514b45a430132eb6c881fe8",
+        "bytes": 40892
+      }
+    },
+    {
+      "id": "equitysi/demo-page",
+      "kind": "page",
+      "owner": "equitysi",
+      "name": "demo-page",
+      "title": "Demo page",
+      "tier": "official",
+      "runtime": "iframe",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "page/equitysi/demo-page/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "A demo page: lists the datasets on your machine and draws the last closes of a symbol; read only, no network.",
+      "tags": [
+        "vth-community",
+        "chart",
+        "demo"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "permissions": [
+        "market.read"
+      ]
+    },
+    {
+      "id": "equitysi/demo-profile",
+      "kind": "profile",
+      "owner": "equitysi",
+      "name": "demo-profile",
+      "title": "Demo profile",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "folder": "profile/equitysi/demo-profile/1.0.0",
+          "yanked": false
+        }
+      ],
+      "summary": "A demo market profile: a spot market that trades around the clock in USD, with one 10 bps fee tier.",
+      "tags": [
+        "vth-community",
+        "spot",
+        "demo"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
     }
   ]
 }
