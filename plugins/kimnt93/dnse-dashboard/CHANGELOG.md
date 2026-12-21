@@ -2,6 +2,11 @@
 
 One section per released version, newest first.
 
+## 1.0.1
+
+The candles, the basis and the calendar spread, read from the DNSE datasets; the touch panel and
+the account strip are removed. Host API 3, `market.read` only, `connect: []`, read only.
+
 ## 1.0.0
 
 The first version: VN30F1M candles with volume, the basis and premium against the VN30 index, the

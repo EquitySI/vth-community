@@ -1055,7 +1055,7 @@
         {
           "version": "1.0.0",
           "folder": "plugins/kimnt93/dnse-account/1.0.0",
-          "yanked": false
+          "yanked": true
         }
       ],
       "summary": "Read-only live view of a connected DNSE account: cash, positions, open orders, the newest fills and the touch of each symbol.",
@@ -1104,7 +1104,7 @@
         {
           "version": "1.0.0",
           "folder": "plugins/kimnt93/dnse-dashboard/1.0.0",
-          "yanked": false
+          "yanked": true
         }
       ],
       "summary": "VN30F1M candles, basis and premium against VN30, the VN30F2M calendar spread, the touch and a compact strip of a DNSE account.",

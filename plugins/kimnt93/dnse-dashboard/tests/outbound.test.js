@@ -26,12 +26,12 @@ const NETWORK = [
   join("indexed", "DB"),
 ];
 
-test("there is a version, and each manifest connects nowhere, reads the market and the account and says it sends nothing", () => {
+test("there is a version, and each manifest connects nowhere, reads the market and says it sends nothing", () => {
   assert.ok(versions.length > 0);
   for (const version of versions) {
     const manifest = JSON.parse(fs.readFileSync(path.join(entry, version, "vth-plugin.json"), "utf8"));
     assert.deepEqual(manifest.connect, [], version);
-    assert.deepEqual(manifest.permissions, ["market.read", "broker.read"], version);
+    assert.deepEqual(manifest.permissions, version === "1.0.0" ? ["market.read", "broker.read"] : ["market.read"], version);
     assert.equal(manifest.host_api, 3, version);
     assert.match(manifest.sends, /^Nothing/, version);
   }
