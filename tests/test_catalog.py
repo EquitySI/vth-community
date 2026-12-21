@@ -398,6 +398,23 @@ def test_a_pull_request_may_yank_its_own_version(repo: Repo) -> None:
     assert repo.pr("mallory") == 1
 
 
+def test_a_line_whose_every_version_is_yanked_keeps_its_latest_fields(repo: Repo) -> None:
+    """With no version that is not yanked, the generator keeps the line's latest and reads the
+    permissions and hosts of that latest's manifest, so a pull request that yanks the only
+    version passes the generator's check."""
+    document = repo.catalog()
+    line = next(x for x in document["plugins"] if x["id"] == "kimnt93/demo")
+    line["versions"][0]["yanked"] = True
+    repo.set_catalog(document)
+    repo.commit("yank")
+    assert repo.pr("kimnt93") == 0
+    assert repo.build("--check") == 0
+    assert repo.build() == 0
+    line = next(x for x in repo.catalog()["plugins"] if x["id"] == "kimnt93/demo")
+    assert line["latest"] == "1.0.0" and line["versions"][0]["yanked"] is True
+    assert line["permissions"] == ["market.read"]
+
+
 def test_a_released_version_folder_never_changes(
     repo: Repo, capsys: pytest.CaptureFixture[str]
 ) -> None:
