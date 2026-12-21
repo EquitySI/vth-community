@@ -10,11 +10,6 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Download new data with the Bybit source chosen: its markets and notes"}
   - {file: assets/shot-2.webp, alt: "Bybit USDT perpetuals chosen with three typed tickers, ready to download"}
 changelog:
-  "Unreleased": |-
-    - Declares `adjusted = false` in `[tool.vth]`: crypto prices have no splits or dividends to
-      adjust for (PLG-40).
-    - Adds `tests/fixtures/check.json`, recorded from its own test handler, so the core's frame
-      check runs the source offline (PLG-40).
   "0.1.0": |-
     The first version in the community catalog: the source left the vth core with its code and
     tests (COM-09; the source id `bybit`, host api.bybit.com). A dataset already downloaded from `bybit` stays readable without

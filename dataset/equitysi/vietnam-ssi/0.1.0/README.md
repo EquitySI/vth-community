@@ -9,7 +9,7 @@ new downloads.
 ## Install
 
 ```bash
-vth plugins install vth-data-vietnam-ssi --url https://github.com/EquitySI/vth-community --folder data/vietnam-ssi
+vth plugins install vth-data-vietnam-ssi --url https://github.com/EquitySI/vth-community --folder dataset/equitysi/vietnam-ssi/0.1.0
 vth data sources        # lists `vietnam`
 ```
 

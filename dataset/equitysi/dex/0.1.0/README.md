@@ -9,7 +9,7 @@ new downloads.
 ## Install
 
 ```bash
-vth plugins install vth-data-dex --url https://github.com/EquitySI/vth-community --folder data/dex
+vth plugins install vth-data-dex --url https://github.com/EquitySI/vth-community --folder dataset/equitysi/dex/0.1.0
 vth data sources        # lists `dex`
 ```
 

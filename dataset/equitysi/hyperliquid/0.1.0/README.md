@@ -9,7 +9,7 @@ new downloads.
 ## Install
 
 ```bash
-vth plugins install vth-data-hyperliquid --url https://github.com/EquitySI/vth-community --folder data/hyperliquid
+vth plugins install vth-data-hyperliquid --url https://github.com/EquitySI/vth-community --folder dataset/equitysi/hyperliquid/0.1.0
 vth data sources        # lists `hyperliquid`
 ```
 

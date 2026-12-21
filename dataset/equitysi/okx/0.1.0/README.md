@@ -9,7 +9,7 @@ new downloads.
 ## Install
 
 ```bash
-vth plugins install vth-data-okx --url https://github.com/EquitySI/vth-community --folder data/okx
+vth plugins install vth-data-okx --url https://github.com/EquitySI/vth-community --folder dataset/equitysi/okx/0.1.0
 vth data sources        # lists `okx`
 ```
 
