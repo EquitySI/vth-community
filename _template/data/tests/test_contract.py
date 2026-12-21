@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from datetime import datetime
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from vector_trading.extensions.contracts import DownloadRequest, Http
 from vector_trading.extensions.testing import check_frame, check_source
 from vth.community_kimnt93.demo_feed import VendorSource
 
+PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "check.json").read_text())
 
 
@@ -44,3 +46,9 @@ def test_load_returns_the_dataset_frame() -> None:
     assert check_frame(frame) == []
     assert frame.height == 3
     assert frame["symbol"].to_list() == ["BTCUSD"] * 3
+
+
+def test_the_class_names_the_hosts_of_its_manifest() -> None:
+    manifest = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["tool"]["vth"]["hosts"]
+    assert VendorSource.hosts is not None
+    assert list(VendorSource.hosts) == manifest

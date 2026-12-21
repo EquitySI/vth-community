@@ -76,6 +76,7 @@ class HyperliquidSource(Source):
             description="On-chain spot pairs quoted in USDC (e.g. HYPE/USDC, PURR/USDC).",
         ),
     )
+    hosts = ("api.hyperliquid.xyz",)
     min_delay = 0.1
 
     def __init__(self, http: Http | None = None) -> None:
