@@ -206,7 +206,7 @@ def v2_folder(folder: str) -> str:
     ``page/<owner>/<name>/<v>`` (``plugins/<name>/<v>``, a line with no owner, is
     ``equitysi``'s)."""
     parts = folder.split("/")
-    kind = V1_KIND_OF[V1_TOPS[parts[0]]]  # type: ignore[index]
+    kind = V1_KIND_OF[V1_TOPS[parts[0]]]
     if len(parts) == 3:
         parts.insert(1, ids.MAINTAINER_OWNER)
     return "/".join([kind, *parts[1:]])

@@ -20,7 +20,7 @@ HOSTS = ["iboard-api.ssi.com.vn", "iboard-query.ssi.com.vn"]
 
 def test_the_manifest_is_a_valid_source_manifest() -> None:
     manifest = parse_package_manifest(PYPROJECT.read_text(encoding="utf-8"))
-    assert manifest.kind == "source"
+    assert manifest.kind == "dataset"
     assert manifest.contract_revision == SOURCE_CONTRACT_REVISION == VietnamSource.contract_revision
     assert list(manifest.hosts) == HOSTS
     assert manifest.credentials == ()

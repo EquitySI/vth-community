@@ -575,7 +575,7 @@ def v1_layout(tree: Tree) -> bool:
 
 def _v1_package_key(top: str, folder: str) -> Key:
     legacy = next((p for p in ids.LEGACY.values() if p.folder == f"{top}/{folder}"), None)
-    kind = V1_KIND_OF[V1_TOPS[top]]  # type: ignore[index]
+    kind = V1_KIND_OF[V1_TOPS[top]]
     if legacy is not None:
         return kind, legacy.owner, legacy.slug
     owner, _dot, slug = folder.partition(".")
@@ -594,7 +594,7 @@ def released(tree: Tree) -> set[tuple[Key, str]]:
         v1_kind = V1_TOPS.get(parts[0])
         if v1_kind in manifests and len(parts) == 5 and parts[4] == manifests[v1_kind]:
             if is_version(parts[3]):
-                out.add(((V1_KIND_OF[v1_kind], parts[1], parts[2]), parts[3]))  # type: ignore[index]
+                out.add(((V1_KIND_OF[v1_kind], parts[1], parts[2]), parts[3]))
         elif v1_kind == "profile" and len(parts) == 4 and parts[3] == "entry.json":
             prefix = "/".join(parts[:3]) + "/"
             has_version = any(
