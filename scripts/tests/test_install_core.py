@@ -20,8 +20,9 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 SCRIPT = ROOT / "scripts" / "install_core.py"
 
-#: It writes its TMPDIR and arguments to $SEEN, leaves a file and a "build" (a child process) as
-#: pip does, waits while $HOLD is a file, and exits with $CODE.
+#: It writes its TMPDIR, the build's and the script's process and its arguments to $SEEN, leaves a
+#: file and a "build" (a child process) as pip does, waits while $HOLD is a file, and exits with
+#: $CODE.
 STAND_IN = """\
 import os, subprocess, sys, time
 from pathlib import Path
@@ -31,7 +32,8 @@ if sys.argv[1] != "-m":
 seen, hold = Path(os.environ["SEEN"]), Path(os.environ["HOLD"])
 Path(os.environ["TMPDIR"], "pip-install-x", "target").mkdir(parents=True)
 build = subprocess.Popen(["sleep", "300"])
-Path(f"{seen}.new").write_text("\\n".join([os.environ["TMPDIR"], str(build.pid), *sys.argv[1:]]))
+processes = f"{build.pid} {os.getppid()}"
+Path(f"{seen}.new").write_text("\\n".join([os.environ["TMPDIR"], processes, *sys.argv[1:]]))
 Path(f"{seen}.new").rename(seen)
 while hold.is_file():
     time.sleep(0.05)
@@ -73,7 +75,12 @@ class Run:
 
     @property
     def build(self) -> int:
-        return int(self.saw()[1])
+        return int(self.saw()[1].split()[0])
+
+    @property
+    def script(self) -> int:
+        """The process of install_core.py: the parent of its pip."""
+        return int(self.saw()[1].split()[1])
 
     @property
     def arguments(self) -> list[str]:
@@ -257,16 +264,7 @@ def test_pip_alive_after_its_script_was_killed_keeps_the_folder(machine: Machine
     """A KILL of the script alone: pip still builds, and it holds the lock."""
     live = machine.start(hold=True)
     folder = live.tmpdir
-    table = subprocess.run(
-        ["ps", "-A", "-o", "pid=", "-o", "args="], capture_output=True, text=True
-    ).stdout
-    mine = [
-        int(line.split()[0])
-        for line in table.splitlines()
-        if str(SCRIPT.name) in line and sys.executable in line and str(machine.home) in line
-    ]
-    assert len(mine) == 1, table
-    os.kill(mine[0], signal.SIGKILL)
+    os.kill(live.script, signal.SIGKILL)
     assert machine.start().end()
     assert machine.left() == [folder]
     live.kill(signal.SIGKILL)
