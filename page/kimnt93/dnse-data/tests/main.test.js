@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const main = require(path.join(__dirname, "..", "1.0.0", "main.js"));
+const main = require(path.join(__dirname, "..", "src", "main.js"));
 
 const DATASETS = [
   { id: "dnse-futures-1m", source: "dnse", market: "futures", interval: "1m", symbols: ["VN30F2M", "VN30F1M"] },

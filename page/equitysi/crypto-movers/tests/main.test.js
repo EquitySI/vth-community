@@ -2,7 +2,7 @@
 // The pure half of main.js, with node's own test runner.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const m = require("../1.0.0/main.js");
+const m = require("../src/main.js");
 
 const ticker = (s, c, o, q = "1000") => ({ e: "24hrMiniTicker", E: 1797304243018, s, c: String(c), o: String(o), h: String(Math.max(c, o)), l: String(Math.min(c, o)), v: "10", q: String(q) });
 

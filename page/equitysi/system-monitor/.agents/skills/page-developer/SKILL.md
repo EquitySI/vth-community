@@ -21,11 +21,11 @@ install` installs it after the repository's checks pass.
 
 ## The contract
 
-Files: `1.0.0/vth-plugin.json`, `1.0.0/index.html`, `1.0.0/main.js`, `1.0.0/style.css`,
+Files: `src/vth-plugin.json`, `src/index.html`, `src/main.js`, `src/style.css`,
 `tests/*.test.js`.
 
-- `vth-plugin.json`: `schema: "vth.plugin.v1"`, `name` (the entry's name), `version` (the folder's),
-  `entry`, `host_api: 1`, `permissions`, `connect` and `sends`.
+- `vth-plugin.json`: `schema: "vth.plugin.v1"`, `name` (the entry's name), `version` (the only
+  place it is written), `entry`, `host_api: 1`, `permissions`, `connect` and `sends`.
 - The host injects `window.vth`: `hello()` (`{host_api, theme, owner, name, version}`),
   `market.datasets()`, `market.history(q)`, `market.subscribe(q, onBar)` and
   `market.unsubscribe(id)` (all need `market.read`), plus `ui.setTitle(text)`, `ui.setStatus({state,
@@ -39,17 +39,22 @@ Files: `1.0.0/vth-plugin.json`, `1.0.0/index.html`, `1.0.0/main.js`, `1.0.0/styl
 - `system.read`, `usage.read` and `broker.read` are the official owner's only in a frame; a worker
   page of any owner may hold `system.read` and `usage.read` (`docs/WORKER.md`).
 
-Every entry also has `README.md`: YAML front matter (`kind`, `title`, a `summary` of 140
-characters at most, `tags`, `license`, `support_url`, a `changelog` note for every version, and an
-optional `cover` and `screenshots` in `assets/`, 1280x720) and a markdown description (no HTML,
-images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has the layout and
+The code is in `src/`, and no folder is named after a version: the version is a value in the
+manifest.
+
+Every entry also has `README.md`, the plugin's page in vth: YAML front matter (`kind`, `title`, a
+`summary` of 140 characters at most, `tags`, `license`, `support_url`, a `changelog` note for every
+version, and optional `cover` and `screenshots`, 1280x720) and markdown for the person who installs
+the plugin, with pictures from `assets/` where they belong (no HTML, links only `https://`).
+`docs/CONTRIBUTING.md` has the layout, the picture limits and the release steps, and
 `docs/HOST_API.md`, `docs/WORKER.md` the details of this kind.
 
 ## Start
 
 1. Read this file, the repository's `AGENTS.md`, `docs/` and the template's code comments.
-2. `make new TYPE=page OWNER=<login> SLUG=<name>`. The owner is your GitHub login in lower case.
-   A pull request may only touch folders of its author's login.
+2. `make new TYPE=page OWNER=<login> SLUG=<name>`. The owner is your GitHub login in lower case. The
+   name does not repeat it: vth shows `<owner>/<name>`. A pull request may only touch folders of its
+   author's login.
 3. `make check TYPE=page ENTRY=page/<login>/<name>` fails on the placeholder rule
    (ENT-PLACEHOLDER). That is expected until step 4 of Build it.
 
@@ -59,10 +64,11 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
    each step.
 2. Replace every value that names the example (the vendor, host or market) with yours.
 3. Write the tests for what you added.
-4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the
-   `summary` and the description in `README.md`.
-5. For a new version, copy the last version folder to the next version, change it there, and add
-   its note to `changelog`. The catalog workflow adds the version's line after the merge.
+4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the `summary`
+   and every section of `README.md`, and the picture `assets/example.webp`.
+5. For a new version, raise `version` in `src/vth-plugin.json`, change `src/`, and add its note to
+   `changelog` in `README.md`. After the merge the catalog workflow records that commit as the
+   release and tags it.
 
 ## Prefer built-ins
 
@@ -70,8 +76,7 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
   the host lacks.
 - Read market data through `vth.market.*`, not a vendor's API. A vendor origin in `connect` is for
   live data the host cannot give.
-- Draw with the DOM, SVG or canvas. Use no framework and no CDN: every file ships in the version
-  folder.
+- Draw with the DOM, SVG or canvas. Use no framework and no CDN: every file ships in `src/`.
 
 ## Checks
 
@@ -99,7 +104,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 - Do not load a script, style or font from another origin, and do not use `eval` or `import()` of a
   URL.
 - Do not call a host method your permissions do not open, or an origin `connect` does not name.
-- Do not edit a released version folder: add `<next version>/`.
+- Do not change `src/` of a released version without a new version number, and do not make a folder
+  named after a version.
 - Do not edit `index.json`: the catalog workflow writes it after the merge.
 - Do not touch another owner's folder, `_template/`, `scripts/` or `.github/` in an entry's pull
   request.
@@ -109,7 +115,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 
 - `make check TYPE=page ENTRY=<folder>` exits 0 with no placeholder left.
 - `make build TYPE=page ENTRY=<folder>` exits 0.
-- Every behaviour you added has a test, and `README.md` has the version's `changelog` note.
+- Every behaviour you added has a test, and `README.md` has the version's `changelog` note and shows
+  the screen as it is now.
 - `git status` shows only files in your entry's folder.
 
 ## PR

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createStream, STREAM_URL } = require("../main.js");
+const { createStream, STREAM_URL } = require("../src/main.js");
 
 // A fake socket and a fake clock: nothing here touches the network.
 function rig() {

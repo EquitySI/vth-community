@@ -47,6 +47,7 @@ class HalfAndRest:
     """Two market children: a half on a whole lot step, then the rest."""
 
     name = "your-login-my-execution"  # lower-case letters, digits and hyphens; not a built-in name
+    #: The version of the algorithm in the core's contract, not the plugin's (pyproject.toml).
     version = "0.1.0"
     options_schema: Mapping[str, str] = MappingProxyType({})  # kinds: int decimal str enum
     contract_revision = EXEC_CONTRACT_REVISION

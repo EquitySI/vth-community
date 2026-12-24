@@ -9,7 +9,7 @@ new downloads.
 ## Install
 
 ```bash
-vth plugins install vth-data-bybit --url https://github.com/EquitySI/vth-community --folder dataset/equitysi/bybit/0.1.0
+vth plugins install equitysi.bybit
 vth data sources        # lists `bybit`
 ```
 

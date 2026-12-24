@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const folder = path.join(__dirname, "..", "1.0.0");
+const folder = path.join(__dirname, "..", "src");
 const read = (file) => fs.readFileSync(path.join(folder, file), "utf8");
 const manifest = JSON.parse(read("vth-plugin.json"));
 const files = fs.readdirSync(folder).filter((file) => /\.(html|js|css|json)$/.test(file));
@@ -34,7 +34,7 @@ test("the source holds no other address: every one is the Binance origin", () =>
   }
   const main = read("main.js");
   assert.equal((main.match(/wss:\/\//g) ?? []).length, 1, "the origin is written once");
-  const { STREAM_URL, ORIGIN: origin, STREAM } = require("../1.0.0/main.js");
+  const { STREAM_URL, ORIGIN: origin, STREAM } = require("../src/main.js");
   assert.equal(origin, ORIGIN);
   assert.equal(STREAM, "!miniTicker@arr");
   assert.equal(STREAM_URL, `${ORIGIN}/ws/!miniTicker@arr`);

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 # The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
 [project]
 name = "equitysi.demo-connector"
-version = "0.1.0"
+version = "0.1.1"
 description = "A demo broker connector for vth: an in-memory venue that places no real order."
 license = "MIT"
 requires-python = ">=3.11"

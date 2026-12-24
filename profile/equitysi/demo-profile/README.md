@@ -6,6 +6,7 @@ tags: [vth-community, spot, demo]
 license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 changelog:
+  "1.0.1": "The code moved to `src/`; it works as before."
   "1.0.0": "The first version."
 ---
 

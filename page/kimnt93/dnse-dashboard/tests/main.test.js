@@ -6,7 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const main = require(path.join(__dirname, "..", "1.0.1", "main.js"));
+const main = require(path.join(__dirname, "..", "src", "main.js"));
 
 const T0 = Date.parse("2026-12-04T07:30:00Z");
 const DATASETS = [

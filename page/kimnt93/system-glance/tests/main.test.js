@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 
 const { GROUPS, HISTORY, METRICS, afterEvent, initialState, viewOf, withSample } = require(
-  path.join(__dirname, "..", "1.0.0", "main.js"),
+  path.join(__dirname, "..", "src", "main.js"),
 );
 
 const SAMPLE = {

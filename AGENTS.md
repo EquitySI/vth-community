@@ -1,17 +1,15 @@
 # AGENTS.md
 
 How an agent works in EquitySI/vth-community, the community catalog of vth. Read `README.md`
-for the layout and the catalog. A legacy package's version folder
-(`connector/equitysi/connectors/0.1.0`, `execution/equitysi/iceberg/0.2.0`,
-`dataset/equitysi/<name>/0.1.0`) has its own `AGENTS.md`: read it before you change that folder.
+for the layout and the catalog. A legacy package (`connector/equitysi/connectors`,
+`execution/equitysi/iceberg`, `dataset/equitysi/<name>`) may have its own `AGENTS.md`: read it before
+you change that entry.
 
 ## Start
 
 - Every entry is `<kind>/<owner>/<name>/`, the kind one of `profile`, `connector`, `dataset`,
-  `execution` and `page`: a `README.md` listing (front matter and a markdown description), an
-  optional `assets/`, and its code in `src/` (a package: `pyproject.toml` and `tests/` beside it). A
-  version is a release tag, never a folder. The entries the catalog already lists still have the
-  former folder `<version>/` until #40 and #41; the catalog takes a new entry with `src/` after #40.
+  `execution` and `page`: a `README.md` (the plugin's page in vth: front matter, text and pictures),
+  its code in `src/`, and `tests/`, `docs/` and `assets/`. No folder is named after a version.
 - To build or change one entry, read its skill first:
   `<entry>/.agents/skills/<kind>-developer/SKILL.md` (the template's copy is in
   `_template/<kind>/.agents/skills/`), then the entry's `docs/`. They have the contract, the
@@ -37,9 +35,10 @@ for the layout and the catalog. A legacy package's version folder
   folders and everything outside the entry folders (`_template/`, `scripts/`, `mk/`, `.github/`,
   `CORE_REVISION`, this file) are the maintainers' (`.github/MAINTAINERS`).
 - Never edit `index.json` except to flip `yanked`; the catalog workflow writes it on `main`.
-- Never change a released version: raise the version in the manifest, change `src/` and add the
-  `changelog` note. Never make or copy a folder named after a version, and never change one that a
-  listed entry still has.
+- Never change `src/` of a released version: raise the version in the manifest. Never make a folder
+  named after a version.
+- A name does not repeat its owner (`trading-stats`, not `<owner>-trading-stats`). Two owners may
+  use one name.
 - Never add a secret, a token, a credential or a new outbound host that the entry's manifest
   does not declare. CI runs with no secret and `permissions: contents: read`.
 - Prefer the core's built-ins (sources, algorithms, venues, profiles, the host API) over new
@@ -56,7 +55,6 @@ for the layout and the catalog. A legacy package's version folder
 | `make check TYPE=<kind> ENTRY=<folder>` | one entry: the core checker, its tests, a page in its mock host (an iframe page in jsdom, a worker page in the core's worker mock host) |
 | `make check` | the catalog checks and every entry changed since `BASE` (default `origin/main`) |
 | `make build TYPE=<kind> ENTRY=<folder>` | the entry built and loaded as `vth plugins install` does |
-| `make check-v1` | the version 1 catalog of `BASE` against this tree (the compatibility check) |
 | `make check-all` | everything, the legacy packages' gates included (`make install-legacy` first) |
 
 A finding names its rule (`ENT-*`, `MAN-*`, `SYN-*`, `CON-*`, `HC-*`, `SEC-*`), file and line.

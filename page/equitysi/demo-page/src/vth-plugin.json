@@ -2,7 +2,7 @@
   "schema": "vth.plugin.v1",
   "name": "demo-page",
   "title": "Demo page",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "entry": "index.html",
   "icon": "chart",
   "host_api": 1,

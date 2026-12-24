@@ -38,22 +38,25 @@ Files: `pyproject.toml` (`[tool.vth] kind = "source"`, `hosts`, `sends`, `creden
 - `tests/fixtures/check.json` holds the vendor's recorded answers that the contract step replays
   offline.
 - Python only: no compiled code (the core's PY-ONLY rule).
+- The source id keeps your login in front: all installed plugins of a kind share one list. The
+  plugin's own name does not.
 
-The code is in `src/`, and no folder is named after a version: a version is a release tag.
-Entries the catalog already lists keep the former version folder until
-EquitySI/vth-community#40 and #41; the catalog takes a new entry with `src/` after #40.
+The code is in `src/`, and no folder is named after a version: the version is a value in the
+manifest.
 
-Every entry also has `README.md`: YAML front matter (`kind`, `title`, a `summary` of 140
-characters at most, `tags`, `license`, `support_url`, a `changelog` note for every version, and an
-optional `cover` and `screenshots` in `assets/`, 1280x720) and a markdown description (no HTML,
-images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has the layout and
+Every entry also has `README.md`, the plugin's page in vth: YAML front matter (`kind`, `title`, a
+`summary` of 140 characters at most, `tags`, `license`, `support_url`, a `changelog` note for every
+version, and optional `cover` and `screenshots`, 1280x720) and markdown for the person who installs
+the plugin, with pictures from `assets/` where they belong (no HTML, links only `https://`).
+`docs/CONTRIBUTING.md` has the layout, the picture limits and the release steps, and
 `docs/SOURCE.md`, `docs/RECIPE.md` the details of this kind.
 
 ## Start
 
 1. Read this file, the repository's `AGENTS.md`, `docs/` and the template's code comments.
 2. `make new TYPE=dataset OWNER=<login> SLUG=<name>`. The owner is your GitHub login in lower case.
-   A pull request may only touch folders of its author's login.
+   The name does not repeat it: vth shows `<owner>/<name>`. A pull request may only touch folders of
+   its author's login.
 3. `make check TYPE=dataset ENTRY=dataset/<login>/<name>` fails on the placeholder rule
    (ENT-PLACEHOLDER). That is expected until step 4 of Build it.
 
@@ -63,11 +66,11 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
    each step.
 2. Replace every value that names the example (the vendor, host or market) with yours.
 3. Write the tests for what you added.
-4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the
-   `summary` and the description in `README.md`.
-5. For a new version, raise `[project].version` in `pyproject.toml`, change `src/`, and add the
-   version's note to `changelog` in `README.md`. A version is a release tag; no folder is copied.
-   The catalog workflow adds the version's line after the merge.
+4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the `summary`
+   and every section of `README.md`, and the picture `assets/example.webp`.
+5. For a new version, raise `[project].version` in `pyproject.toml` (a recipe: `version` in
+   `src/dataset.json`), change `src/`, and add its note to `changelog` in `README.md`. After the
+   merge the catalog workflow records that commit as the release and tags it.
 
 ## Prefer built-ins
 
@@ -108,8 +111,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
   entry that the core supplies.
 - Do not put a key or token in the code, the tests or the fixtures (SEC-*).
 - Do not ship data files: a dataset holds the code or the recipe, never the bars.
-- Do not change `src/` of a released version without a new version, and do not make a folder named
-  after a version.
+- Do not change `src/` of a released version without a new version number, and do not make a folder
+  named after a version.
 - Do not edit `index.json`: the catalog workflow writes it after the merge.
 - Do not touch another owner's folder, `_template/`, `scripts/` or `.github/` in an entry's pull
   request.
@@ -119,7 +122,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 
 - `make check TYPE=dataset ENTRY=<folder>` exits 0 with no placeholder left.
 - `make build TYPE=dataset ENTRY=<folder>` exits 0.
-- Every behaviour you added has a test, and `README.md` has the version's `changelog` note.
+- Every behaviour you added has a test, and `README.md` has the version's `changelog` note and shows
+  the screen as it is now.
 - `git status` shows only files in your entry's folder.
 
 ## PR

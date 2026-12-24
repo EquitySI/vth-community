@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const m = require(path.join(__dirname, "..", "1.0.0", "main.js"));
+const m = require(path.join(__dirname, "..", "src", "main.js"));
 
 test("the view comes from the address: the sort and the dataset", () => {
   assert.deepEqual(m.readView(""), { sort: "symbol", dataset: null, badSort: false });

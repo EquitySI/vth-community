@@ -214,6 +214,8 @@ def test_a_recipe_with_src_is_checked_and_built(
     guide = (folder / "docs" / "RECIPE.md").read_text()
     recipe = guide.split("```json\n")[1].split("```")[0]
     (folder / "src" / "dataset.json").write_text(recipe)
+    listing = folder / "README.md"
+    listing.write_text(listing.read_text().replace('"0.1.0":', '"1.0.0":'))
     entry = entries.locate("dataset/kimnt93/majors")
     assert entry is not None and not entries.is_package(entry, repo)
     argv = ["--type", "dataset", "--entry", "dataset/kimnt93/majors", "--repo", str(repo)]
@@ -276,6 +278,19 @@ def test_no_copy_holds_a_folder_named_after_a_version(repo: Path) -> None:
     assert (copy / "README.md").read_bytes() == (repo / former.path / "README.md").read_bytes()
     folders = [p for p in (repo / "scratch").rglob("*") if p.is_dir()]
     assert folders and not [p for p in folders if entries.is_version(p.name.removeprefix("v"))]
+
+
+def test_no_folder_of_this_repository_is_named_after_a_version() -> None:
+    """Only the two entries of ``FORMER`` still have one."""
+    git = ["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    listed = subprocess.run(git, capture_output=True, text=True, check=True).stdout.split("\0")
+    named = {
+        "/".join(parts[: n + 1])
+        for parts in (Path(path).parts[:-1] for path in listed)
+        for n, part in enumerate(parts)
+        if entries.is_version(part.removeprefix("v"))
+    }
+    assert named == {f"{entries.FORMER[0]}/0.1.0", f"{entries.FORMER[1]}/0.2.0"}
 
 
 def test_check_refuses_a_folder_that_is_no_entry(repo: Path) -> None:

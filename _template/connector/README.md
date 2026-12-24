@@ -9,32 +9,35 @@ changelog:
   "0.1.0": "The first version."
 ---
 
-vth-template-placeholder: replace this description with your entry's own: what it does, which
-hosts it reaches and what it sends there, what it needs and what it does not do.
+vth-template-placeholder: say in two or three sentences what the connector does and who it is for.
 
-## What this is
+## What it connects
 
-A connector is a Python package that trades one venue's LIVE environment for vth: it places and
-cancels orders and reads balances, positions and fills through the core's connector contract.
+vth-template-placeholder: name the venue, its markets and the environment (live).
 
-This folder is the template of a connector in the community catalog of vth. Its listing is this
-file: the front matter above (kind, title, summary, tags, license, support URL, a change log note
-for every version, and an optional cover and screenshots in `assets/`) and this markdown
-description. The code is in `src/`, with `pyproject.toml` and `tests/` beside it. A version is a
-release tag, never a folder. Entries the catalog already lists keep the former version folder until
-EquitySI/vth-community#40 and #41; the catalog takes a new entry with `src/` after #40.
+## What it can and cannot do
 
-## How to contribute
+- vth-template-placeholder: one line for each thing it reads, such as balances, positions and fills.
+- vth-template-placeholder: one line for each order type it sends, or "It sends no order."
 
-1. Fork EquitySI/vth-community and run `make install` at the root once.
-2. Run `make new TYPE=connector OWNER=LOGIN SLUG=NAME` at the root. LOGIN is your GitHub login in
-   lower case and NAME the entry's name. It copies this template to `connector/LOGIN/NAME/` and writes your identity everywhere the example one stood.
-3. Build the entry in `src/`, smallest step first, with a test for each behaviour.
-4. Replace every `vth-template-placeholder` mark: the summary and this description.
-5. Run `make check TYPE=connector ENTRY=connector/LOGIN/NAME` and `make build` with the same
-   arguments until both exit 0.
-6. Open one pull request with only your entry's folder. Say what it does, which hosts it reaches
-   and what it sends there.
+## Add an account
 
-`docs/` holds the guides of this kind, and `.agents/skills/connector-developer/SKILL.md` the contract
-and the checks for an agent.
+1. vth-template-placeholder: say where a person gets the key and which rights it needs.
+2. Open Accounts, choose Add account and pick this connector.
+3. vth-template-placeholder: say what each field is.
+
+![vth-template-placeholder: say what this picture shows](assets/example.webp)
+
+## Install
+
+```sh
+vth plugins install your-login/my-connector
+```
+
+## Hosts and what it sends
+
+vth-template-placeholder: name every host and what is sent to it.
+
+## Limits
+
+vth-template-placeholder: say what it does not do and what was never tried with real money.

@@ -1,7 +1,8 @@
-# A market profile (Spec 07) in the catalog form: the MarketProfile setup object under `profile`,
-# beside its description and change log. A catalog profile is self-contained (no `extends`), and
+# A market profile (Spec 07) in the catalog form: its schema, its version (written only here) and the
+# MarketProfile setup object under `profile`. A catalog profile is self-contained (no `extends`), and
 # market_id must not be a built-in profile's id; `vth profiles validate <market_id>` checks it.
-schema: vth.profile.v1
+schema: vth.profile.v2
+version: "1.0.1"
 profile:
   market_id: equitysi_demo_profile
   kind: spot
@@ -18,7 +19,3 @@ profile:
   tick_size: 0.01
   taker_fee_bps: 10.0
   maker_fee_bps: 10.0
-description: |-
-  A spot market that trades around the clock in USD, with one fee tier of 10 basis points.
-changelog:
-  "1.0.0": "The first version."

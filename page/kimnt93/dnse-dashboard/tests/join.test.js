@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const main = require(path.join(__dirname, "..", "1.0.0", "main.js"));
+const main = require(path.join(__dirname, "..", "src", "main.js"));
 
 const minute = (hhmm) => Date.parse(`2026-12-04T${hhmm}:00Z`);
 const bars = (rows) => rows.map(([hhmm, close]) => ({ end: minute(hhmm), open: close, high: close, low: close, close, volume: 1 }));

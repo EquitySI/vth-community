@@ -12,7 +12,7 @@ with `make new TYPE=page OWNER=<login> SLUG=<name>` at the repository root, then
 |---|---|---|
 | `runtime` | `worker` | vth runs the entry in a Web Worker with no page: no DOM, no storage, no network |
 | `host_api` | `4` | the API with `vth.view` and `vth.ui.getQuery`; only a worker may declare it |
-| `entry` | `main.js` | one classic script, at most 1 MB, alone in its version folder |
+| `entry` | `main.js` | one classic script, at most 1 MB, the only script in `src/` |
 | `permissions` | `system.read`, `usage.read` | a worker plugin of any owner may hold these two |
 | `connect` | `[]` | must stay empty with a local-data permission |
 
@@ -38,7 +38,7 @@ stacked bars and a table, from `vth.usage.summary` and then `vth.usage.subscribe
 
 ## How the code is split
 
-`1.0.0/main.js` has two halves:
+`src/main.js` has two halves:
 
 1. **Pure** (state in, view out): `initialState()`, `withSample(state, sample)`,
    `afterEvent(state, key, value)` and `viewOf(state)`. They touch no `vth` and are exported with
@@ -66,8 +66,8 @@ Rules the code keeps, and why:
 
 ## Change it
 
-1. A released version folder never changes: copy `1.0.0/` to `1.0.1/`, set `version`, change the
-   copy, and add its note under `changelog` in the entry's `README.md` front matter.
+1. A released version never changes: raise `version` in `src/vth-plugin.json`, change `src/`, and add
+   the version's note under `changelog` in the entry's `README.md` front matter.
 2. Change the pure half first and its test with it, then `start()`.
 3. Check, at the repository root:
 

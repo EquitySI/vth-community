@@ -17,5 +17,5 @@ A `stock` profile adds `settlement_days` and `sell_tax_bps`; a `future` adds
 `contract_multiplier`, `initial_margin_pct`, `maintenance_margin_pct`, `fee_per_contract` and
 `at_expiry`. `vth profiles validate <market_id>` checks the file as the core loads it.
 
-Beside `profile`, the file has a markdown `description` and a `changelog` with a note for the
-version.
+Beside `profile`, the file has `schema: vth.profile.v2` and `version`, and nothing else. The
+description and the change log are in `README.md`.

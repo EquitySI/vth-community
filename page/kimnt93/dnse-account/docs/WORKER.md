@@ -7,7 +7,7 @@ the host a view (`vth.view.render(tree)`) and the host draws it. Set it in `vth-
 { "entry": "main.js", "runtime": "worker", "host_api": 4 }
 ```
 
-- The version folder holds `vth-plugin.json` and the one script, at most 1 MB: no `import`,
+- `src/` holds `vth-plugin.json` and the one script, at most 1 MB: no `import`,
   `export`, `importScripts`, `import()`, `new Worker` or `sendBeacon`. Bundle any library into it.
 - No `document`, `window`, `localStorage` or `innerHTML`. Read the address query with
   `vth.ui.getQuery()`.

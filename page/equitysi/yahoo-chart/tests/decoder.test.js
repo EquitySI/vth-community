@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { decodeTick, parseMessage, normalizeSymbol, intervalMs, barsFromColumns, mergeBars, applyTick, backoffMs } = require("../main.js");
+const { decodeTick, parseMessage, normalizeSymbol, intervalMs, barsFromColumns, mergeBars, applyTick, backoffMs } = require("../src/main.js");
 const { FIXED_TICK } = require("./fixtures/tick.js");
 
 // A small protobuf writer for PricingData, so that a test can build the bytes Yahoo sends.

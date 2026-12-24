@@ -6,7 +6,7 @@ const path = require("node:path");
 
 // The plugin has one outbound path: the websocket of its manifest. This test reads every file of the plugin and fails
 // on any other way out. (The sandbox's policy is the wall; this keeps the code honest before it reaches the wall.)
-const folder = path.join(__dirname, "..");
+const folder = path.join(__dirname, "..", "src");
 const read = (file) => fs.readFileSync(path.join(folder, file), "utf8");
 const manifest = JSON.parse(read("vth-plugin.json"));
 const files = fs.readdirSync(folder).filter((f) => /\.(html|js|css)$/.test(f));
@@ -18,7 +18,7 @@ test("every URL in the plugin is the Yahoo stream origin, and the stream URL is 
       assert.ok(manifest.connect.some((origin) => url === origin || url.startsWith(`${origin}/`)), `${file}: ${url}`);
     }
   }
-  const { STREAM_URL } = require("../main.js");
+  const { STREAM_URL } = require("../src/main.js");
   const stream = new URL(STREAM_URL);
   assert.equal(`${stream.protocol}//${stream.host}`, manifest.connect[0]);
   assert.deepEqual(manifest.sends.match(/[a-z]+:\/\/[^\s)]+/g), [manifest.connect[0]]);

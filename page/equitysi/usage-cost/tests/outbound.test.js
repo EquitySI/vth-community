@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const folder = path.join(__dirname, "..", "1.0.0");
+const folder = path.join(__dirname, "..", "src");
 const read = (file) => fs.readFileSync(path.join(folder, file), "utf8");
 const manifest = JSON.parse(read("vth-plugin.json"));
 const files = fs.readdirSync(folder).filter((file) => /\.(html|js|css|json)$/.test(file));

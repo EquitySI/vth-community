@@ -9,32 +9,28 @@ changelog:
   "0.1.0": "The first version."
 ---
 
-vth-template-placeholder: replace this description with your entry's own: what it does, which
-hosts it reaches and what it sends there, what it needs and what it does not do.
+vth-template-placeholder: say in two or three sentences what the algorithm does and who it is for.
 
-## What this is
+## What it does to an order
 
-An execution plugin is a Python package with one execution algorithm: it splits a parent order into
-child orders over time. The runtime of vth sends the children; the algorithm only decides.
+vth-template-placeholder: follow one order of 100 from the start to the last child order.
 
-This folder is the template of a execution in the community catalog of vth. Its listing is this
-file: the front matter above (kind, title, summary, tags, license, support URL, a change log note
-for every version, and an optional cover and screenshots in `assets/`) and this markdown
-description. The code is in `src/`, with `pyproject.toml` and `tests/` beside it. A version is a
-release tag, never a folder. Entries the catalog already lists keep the former version folder until
-EquitySI/vth-community#40 and #41; the catalog takes a new entry with `src/` after #40.
+![vth-template-placeholder: say what this picture shows](assets/example.webp)
 
-## How to contribute
+## Options
 
-1. Fork EquitySI/vth-community and run `make install` at the root once.
-2. Run `make new TYPE=execution OWNER=LOGIN SLUG=NAME` at the root. LOGIN is your GitHub login in
-   lower case and NAME the entry's name. It copies this template to `execution/LOGIN/NAME/` and writes your identity everywhere the example one stood.
-3. Build the entry in `src/`, smallest step first, with a test for each behaviour.
-4. Replace every `vth-template-placeholder` mark: the summary and this description.
-5. Run `make check TYPE=execution ENTRY=execution/LOGIN/NAME` and `make build` with the same
-   arguments until both exit 0.
-6. Open one pull request with only your entry's folder. Say what it does, which hosts it reaches
-   and what it sends there.
+- vth-template-placeholder: one line for each option, with its unit, its default and its limits.
 
-`docs/` holds the guides of this kind, and `.agents/skills/execution-developer/SKILL.md` the contract
-and the checks for an agent.
+## When to use it
+
+vth-template-placeholder: say which orders and markets it suits, and which it does not.
+
+## Install
+
+```sh
+vth plugins install your-login/my-execution
+```
+
+## Limits
+
+vth-template-placeholder: say what it cannot promise, such as a full fill.
