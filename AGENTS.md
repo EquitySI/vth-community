@@ -28,6 +28,7 @@ you change that entry.
 - A dataset and an execution algorithm are Python only; the core refuses compiled code.
 - Install the tools once: `make install` installs the core from the public EquitySI/vth at
   `CORE_REVISION`, pytest, and jsdom. No credential is needed or allowed.
+  It builds in `~/.cache/vth-community/install-tmp`, not `/tmp`; `VTH_INSTALL_TMPDIR` moves it.
 
 ## Rules
 
