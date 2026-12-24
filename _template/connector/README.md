@@ -20,14 +20,16 @@ cancels orders and reads balances, positions and fills through the core's connec
 This folder is the template of a connector in the community catalog of vth. Its listing is this
 file: the front matter above (kind, title, summary, tags, license, support URL, a change log note
 for every version, and an optional cover and screenshots in `assets/`) and this markdown
-description. Each version is a folder `0.1.0/` that never changes once released.
+description. The code is in `src/`, with `pyproject.toml` and `tests/` beside it. A version is a
+release tag, never a folder. Entries the catalog already lists keep the former version folder until
+EquitySI/vth-community#40 and #41; the catalog takes a new entry with `src/` after #40.
 
 ## How to contribute
 
 1. Fork EquitySI/vth-community and run `make install` at the root once.
 2. Run `make new TYPE=connector OWNER=LOGIN SLUG=NAME` at the root. LOGIN is your GitHub login in
    lower case and NAME the entry's name. It copies this template to `connector/LOGIN/NAME/` and writes your identity everywhere the example one stood.
-3. Build the entry in its version folder, smallest step first, with a test for each behaviour.
+3. Build the entry in `src/`, smallest step first, with a test for each behaviour.
 4. Replace every `vth-template-placeholder` mark: the summary and this description.
 5. Run `make check TYPE=connector ENTRY=connector/LOGIN/NAME` and `make build` with the same
    arguments until both exit 0.

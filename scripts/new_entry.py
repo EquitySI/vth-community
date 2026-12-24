@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-from entries import KINDS, PACKAGE_KINDS, ROOT, TEMPLATE_DIR, TEMPLATES, is_build_output, is_version
+from entries import KINDS, PACKAGE_KINDS, ROOT, TEMPLATE_DIR, TEMPLATES, is_build_output
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import ids
 
@@ -52,11 +52,10 @@ def rewrite(text: str, table: dict[str, str]) -> str:
 
 
 def _relative(relative: str, old_module: str, new_module: str) -> str:
-    """The path of a template file in the new entry: the package folder renamed inside a version
-    folder (``0.1.0/src/vth/community_your_login/my_connector/...``)."""
-    first, _slash, rest = relative.partition("/")
-    if is_version(first) and rest.startswith(f"{old_module}/"):
-        return f"{first}/{new_module}/{rest[len(old_module) + 1 :]}"
+    """The path of a template file in the new entry: the package folder renamed
+    (``src/vth/community_your_login/my_connector/...``)."""
+    if relative.startswith(f"{old_module}/"):
+        return f"{new_module}/{relative[len(old_module) + 1 :]}"
     return relative
 
 

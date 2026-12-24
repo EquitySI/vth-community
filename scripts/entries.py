@@ -2,13 +2,18 @@
 
 Every entry is ``<kind>/<owner>/<name>/`` for one of the five kinds (``KINDS``): its listing is
 ``README.md`` (YAML front matter and a markdown description) with its images in ``assets/``, and
-each version is a folder ``<version>/`` that never changes once released:
+its code is in ``src/``; a version is a release tag, never a folder:
 
-* ``page``: ``vth-plugin.json`` and the page's files;
-* ``profile``: ``profile.yaml`` (and its ``assets/``); an official profile whose name is a profile
-  the core ships has no version folder: it is built in;
-* ``dataset``: ``dataset.json`` (a recipe), or a Python source package;
+* ``page``: ``src/vth-plugin.json`` and the page's files;
+* ``profile``: ``src/profile.yaml`` (and its ``assets/``); an official profile whose name is a
+  profile the core ships has no ``src/``: it is built in;
+* ``dataset``: ``src/dataset.json`` (a recipe), or a Python source package;
 * ``connector``, ``execution``: a Python package (``pyproject.toml``, ``src/``, ``tests/``).
+
+The entries the catalog already lists still have the former layout, the same files in one folder
+``<version>/`` per released version, until #40 and #41. The core's checker reads that layout only,
+so a **bridge** gives an entry with ``src/`` such a folder in the checker's scratch copy
+(``bridge_version``, ``stage``), named by the newest ``changelog`` note. #40 removes the bridge.
 
 A template is ``_template/<kind>/``, an entry of the example identity of ``TEMPLATES``; the core
 skips the placeholder rule under a path part named ``_template``.
@@ -16,7 +21,8 @@ skips the placeholder rule under a path part named ``_template``.
 The core checker reads a package in the version 1 form: one folder ``<v1 top>/<owner>.<slug>``
 (``data/okx`` for a legacy package) with ``pyproject.toml`` at its root. ``stage`` writes that
 form for one version of a package entry: the version folder's files with the entry's own files
-(``README.md``, ``assets/``) over them, so the same rules judge the same files.
+(``README.md``, ``assets/``) over them, so the same rules judge the same files. An entry with
+``src/`` has that form already.
 
 This module also holds git, the trees the scripts read (a ref, or the working tree as git would
 publish it), and the map from a version 1 catalog line to its version 2 entry. It runs ``git``
@@ -27,6 +33,7 @@ from __future__ import annotations
 
 import importlib.resources
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -44,6 +51,7 @@ from vector_trading.extensions.contracts import (
     V1_KIND_OF,
     plugin_kind,
 )
+from vector_trading.lazy import yaml
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 
@@ -59,6 +67,8 @@ COPY_MANIFEST: Final = {
 }
 PROJECT: Final = "pyproject.toml"
 LISTING: Final = "README.md"
+#: The folder that holds an entry's code.
+SOURCE: Final = "src"
 #: The one version of a built-in profile (it has no folder, so it never changes).
 BUILT_IN_VERSION: Final = "1.0.0"
 
@@ -255,9 +265,43 @@ def every_entry(root: Path = ROOT) -> list[Entry]:
     return [found[k] for k in sorted(found)]
 
 
+def in_src(folder: Path) -> bool:
+    """Whether the entry in ``folder`` keeps its code in ``src/``: a manifest in it, or a
+    ``pyproject.toml`` beside it."""
+    return (folder / PROJECT).is_file() or any(
+        (folder / SOURCE / name).is_file() for name in COPY_MANIFEST.values()
+    )
+
+
+def bridge_version(folder: Path) -> str | None:
+    """The bridge: the version of an entry with ``src/``, which the core's checker reads from a
+    folder's name. It is the newest ``changelog`` note of ``README.md``; ``None`` when the entry
+    has no ``src/`` or no such note (the checker then names what is wrong with the listing)."""
+    listing = folder / LISTING
+    if not in_src(folder) or not listing.is_file():
+        return None
+    front = re.match(r"---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", listing.read_text("utf-8"), re.DOTALL)
+    try:
+        fields = yaml.safe_load(front[1]) if front else None
+    except yaml.YAMLError:
+        return None
+    notes = fields.get("changelog") if isinstance(fields, dict) else None
+    if not isinstance(notes, dict):
+        return None
+    known = [v for v in notes if isinstance(v, str) and is_version(v)]
+    return max(known, key=version_key, default=None)
+
+
 def versions(folder: Path) -> list[str]:
-    """The version folders of the entry in ``folder`` (a manifest or a ``pyproject.toml`` in it),
-    lowest first."""
+    """The versions of the entry in ``folder``, lowest first: its version folders (a manifest or a
+    ``pyproject.toml`` in each), or, by the bridge, the one version of an entry with ``src/``."""
+    folders = version_folders(folder)
+    bridged = None if folders else bridge_version(folder)
+    return folders if bridged is None else [bridged]
+
+
+def version_folders(folder: Path) -> list[str]:
+    """The version folders of an entry in the former layout, lowest first."""
     found = (
         [
             child.name
@@ -278,7 +322,27 @@ def is_package(entry: Entry, folder: Path) -> bool:
     if entry.kind not in PACKAGE_KINDS:
         return False
     return (
-        any((folder / v / PROJECT).is_file() for v in versions(folder)) or entry.kind != "dataset"
+        entry.kind != "dataset"
+        or (folder / PROJECT).is_file()
+        or any((folder / v / PROJECT).is_file() for v in version_folders(folder))
+    )
+
+
+def package_source(folder: Path, version: str) -> Path:
+    """Where a package's ``pyproject.toml`` is: the entry itself when its code is in ``src/``, else
+    its version folder."""
+    return folder if in_src(folder) else folder / version
+
+
+def both_layouts(folder: Path) -> str | None:
+    """What is wrong with an entry that has ``src/`` and a version folder too, else ``None``: only
+    one of them would be checked."""
+    old = version_folders(folder)
+    if not old or not in_src(folder):
+        return None
+    return (
+        f"ENT-FILE {old[0]}/:0 the entry has {SOURCE}/ and the version folder {old[0]}/. Keep the "
+        f"code in {SOURCE}/ only: a version is a release tag, never a folder."
     )
 
 
@@ -300,8 +364,10 @@ def built_in_profile(owner: str, name: str) -> str | None:
 
 
 def built_in(entry: Entry, root: Path = ROOT) -> str | None:
-    """The ``market_id`` of a built-in profile entry (no version folder), else ``None``."""
-    if entry.kind != "profile" or entry.template or versions(root / entry.path):
+    """The ``market_id`` of a built-in profile entry (no ``profile.yaml`` of its own), else
+    ``None``."""
+    folder = root / entry.path
+    if entry.kind != "profile" or entry.template or in_src(folder) or version_folders(folder):
         return None
     return built_in_profile(entry.owner, entry.name)
 
@@ -366,12 +432,19 @@ def stage(entry: Entry, root: Path, scratch: Path, version: str | None = None) -
     publishes. A template's copy sits under ``<scratch>/_template/`` (the placeholder rule is
     skipped there). With ``version``, a package entry is written in the core's package form: the
     files of ``<version>/`` at the root, then the entry's own files (every file outside a version
-    folder: ``README.md``, ``assets/``, ``LICENSE`` ...) over them."""
+    folder: ``README.md``, ``assets/``, ``LICENSE`` ...) over them. A package with ``src/`` is in
+    that form already. A copy kind with ``src/`` gets, by the bridge, its version folder beside
+    ``src/`` (its tests read ``../src/``)."""
     files = _files(entry, root)
     base = scratch / TEMPLATE_DIR if entry.template else scratch
     if version is None:
         copy = base / entry.kind / entry.owner / entry.name
         chosen = {rel: rel for rel in files}
+        folder = root / entry.path
+        bridged = None if version_folders(folder) else bridge_version(folder)
+        if bridged is not None:  # the bridge: the folder exists in this copy only
+            inside = f"{SOURCE}/"
+            chosen |= {f"{bridged}/{r[len(inside) :]}": r for r in files if r.startswith(inside)}
     else:
         copy = base / package_folder(entry)
         own = {rel: rel for rel in files if not is_version(rel.split("/", 1)[0])}

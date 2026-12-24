@@ -11,13 +11,14 @@ index.json                              the catalog, written only by the catalog
 <kind>/<owner>/<name>/                  one entry of one of the five kinds
   README.md                             its listing: YAML front matter and a markdown description
   assets/                               the cover and screenshots the listing names (optional)
-  <version>/                            one folder per released version, never changed once released
-profile/<owner>/<name>/<version>/       a market profile                  profile.yaml
-connector/<owner>/<name>/<version>/     a broker connector                pyproject.toml src/ tests/
-dataset/<owner>/<name>/<version>/       a data source, Python only        pyproject.toml src/ tests/
-                                        or a dataset recipe               dataset.json
-execution/<owner>/<name>/<version>/     an execution algorithm, Python    pyproject.toml src/ tests/
-page/<owner>/<name>/<version>/          a page in a frame or a worker     vth-plugin.json index.html ...
+  src/                                  all its code
+  tests/  docs/                         its tests and guides
+profile/<owner>/<name>/                 a market profile                  src/profile.yaml
+connector/<owner>/<name>/               a broker connector                pyproject.toml src/ tests/
+dataset/<owner>/<name>/                 a data source, Python only        pyproject.toml src/ tests/
+                                        or a dataset recipe               src/dataset.json
+execution/<owner>/<name>/               an execution algorithm, Python    pyproject.toml src/ tests/
+page/<owner>/<name>/                    a page in a frame or a worker     src/vth-plugin.json ...
 _template/<kind>/                       the template of each kind: `make new` copies it
 mk/entry.mk                             the commands of one entry; each entry's Makefile includes it
 scripts/                                the generator, the checks, `make new` and `make build`
@@ -26,6 +27,11 @@ CORE_REVISION                           the core commit every check runs on
 AGENTS.md                               how an agent works in this repository
 ```
 
+No folder is named after a version: a version is a release tag, which fixes what `src/` held on
+that day. The entries the catalog already lists still have the former layout, one folder
+`<version>/` per released version, until #40 and #41; the catalog takes a new entry with `src/`
+after #40.
+
 `<owner>` is the author's GitHub login, lower case. `equitysi` is the official owner: only the
 maintainers (`.github/MAINTAINERS`) publish under it, and its entries show **Official**; every
 other owner's entries show **Community**. `vth` and the other reserved names belong to nobody. A
@@ -33,7 +39,7 @@ package's id is `<owner>.<name>` and it imports as `vth.community_<owner>.<name>
 into `_`); a profile, dataset recipe or page is `<owner>/<name>`.
 
 A profile of `profile/equitysi/` whose name is a profile the core ships (`binance-spot` for
-`binance_spot`) has no version folder: it is built in, its one version is the core's own.
+`binance_spot`) has no `src/`: it is built in, its one version is the core's own.
 
 ### Examples
 
@@ -49,8 +55,9 @@ One example per kind, tied to no person, owned by `equitysi`. Read one before yo
 
 ### The legacy packages
 
-Seven packages predate the namespace. They keep their distribution names, connector ids, source
-ids and algorithm names, and are owned by `equitysi`; each is an entry with one version folder:
+Seven packages predate the namespace. They keep their distribution names, connector ids, source ids
+and algorithm names, and are owned by `equitysi`; each is an entry that still has one version folder
+(until #40 and #41):
 
 | Entry | Distribution | Registers |
 |---|---|---|
@@ -76,13 +83,13 @@ before you change it.
    and the package folder. Each template has a `README.md` (what the kind is and how to
    contribute), guides in `docs/` and an agent skill, `.agents/skills/<kind>-developer/SKILL.md`:
    the contract, the built-ins to prefer, the checks and the definition of done.
-2. Write the code or the manifest in the version folder, and the listing in `README.md`: front
-   matter with `kind`, `title`, `summary` (140 characters at most), `tags`, `license`,
-   `support_url`, a `changelog` note for every version folder (the version quoted), and an
-   optional `cover` and `screenshots` (`{file: assets/<name>.webp, alt: ...}`, 1280x720, WebP,
-   PNG or JPEG); then a markdown description with no HTML, images only from `assets/` and links
-   only to `https://` URLs. The template's summary and description are placeholders: `make check`
-   fails on them (ENT-PLACEHOLDER) until they are your own.
+2. Write the code and the manifest in `src/` (a package: `pyproject.toml` beside it), and the
+   listing in `README.md`: front matter with `kind`, `title`, `summary` (140 characters at most),
+   `tags`, `license`, `support_url`, a `changelog` note for every version (the version quoted), and
+   an optional `cover` and `screenshots` (`{file: assets/<name>.webp, alt: ...}`, 1280x720, WebP,
+   PNG or JPEG); then a markdown description with no HTML, images only from `assets/` and links only
+   to `https://` URLs. The template's summary and description are placeholders: `make check` fails
+   on them (ENT-PLACEHOLDER) until they are your own.
 3. `make check` in the entry's folder (or `make check TYPE=<kind> ENTRY=<folder>` at the root)
    until it passes, then `make build`.
 4. Open a pull request from a branch that touches only your path. Its author must be the owner
@@ -118,9 +125,10 @@ replaces it (`REPLACED` in `scripts/build_catalog.py`).
 
 ### Release a version
 
-Copy the last version folder to the next version (never edit a released one), change it there,
-set the version in its manifest (`[project].version`, `vth-plugin.json`, `profile.yaml`), add the
-version's note to `changelog` in `README.md`, merge.
+Raise the version in the manifest (`[project].version`, or `version` in `src/vth-plugin.json`; a
+profile and a recipe state none, so the newest `changelog` note is their version), change `src/`,
+add the version's note to `changelog` in `README.md` (a profile: in `src/profile.yaml` too), merge.
+No folder is copied. An entry that still has a version folder moves to `src/` with #40 and #41.
 
 ### Yank a bad version
 
@@ -149,11 +157,12 @@ make install-legacy && make check-all                # everything, the legacy pa
 `make check TYPE=<kind> ENTRY=<folder>` (`scripts/check_entry.py`) runs, on one entry:
 
 * the core checker, `python -m vector_trading.extensions.check` (entry, manifest, syntax,
-  contract, hard-coded hosts and orders, secrets; each finding names its rule). The core reads a
-  package in its package form, so each version folder of a package is checked on its own, with
-  the entry's listing beside it;
-* the entry's own tests: `pytest` in each version of a package, `node --test` for a page;
-* for a page, every version in the mock host (`scripts/js-host/host.mjs`): jsdom, offline, the
+  contract, hard-coded hosts and orders, secrets; each finding names its rule). The core at
+  `CORE_REVISION` reads a page, profile or recipe from a folder named after its version, so the
+  scratch copy, and only it, gets one with what `src/` holds, named by the newest `changelog` note
+  (the bridge in `scripts/entries.py`, until #40). In a finding, `<version>/` is then `src/`;
+* the entry's own tests: `pytest` for a package, `node --test` for a page;
+* for a page, the page in the mock host (`scripts/js-host/host.mjs`): jsdom, offline, the
   host's own shim and fixture answers. It fails when the page throws, does not call
   `vth.ui.setStatus` with a valid state within 2 s, calls a host method its permissions do not
   open, or uses fetch, WebSocket, XMLHttpRequest, EventSource, sendBeacon, `import()` or

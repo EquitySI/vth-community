@@ -6,11 +6,15 @@
 profile/<owner>/<name>/
   README.md        the listing: front matter and the markdown description
   assets/          the cover and screenshots the listing names (optional)
+  src/             profile.yaml
   docs/            guides for people
   .agents/skills/  the skill for an agent
   Makefile         make check, make check-static, make build in this folder
-  1.0.0/           one folder per released version, never changed once released
 ```
+
+All code is in `src/`. No folder is named after a version: a version is a release tag.
+Entries the catalog already lists keep the former version folder until
+EquitySI/vth-community#40 and #41; the catalog takes a new entry with `src/` after #40.
 
 The owner is your GitHub login in lower case. A pull request may only touch folders of its
 author's login, and holds one entry.
@@ -27,7 +31,7 @@ author's login, and holds one entry.
 | `tags` | 1 to 8 tags of `[a-z0-9-]` |
 | `license` | an SPDX id the catalog accepts, such as `MIT` |
 | `support_url` | where people ask for help (an `https://` URL) |
-| `changelog` | a note for every version folder, the version quoted (`"1.0.0": ...`) |
+| `changelog` | a note for every version, the version quoted (`"1.0.0": ...`) |
 | `cover`, `screenshots` | optional: `{file: assets/<name>.webp, alt: "..."}`, 1280x720 |
 
 The description below the front matter is markdown: no HTML, images only from `assets/`, links
@@ -35,9 +39,10 @@ only to `https://` URLs.
 
 ## A new version
 
-Copy `1.0.0/` to the next version folder, change it there, set the version in its manifest and add
-the version's note to `changelog` in `README.md`. The catalog workflow writes the version's line
-after the merge.
+Change `src/profile.yaml`, and add the version's note to its `changelog` and to `changelog` in
+`README.md`: the newest note is the version. The version is a release: its tag, `v<version>` in a
+repository of the plugin's own, fixes what `src/` held on that day. No folder is copied, and a
+released version never changes. The catalog workflow writes the version's line after the merge.
 
 ## Checks
 
