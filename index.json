@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 10,
-  "generated_at": "2026-12-21T18:57:37Z",
+  "revision": 11,
+  "generated_at": "2026-12-24T16:08:26Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1222,12 +1222,17 @@
       "package": "equitysi.demo-connector",
       "title": "Demo connector",
       "tier": "official",
-      "latest": "0.1.0",
+      "latest": "0.1.1",
       "versions": [
         {
           "version": "0.1.0",
           "folder": "connector/equitysi/demo-connector/0.1.0",
           "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        },
+        {
+          "version": "0.1.1",
+          "commit": "d57e00e5c3b632d1aaaf37e3d53fd07b1e485c25",
           "yanked": false
         }
       ],
@@ -1251,12 +1256,17 @@
       "package": "equitysi.demo-dataset",
       "title": "Demo dataset",
       "tier": "official",
-      "latest": "0.1.0",
+      "latest": "0.1.1",
       "versions": [
         {
           "version": "0.1.0",
           "folder": "dataset/equitysi/demo-dataset/0.1.0",
           "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        },
+        {
+          "version": "0.1.1",
+          "commit": "d57e00e5c3b632d1aaaf37e3d53fd07b1e485c25",
           "yanked": false
         }
       ],
@@ -1337,12 +1347,17 @@
       "title": "Demo page",
       "tier": "official",
       "runtime": "iframe",
-      "latest": "1.0.0",
+      "latest": "1.0.1",
       "versions": [
         {
           "version": "1.0.0",
           "folder": "page/equitysi/demo-page/1.0.0",
           "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        },
+        {
+          "version": "1.0.1",
+          "commit": "d57e00e5c3b632d1aaaf37e3d53fd07b1e485c25",
           "yanked": false
         }
       ],
@@ -1365,12 +1380,17 @@
       "name": "demo-profile",
       "title": "Demo profile",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.0.1",
       "versions": [
         {
           "version": "1.0.0",
           "folder": "profile/equitysi/demo-profile/1.0.0",
           "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        },
+        {
+          "version": "1.0.1",
+          "commit": "d57e00e5c3b632d1aaaf37e3d53fd07b1e485c25",
           "yanked": false
         }
       ],
