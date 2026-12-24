@@ -14,7 +14,7 @@ python scripts/render_venue_template.py --mode live --venue <id> --out /tmp/<id>
 ```
 
 `--mode live` is the only mode that ships here (`docs/venue-template/README.md`). Copy the result to
-`vector_trading_connectors/<id>/`. Use a lowercase id matching `[a-z0-9-]+` that is also a valid
+`src/vector_trading_connectors/<id>/`. Use a lowercase id matching `[a-z0-9-]+` that is also a valid
 Python package name; it must equal the connector's `id`.
 
 ## 2. Files
@@ -122,7 +122,7 @@ make check
 
 1. `ruff check .`
 2. `ruff format --check .`
-3. `mypy vector_trading_connectors`
+3. `mypy src`
 4. `pytest -q -m "not network"`
 
 `tests/test_contract.py` discovers every class through the entry point and runs the venue's

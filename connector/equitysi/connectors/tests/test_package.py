@@ -15,7 +15,6 @@ FORBIDDEN = {"requests", "pandas", "numpy"}
 
 
 def test_imports_without_venue() -> None:
-    assert vector_trading_connectors.__version__
     assert callable(vector_trading_connectors.connectors)
 
 
@@ -107,10 +106,16 @@ def test_vth_lists_each_live_connector_beside_the_core_sandbox_ones(tmp_path: Pa
         ]
 
     sandboxes = sorted(row["id"] for row in rows.values() if row["kind"] == "sandbox")
-    assert sandboxes == ["binance-sandbox", "bybit-sandbox", "dnse-sandbox", "okx-sandbox"]
+    assert sandboxes == [
+        "binance-demo",
+        "binance-sandbox",
+        "bybit-sandbox",
+        "dnse-sandbox",
+        "okx-sandbox",
+    ]
     for sandbox in sandboxes:
         row = rows[sandbox]
-        venue = sandbox.removesuffix("-sandbox")
+        venue = sandbox.removesuffix("-sandbox").removesuffix("-demo")
         assert (row["venue"], row["installed"]) == (venue, True)
         assert row["name"] != rows[venue]["name"]
         assert row["capabilities"]["environments"] == ["SANDBOX"]

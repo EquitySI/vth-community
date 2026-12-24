@@ -58,6 +58,6 @@ engine cannot be recalled by this package.
 
 ## Documentation
 
-- [`NOTES.md`](NOTES.md): the rule, its parameters, arithmetic and failure modes.
-- [`AGENTS.md`](AGENTS.md): the rules for a change here.
-- [`CHANGELOG.md`](CHANGELOG.md): release notes.
+- [`NOTES.md`](../NOTES.md): the rule, its parameters, arithmetic and failure modes.
+- [`AGENTS.md`](../AGENTS.md): the rules for a change here.
+- [`CHANGELOG.md`](../CHANGELOG.md): release notes.

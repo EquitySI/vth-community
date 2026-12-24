@@ -1,6 +1,6 @@
 """Helpers that turn a connector class into a ``ConnectorContract`` test class.
 
-A venue ships ``vector_trading_connectors/<venue>/testing.py`` with a ``ContractCase`` subclass of
+A venue ships ``src/vector_trading_connectors/<venue>/testing.py`` with a ``ContractCase`` subclass of
 ``ConnectorContract`` (credentials, answers, fixture transport). The package tests discover the
 venue through the entry point and run that class; this module also builds cases over the core
 fake connectors, which the mutation test uses to prove the harness can fail.

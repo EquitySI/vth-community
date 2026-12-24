@@ -10,8 +10,7 @@ code is in ``src/``, and its version is written once, in its manifest:
 * ``dataset``: ``src/dataset.json`` (a recipe), or a Python source package;
 * ``connector``, ``execution``: a Python package (``pyproject.toml``, ``src/``, ``tests/``).
 
-A version is a release, one commit on ``main``, and no folder is named after one. The two entries of
-``FORMER`` still have such a folder, and it is read where it is (``home``).
+A version is a release, one commit on ``main``, and no folder is named after one.
 
 A template is ``_template/<kind>/``, an entry of the example identity of ``TEMPLATES``; the core
 skips the placeholder rule under a path part named ``_template``.
@@ -51,8 +50,6 @@ PROJECT: Final = "pyproject.toml"
 LISTING: Final = "README.md"
 #: The one version of a built-in profile (it has no manifest of its own).
 BUILT_IN_VERSION: Final = "1.0.0"
-#: The entries whose code is still in a folder named after its version, until #41 moves them.
-FORMER: Final = ("connector/equitysi/connectors", "execution/equitysi/iceberg")
 
 TEMPLATE_DIR: Final = "_template"
 #: The example identity each template is written for: (owner, name). `make new` replaces every
@@ -261,13 +258,8 @@ def every_entry(root: Path = ROOT) -> list[Entry]:
 
 
 def home(entry: Entry, root: Path = ROOT) -> Path:
-    """The folder that holds the entry's ``pyproject.toml`` or ``src/``: the entry itself, or, for
-    an entry of ``FORMER``, its newest version folder."""
-    folder = root / entry.path
-    if entry.path in FORMER and folder.is_dir():
-        found = [p for p in folder.iterdir() if is_version(p.name) and (p / PROJECT).is_file()]
-        return max(found, key=lambda p: version_key(p.name), default=folder)
-    return folder
+    """The folder that holds the entry's ``pyproject.toml`` or ``src/``: the entry itself."""
+    return root / entry.path
 
 
 def is_package(entry: Entry, root: Path = ROOT) -> bool:
@@ -383,24 +375,18 @@ def _copy(source: Path, target: Path) -> None:
 def stage(entry: Entry, root: Path, scratch: Path) -> Path:
     """The folder the core checks for ``entry``: a copy under ``scratch`` of the files git
     publishes, as they are, in ``<kind>/<owner>/<name>`` (``<kind>/<owner>.<name>`` for a package).
-    A template's copy sits under ``<scratch>/_template/`` (the placeholder rule is skipped there).
-    For an entry of ``FORMER`` the files of its version folder are at the root of the copy, with
-    the entry's own files (``README.md``, ``assets/``) over them."""
+    A template's copy sits under ``<scratch>/_template/`` (the placeholder rule is skipped
+    there)."""
     base = scratch / TEMPLATE_DIR if entry.template else scratch
     if is_package(entry, root):
         copy = base / entry.kind / f"{entry.owner}.{entry.name}"
     else:
         copy = base / entry.kind / entry.owner / entry.name
-    folder, code = root / entry.path, home(entry, root)
+    folder = home(entry, root)
     files = _files(entry, root)
-    chosen = {rel: rel for rel in files}
-    if code != folder:
-        inside = f"{code.name}/"
-        chosen = {r[len(inside) :]: r for r in files if r.startswith(inside)}
-        chosen |= {r: r for r in files if not is_version(r.split("/", 1)[0])}
     if copy.exists():
         shutil.rmtree(copy)
     copy.mkdir(parents=True)
-    for target, source in sorted(chosen.items()):
-        _copy(folder / source, copy / target)
+    for path in sorted(files):
+        _copy(folder / path, copy / path)
     return copy

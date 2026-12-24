@@ -20,10 +20,7 @@ that changed. This script adds what only this repository can show (Spec 41 secti
   owner, a former name another entry has, or a repository of another owner is refused before the
   merge. Two owners may use one name;
 * **with ``--base REF``** (a pull request): ``index.json`` keeps its schema and every line of the
-  base and changes only ``yanked`` (the generator writes everything else, on ``main``). Until #41
-  one more edit is allowed: the version 2 catalog of the base becomes version 3 with the commit of
-  each release added and nothing else. No file in the version folder of an entry of ``FORMER``
-  changes: the core compares only its ``src/``, and one of them has none;
+  base and changes only ``yanked`` (the generator writes everything else, on ``main``);
 * **with ``--author LOGIN``** too: every changed path belongs to the author. A path under
   ``<kind>/<owner>`` (and a line of ``index.json`` of that owner) belongs to that owner; a path
   under ``equitysi`` and every other path of the repository (``.github/``, ``scripts/``,
@@ -37,7 +34,6 @@ when not (one line per problem), 2 on a usage error.
 from __future__ import annotations
 
 import argparse
-import copy
 import json
 import sys
 from datetime import UTC, datetime
@@ -57,26 +53,22 @@ from build_catalog import (
     trees,
 )
 from entries import (
-    FORMER,
     KINDS,
     LISTING,
     ROOT,
-    Entry,
     Failed,
     Tree,
     WorkTree,
     built_in_profile,
     check_ref,
     git,
-    is_version,
     ref_exists,
     repeats_owner,
-    version_of,
 )
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
-from vector_trading.extensions.catalog import CATALOG_SCHEMA_V2, CATALOG_SCHEMA_V3, version_key
+from vector_trading.extensions.catalog import CATALOG_SCHEMA_V3, version_key
 from vector_trading.extensions.contracts import CATALOG_PATH, FILE_MAX_BYTES
 from vector_trading.extensions.rules import PLACEHOLDER_MARK
 
@@ -165,7 +157,7 @@ def _built_in(work: Tree, line: dict[str, Any]) -> list[str]:
 # ---------------------------------------------------------------------------------- entries
 
 
-def check_entries(repo: Path, work: Tree, document: dict[str, Any] | None) -> list[str]:
+def check_entries(work: Tree, document: dict[str, Any] | None) -> list[str]:
     """Every rule of the entry folders; ``document`` is the catalog, when it could be read."""
     found, stray = discover(work)
     out = [f"{path}: a file outside any entry folder <kind>/<owner>/<name>/." for path in stray]
@@ -179,8 +171,8 @@ def check_entries(repo: Path, work: Tree, document: dict[str, Any] | None) -> li
                 "name once."
             )
         problems = [*item.problems, *_name(item)] or [
-            *_version(repo, item, lines.get(item.path, {})),
-            *_entry_files(repo, work, item),
+            *_version(item, lines.get(item.path, {})),
+            *_entry_files(work, item),
         ]
         out.extend(problems)
     mark = PLACEHOLDER_MARK.encode()
@@ -209,16 +201,9 @@ def _name(item: Found) -> list[str]:
     return []
 
 
-def _stated(repo: Path, item: Found) -> str | None:
-    """The version the entry states; an entry of ``FORMER`` states it in its version folder."""
-    if item.version is None and item.path in FORMER:
-        return version_of(Entry(item.kind, item.path, item.owner, item.name), repo)
-    return item.version
-
-
-def _version(repo: Path, item: Found, line: dict[str, Any]) -> list[str]:
+def _version(item: Found, line: dict[str, Any]) -> list[str]:
     """The entry states a version, and one that is not listed is higher than every listed one."""
-    stated = _stated(repo, item)
+    stated = item.version
     if stated is None:
         either = " (or pyproject.toml)" if item.manifest.endswith("dataset.json") else ""
         return [f"{item.path}: {item.manifest}{either} is missing or states no version."]
@@ -232,8 +217,8 @@ def _version(repo: Path, item: Found, line: dict[str, Any]) -> list[str]:
     ]
 
 
-def _entry_files(repo: Path, work: Tree, item: Found) -> list[str]:
-    stated = _stated(repo, item)
+def _entry_files(work: Tree, item: Found) -> list[str]:
+    stated = item.version
     files = work.under(item.path)
     if stated is None:
         return []
@@ -273,37 +258,12 @@ def _lines(document: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     return {show_key(line_key(x)): x for x in found if isinstance(x, dict)}
 
 
-def _without_commits(document: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
-    """The version 3 catalog ``document`` as the version 2 catalog ``base`` it was made from: its
-    schema and its revision, and no commit where a version of ``base`` has none."""
-    out = copy.deepcopy(document)
-    out["schema"] = base["schema"]
-    if out.get("revision") == base["revision"] + 1:
-        out["revision"] = base["revision"]
-    before = _lines(base)
-    for key, line in _lines(out).items():
-        old = {v.get("version"): v for v in before.get(key, {}).get("versions", [])}
-        for version in line.get("versions", []):
-            if "folder" in version and "commit" not in old.get(version.get("version"), version):
-                version.pop("commit", None)
-    return out
-
-
 def catalog_edits(base: dict[str, Any] | None, head: dict[str, Any]) -> list[str]:
     """A pull request changes ``index.json`` only to flip ``yanked``: every other change is the
-    generator's, on ``main``. Until #41 a version 2 catalog may also become version 3, unchanged
-    but for the commit of each release (``check_catalog`` proves those commits)."""
+    generator's, on ``main``."""
     if base is None:
         return []
     out: list[str] = []
-    if (base.get("schema"), head.get("schema")) == (CATALOG_SCHEMA_V2, CATALOG_SCHEMA_V3):
-        if _without_commits(head, base) == base:
-            return []
-        head = _without_commits(head, base)
-        out.append(
-            f"{CATALOG_PATH}: the change to version 3 may only add the commit of each release and "
-            "one to revision."
-        )
     for key in ("schema", "revision", "generated_at"):
         if key in base and base.get(key) != head.get(key):
             out.append(f"{CATALOG_PATH}: {key} was edited; only the catalog workflow writes it.")
@@ -342,21 +302,6 @@ def changed_paths(repo: Path, base: str) -> list[tuple[str, str]]:
     listed = git(repo, "diff", "--name-status", "--no-renames", "-z", merge_base, "HEAD").stdout
     parts = [p.decode("utf-8", "surrogateescape") for p in listed.split(b"\0") if p]
     return [(parts[n], parts[n + 1]) for n in range(0, len(parts) - 1, 2)]
-
-
-def former_edits(base_tree: Tree, changed: list[tuple[str, str]]) -> list[str]:
-    """No file in a version folder of an entry of ``FORMER`` that exists at the base changes. The
-    core's rule for a released version reads ``src/`` and the build tables; the connectors keep
-    their code beside ``pyproject.toml``, so this rule stands until #41 moves it."""
-    out: list[str] = []
-    for status, path in changed:
-        parts = path.split("/")
-        if "/".join(parts[:3]) not in FORMER or len(parts) < 5 or not is_version(parts[3]):
-            continue
-        folder = "/".join(parts[:4]) + "/"
-        if any(p.startswith(folder) for p in base_tree.paths):
-            out.append(f"{path}: the version in {folder} is released and never changes ({status}).")
-    return out
 
 
 def owner_of(path: str) -> str:
@@ -446,7 +391,7 @@ def validate(repo: Path, main_ref: str, base: str | None, author: str | None) ->
     work, at = WorkTree(repo), trees(repo)
     out, head_doc = check_catalog(repo, work, main_ref, at)
     readable = not out
-    broken = check_entries(repo, work, head_doc if readable else None)
+    broken = check_entries(work, head_doc if readable else None)
     if readable and not broken and head_doc is not None:
         broken = check_next(work, head_doc, at)
     out.extend(broken)
@@ -456,9 +401,8 @@ def validate(repo: Path, main_ref: str, base: str | None, author: str | None) ->
         base_doc = _catalog_at(repo, base)
         if head_doc is not None:  # else it is refused above, and there is nothing to compare
             out.extend(catalog_edits(base_doc, head_doc))
-        changed = changed_paths(repo, base)
-        out.extend(former_edits(Tree(repo, base), changed))
         if author is not None:
+            changed = changed_paths(repo, base)
             allowed = maintainers(repo, base, work)
             out.extend(authorship(author, changed, base_doc, head_doc or base_doc, allowed))
     return out

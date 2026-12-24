@@ -3,6 +3,12 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.1.1
+
+### Changed
+
+- The code moved to `src/`; it works as before.
+
 ## Unreleased
 
 ### Changed: live connectors serve only LIVE accounts (NEXT-13)

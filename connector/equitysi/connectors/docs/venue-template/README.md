@@ -13,7 +13,7 @@ python scripts/render_venue_template.py --mode live --venue <id> --out /tmp/<id>
 `--mode live` emits one self-contained half that declares `environments=(LIVE,)`, imports the
 core `<V>Base` and the core `wire` mapping, keeps the base's complete `hosts` and
 `sandbox_headers` (C14), declares `base_urls[LIVE]` and `contract_revision = 2`. Copy the result
-into `vector_trading_connectors/<id>/`, then follow `docs/ADD_A_CONNECTOR.md`.
+into `src/vector_trading_connectors/<id>/`, then follow `docs/ADD_A_CONNECTOR.md`.
 
 The half's capabilities are the declaration in `venue.toml`'s `[capabilities]` table, including
 `supports_quote`: `true` when the venue publishes a touch that the core base serves with `quote()`,

@@ -68,11 +68,11 @@ matching engine cannot be recalled by this package. The dry-run gate, `live_enab
 
 ## Documentation
 
-- [`docs/ADD_A_CONNECTOR.md`](docs/ADD_A_CONNECTOR.md) — the live connector checklist and the C13/C14
+- [`docs/ADD_A_CONNECTOR.md`](ADD_A_CONNECTOR.md) — the live connector checklist and the C13/C14
   host and marker rules.
-- [`docs/SECURITY.md`](docs/SECURITY.md) — what a connector may store, log and send, and the
+- [`docs/SECURITY.md`](SECURITY.md) — what a connector may store, log and send, and the
   per-venue permission requirements.
-- [`docs/venue-template/`](docs/venue-template/) — a pointer to core's one template, used in the
+- [`docs/venue-template/`](venue-template/) — a pointer to core's one template, used in the
   `live` mode. This repository keeps no copy.
-- [`CHANGELOG.md`](CHANGELOG.md) — release notes.
-- [`AGENTS.md`](AGENTS.md) — the repository rules (the core is not edited here).
+- [`CHANGELOG.md`](../CHANGELOG.md) — release notes.
+- [`AGENTS.md`](../AGENTS.md) — the repository rules (the core is not edited here).
