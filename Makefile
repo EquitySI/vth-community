@@ -13,11 +13,16 @@ CORE_REVISION := $(shell cat CORE_REVISION)
 # Every tool `make check-all` needs: the core, pytest and jsdom for the page mock host.
 install: install-core install-js
 
+# pip clones and builds the core in a folder on disk, not in /tmp, and the folder goes when the run
+# ends: ~/.cache/vth-community/install-tmp, or VTH_INSTALL_TMPDIR=<folder> (scripts/install_core.py).
+# `exec` lets a signal that make passes on reach the script and not a shell in between.
+PIP_ON_DISK = $(PYTHON) scripts/install_core.py $(PYTHON) -m pip
+
 install-core:
 ifdef VT_CORE_PATH
-	$(PYTHON) -m pip install -e "$(VT_CORE_PATH)" "pytest>=8"
+	exec $(PIP_ON_DISK) install -e "$(VT_CORE_PATH)" "pytest>=8"
 else
-	GIT_TERMINAL_PROMPT=0 $(PYTHON) -m pip install "vector-trading @ git+https://github.com/EquitySI/vth@$(CORE_REVISION)" "pytest>=8"
+	exec env GIT_TERMINAL_PROMPT=0 $(PIP_ON_DISK) install "vector-trading @ git+https://github.com/EquitySI/vth@$(CORE_REVISION)" "pytest>=8"
 endif
 
 # jsdom at the version scripts/js-host/package-lock.json pins, with no install script run.
