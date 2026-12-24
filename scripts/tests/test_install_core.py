@@ -137,7 +137,8 @@ def machine(tmp_path: Path) -> Iterator[Machine]:
             run.kill(signal.SIGKILL)
         except ProcessLookupError:
             pass
-        run.end()
+        if run.process.stdout is not None and not run.process.stdout.closed:
+            run.end()
 
 
 def test_pip_gets_a_folder_on_disk_and_it_goes(machine: Machine) -> None:
@@ -205,6 +206,21 @@ def test_a_term_to_make_alone_ends_the_build_too(machine: Machine) -> None:
     run.end()
     assert run.process.returncode != 0
     assert machine.left() == []
+    assert not running(build)
+
+
+@pytest.mark.parametrize("closed", [False, True], ids=["output open", "output closed"])
+def test_a_kill_of_make_alone_ends_the_run(machine: Machine, closed: bool) -> None:
+    """Not every `timeout --signal=KILL` reaches the process group."""
+    run = machine.start(hold=True)
+    build = run.build
+    if closed:
+        assert run.process.stdout is not None
+        run.process.stdout.close()
+    run.process.kill()
+    run.process.wait()
+    assert closed or "the caller is gone" in run.end()
+    until(lambda: machine.left() == [], "the folder is removed")
     assert not running(build)
 
 

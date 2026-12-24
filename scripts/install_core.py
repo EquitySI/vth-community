@@ -8,8 +8,10 @@ gets it as `TMPDIR`. The parent is `VTH_INSTALL_TMPDIR`, else
 `$XDG_CACHE_HOME/vth-community/install-tmp`, else `~/.cache/vth-community/install-tmp`. The
 caller's `TMPDIR` is not used: coding tools set it to a folder below `/tmp`.
 
-The folder is removed when the command ends, and on INT, TERM and HUP. After a KILL it stays, and
-the next run removes it. A run holds a lock (`flock`) on its folder, and so does its command; the
+The folder is removed when the command ends, and on INT, TERM and HUP. When only the parent
+(`make`) is killed, as some `timeout` commands do, the run stops as on a TERM, so that no build goes
+on with nobody waiting for it. After a KILL of this script the folder stays, and the next run
+removes it. A run holds a lock (`flock`) on its folder, and so does its command; the
 system ends the lock with them, so a free lock means a dead run, whatever its process id is now.
 
 Exit: the command's own code, 128 + the signal's number when a signal ended it, 2 on a usage error
@@ -39,7 +41,9 @@ GRACE: Final = 5.0
 
 
 def say(text: str) -> None:
-    print(f"install_core: {text}", file=sys.stderr, flush=True)
+    # A caller that is gone may have closed the pipe; the run still has to clean up.
+    with contextlib.suppress(OSError):
+        print(f"install_core: {text}", file=sys.stderr, flush=True)
 
 
 def parent_folder() -> Path:
@@ -150,6 +154,7 @@ def stop(child: subprocess.Popen[bytes], signum: int) -> None:
 
 def run(command: list[str], parent: Path) -> int:
     stopped: list[int] = []
+    caller = os.getppid()
 
     def note(signum: int, _frame: FrameType | None) -> None:
         stopped.append(signum)
@@ -167,6 +172,9 @@ def run(command: list[str], parent: Path) -> int:
             while child.poll() is None and not stopped:
                 with contextlib.suppress(subprocess.TimeoutExpired):
                     child.wait(timeout=0.2)
+                if os.getppid() != caller:
+                    say("the caller is gone: stopping")
+                    stopped.append(signal.SIGTERM)
             if stopped:
                 stop(child, stopped[0])
     if stopped:
