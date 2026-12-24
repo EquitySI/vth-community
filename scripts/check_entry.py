@@ -5,26 +5,27 @@
     python scripts/check_entry.py --all                                          # every entry
 
 For each entry it runs the core checker (`python -m vector_trading.extensions.check`: the listing,
-the manifest, the Python-only rule, the syntax, the contract, hard-coded hosts and secrets), then,
-unless `--static`, the entry's own tests (pytest for a package, `node --test` for a page) and,
-for a page, every version in the mock host (scripts/js-host/host.mjs, jsdom, offline; a worker
-version has no page: the core checker runs it in its own worker mock host). A template
-(`_template/<kind>`) is checked as the entry of its example identity, where the placeholder rule
-does not apply; an entry made from it fails that rule until every placeholder is replaced.
+the manifest, a released version that changed, the Python-only rule, the syntax, the contract,
+hard-coded hosts and secrets), then, unless `--static`, the entry's own tests (pytest for a
+package, `node --test` for a page) and, for a page, its `src/` in the mock host
+(scripts/js-host/host.mjs, jsdom, offline; a worker has no page: the core checker runs it in its own
+worker mock host). A template (`_template/<kind>`) is checked as the entry of its example identity,
+where the placeholder rule does not apply; an entry made from it fails that rule until every
+placeholder is replaced.
 
-A package entry (a connector, an execution algorithm, a dataset source) is checked in the form the
-core checker reads a package (scripts/entries.py `stage`): the entry itself when its code is in
-`src/`, else one version folder at a time, with the entry's `README.md` and `assets/` over it. A
-page, profile or recipe with `src/` goes through the bridge of scripts/entries.py: the core checker
-reads a version folder, so the scratch copy, and only it, has one.
+A version is a release: when `index.json` lists the version the manifest states, the code must equal
+the listed commit, which is read from this clone (it needs the full history). With `--repository
+DIR` the entry is the root of a plugin's own repository, `DIR`: its releases are the tags
+`v<version>` there, and no catalog is read.
 
-The legacy packages (vector_trading_connectors, vth_data_*) are judged by the core checker like
-any entry; their tests run in their own gate (`make check-legacy`, which `make check-all` runs).
+The legacy packages (vector_trading_connectors, equitysi.iceberg, vth_data_*) are judged by the core
+checker like any entry; their tests run in their own gate (`make check-legacy`, which `make
+check-all` runs).
 What the core still finds in them and no change of theirs can fix is a named exception in
 `KNOWN`, with its reason. Every entry is checked as git publishes it: a copy of the files git
 tracks or would track (caches and `*.egg-info` are ignored files).
 
-Exit 0 when nothing failed, 1 when something did, 2 on a usage error.
+Exit 0 when every check passed, 1 when one did not, 2 on a usage error.
 """
 
 from __future__ import annotations
@@ -32,7 +33,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -44,47 +44,35 @@ from pathlib import Path
 from typing import Final
 
 from entries import (
-    BUILT_IN_VERSION,
     KINDS,
     ROOT,
     Entry,
-    both_layouts,
     built_in,
     every_entry,
     git,
-    in_src,
     is_package,
-    is_version,
     kind_of,
     locate,
+    published,
     stage,
-    versions,
 )
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import check
-from vector_trading.extensions import entry as entries
-from vector_trading.extensions.check_syntax import yanked_folders
 from vector_trading.extensions.contracts import CATALOG_PATH, FORMER_KINDS
-from vector_trading.extensions.rules import Finding, form_of, rule
+from vector_trading.extensions.rules import Finding, rule
 from vector_trading.services.js_plugins import SHIM_SOURCE
 
 HOST: Final = ROOT / "scripts" / "js-host" / "host.mjs"
 #: The rule id of a mock-host finding: the core's CON-PLUGIN, whose static part (the setStatus
 #: calls in the code) the core checker runs; the mock host runs the page.
 HOST_RULE: Final = "CON-PLUGIN"
-#: The steps of the core checker a built-in profile runs: it has no version folder, so no
-#: manifest, syntax or contract of its own (the core's profile is checked in `_built_in`).
-BUILT_IN_STEPS: Final = ("entry", "hardcode", "secret")
-#: The week the core checker builds a profile's trading calendar for (check_contract).
-CALENDAR_WEEK: Final = ("2026-01-05", "2026-01-11")
 #: Paths whose change re-checks every template: the templates are the checker's own fixtures.
 CHECKER_PATHS: Final = ("_template/", "scripts/", "mk/", "CORE_REVISION", "Makefile")
 #: The named exceptions: findings of the core checker that no change of the entry may fix now,
 #: each a note, not a failure, with its reason. A line is (rule, file, start of the message, why);
-#: a package's files are named as the core reads them, from its version folder. They live here, in
-#: a file only the maintainers change, never in an entry. Remove a line once the entry or the core
-#: rule is fixed: `make check` then fails if the finding comes back.
-_YAHOO: Final = "yahoo-chart 1.0.0 is released and never changes; 1.0.1 fixes it"
+#: a file is named from the entry's folder (an entry of `FORMER`: from its version folder). They
+#: live here, in a file only the maintainers change, never in an entry. Remove a line once the entry
+#: or the core rule is fixed: `make check` then fails if the finding comes back.
 #: The money-path package: its files change only with their own replay tests and a maintainer's
 #: review (AGENTS.md), which this check does not replace.
 _MONEY: Final = "a money-path package, changed only with its replay tests and a maintainer's review"
@@ -99,23 +87,12 @@ def _known_lines(why: str, *items: tuple[str, str, str]) -> tuple[tuple[str, str
     return tuple((rule_id, path, start, why) for rule_id, path, start in items)
 
 
+#: The legacy package with an id of its own (`entry.legacy` names the other six). Its suite reads
+#: the installed package, which `make install-iceberg` makes, and the core refuses a copy of its
+#: code that lies beside an installed one.
+OWN_GATE: Final = ("execution/equitysi/iceberg",)
+
 KNOWN: Final = {
-    "page/equitysi/yahoo-chart": (
-        (
-            HOST_RULE,
-            "1.0.0/index.html",
-            "never called vth.ui.setStatus",
-            f"{_YAHOO}; it sets its status once a symbol is open, not on load",
-        ),
-        ("HC-ORDER", "1.0.0/main.js", "calls cancel()", f"{_YAHOO}; cancel is clearTimeout"),
-        ("HC-ORDER", "1.0.0/main.js", "calls submit()", f"{_YAHOO}; submit opens a symbol"),
-        (
-            "SEC-ENTROPY",
-            "1.0.0/tests/decoder.test.js",
-            "a high-entropy string CgdC",
-            f"{_YAHOO}; the string is a protobuf tick, not a secret",
-        ),
-    ),
     "connector/equitysi/connectors": (
         *_known_lines(
             _OLD_CI,
@@ -239,16 +216,6 @@ KNOWN: Final = {
         ),
     ),
 }
-#: Tests of a released version that reach outside the entry, into the repository it was
-#: released from: (the files not run, the test names skipped, why). The rest of its tests run.
-KNOWN_TESTS: Final = {
-    "page/equitysi/yahoo-chart": (
-        ("1.0.0/tests/manifest.test.js",),
-        ("the plugin and its README say the stream is unofficial",),
-        f"{_YAHOO}; these read vth-plugins' validate-manifest.js, validate-catalog.js and "
-        "plugins/README.md, which did not move (the core checker's manifest step checks it)",
-    ),
-}
 _TEST_TIMEOUT: Final = 600
 
 
@@ -257,6 +224,15 @@ class Result:
     entry: Entry
     failed: list[str]
     notes: list[str]
+
+
+@dataclass(frozen=True)
+class Clone:
+    """The clone whose releases an entry is compared with, and the entry's folder in it; both
+    ``None`` when there is none."""
+
+    root: Path | None
+    place: str | None
 
 
 def _env() -> dict[str, str]:
@@ -272,36 +248,6 @@ def _known(entry: Entry, found: Finding) -> str | None:
         if (found.rule, found.path) == (rule_id, path) and found.message.startswith(start):
             return why
     return None
-
-
-def _built_in(entry: Entry, folder: Path, market: str, static: bool, result: Result) -> None:
-    """A built-in profile: the listing with its one version and no ``profile.yaml``, and, unless
-    ``static``, the core's own profile of that ``market_id`` through the core's loader and trading
-    calendar (what the core checker's CON-PROFILE runs on a ``profile.yaml``)."""
-    files = {
-        p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob("*") if p.is_file()
-    }
-    try:
-        entries.check_entry("profile", files, (BUILT_IN_VERSION,), built_in=True, base=entry.path)
-    except ConfigError as exc:
-        result.failed.append(Finding("README.md", 0, "ENT-FILE", str(exc)).text())
-    if static:
-        return
-    from vector_trading import _core
-    from vector_trading.services.profiles import BUILTIN_DIR, parse_profile
-
-    path = BUILTIN_DIR / f"{market}.yaml"
-    try:
-        profile = parse_profile(path.read_text(encoding="utf-8"))
-        days = _core.TradingCalendar(profile).trading_days(*CALENDAR_WEEK)
-    except Exception as exc:  # the core's loader names every problem in its message
-        result.failed.append(f"CON-PROFILE built_in {market}: {type(exc).__name__}: {exc}"[:500])
-        return
-    if not days:
-        week = " to ".join(CALENDAR_WEEK)
-        result.failed.append(f"CON-PROFILE built_in {market}: has no trading day from {week}.")
-        return
-    result.notes.append(f"built in: the core's profile {market} (no profile.yaml in the entry).")
 
 
 @contextmanager
@@ -327,210 +273,129 @@ def _importable(entry: Entry, folder: Path) -> Iterator[None]:
 
 
 def _core(
-    entry: Entry,
-    folder: Path,
-    static: bool,
-    result: Result,
-    steps: tuple[str | None, ...] = (None,),
-    catalog: Path | None = None,
-    label: str = "",
-) -> None:
+    entry: Entry, folder: Path, static: bool, result: Result, catalog: Path | None, clone: Clone
+) -> bool:
+    """The core checker over the copy ``folder``; whether the entry may run (its version is not
+    yanked and the checker could read it)."""
     try:
         with _importable(entry, folder):
-            reports = [
-                check.run(entry.kind, folder, static=static, only=step, catalog=catalog)
-                for step in steps
-            ]
+            report = check.run(
+                entry.kind, folder, static=static, catalog=catalog, repository=clone.root,
+                place=clone.place,
+            )  # fmt: skip
     except ConfigError as exc:
-        result.failed.append(f"error: {label}{exc}")
-        return
-    report = check.Report(tuple(f for r in reports for f in r.findings))
+        result.failed.append(f"error: {exc}")
+        return False
     for found in report.findings:
         why = _known(entry, found)
         if why is not None:
-            result.notes.append(f"known ({why}): {label}{found.text()}")
+            result.notes.append(f"known ({why}): {found.text()}")
         elif rule(found.rule).level == "fail":
-            result.failed.append(f"{label}{found.text()}")
+            result.failed.append(found.text())
         else:
-            result.notes.append(f"warning: {label}{found.text()}")
+            result.notes.append(f"warning: {found.text()}")
+    if report.skipped:
+        result.notes.append(
+            f"yanked, only the secret scan read it, not run: {', '.join(report.skipped)}."
+        )
+    elif report.not_compared is not None:
+        result.notes.append(f"not compared with a release: {report.not_compared}.")
+    return not report.skipped
 
 
-def _catalog_yanked(entry: Entry, catalog: Path | None) -> set[str]:
-    """The versions of a package entry the catalog marks yanked (a version 2 line only: a
-    version 1 package line has no version folder)."""
-    if catalog is None:
-        return set()
-    try:
-        document = json.loads(catalog.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return set()
-    out: set[str] = set()
-    for line in document.get("entries", []) if isinstance(document, dict) else []:
-        if not isinstance(line, dict):
-            continue
-        if (line.get("kind"), line.get("owner"), line.get("name")) != (
-            entry.kind, entry.owner, entry.name,
-        ):  # fmt: skip
-            continue
-        for item in line.get("versions", []):
-            if isinstance(item, dict) and item.get("yanked") is True:
-                out.add(str(item.get("version")))
-    return out
-
-
-def _yanked(entry: Entry, folder: Path, catalog: Path | None) -> tuple[str, ...]:
-    """The version folders of a copy entry the catalog marks yanked (none when there is no
-    catalog, or it cannot be read: the core checker reports that)."""
-    if catalog is None:
-        return ()
-    try:
-        return yanked_folders(form_of(entry.kind, package=False), folder, (), catalog)
-    except ConfigError:
-        return ()
-
-
-def _run_tests(command: list[str], folder: Path, result: Result, label: str = "") -> None:
+def _run_tests(command: list[str], folder: Path, result: Result) -> None:
     done = subprocess.run(
         command, cwd=folder, env=_env(), capture_output=True, text=True, timeout=_TEST_TIMEOUT
     )
     lines = (done.stdout + done.stderr).strip().splitlines()
     if done.returncode != 0:
         result.failed.append(
-            f"TESTS {label}{' '.join(command[-4:])} failed:\n    " + "\n    ".join(lines[-30:])
+            f"TESTS {' '.join(command[-4:])} failed:\n    " + "\n    ".join(lines[-30:])
         )
     elif lines:
         summary = next((line for line in reversed(lines) if "pass" in line), lines[-1])
-        result.notes.append(f"tests {label}{summary.strip('=ℹ ')}")
+        result.notes.append(f"tests {summary.strip('=ℹ ')}")
 
 
-def _page_tests(entry: Entry, folder: Path, result: Result, yanked: tuple[str, ...]) -> None:
-    """node's runner over every `*.test.js` of a page (`tests/` or a version's own
-    `<version>/tests/`), but those of a yanked version."""
-    if not any(folder.rglob("*.test.js")):
-        return
-    command = ["node", "--test"]
-    files: tuple[str, ...] = ()
-    if entry.path in KNOWN_TESTS:
-        files, names, why = KNOWN_TESTS[entry.path]
-        for name in names:
-            command.append(f"--test-skip-pattern=^{re.escape(name)}$")
-        result.notes.append(f"known ({why}): not run: {', '.join([*files, *names])}")
-    tests = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*.test.js"))
-    kept = [p for p in tests if p not in files and p.split("/", 1)[0] not in yanked]
-    if not kept:
-        return
-    if len(kept) < len(tests):
-        command += kept
-    _run_tests(command, folder, result)
-
-
-def _worker(version: Path) -> bool:
-    """Whether the manifest of a version folder says `runtime: worker` (Spec 41 section 8.8)."""
+def _worker(source: Path) -> bool:
+    """Whether the manifest in a page's ``src/`` says `runtime: worker` (Spec 41 section 8.8)."""
     try:
-        manifest = json.loads((version / "vth-plugin.json").read_text(encoding="utf-8"))
+        manifest = json.loads((source / "vth-plugin.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     return isinstance(manifest, dict) and manifest.get("runtime") == "worker"
 
 
-def _host(
-    entry: Entry, folder: Path, shim: Path, result: Result, yanked: tuple[str, ...] = ()
-) -> None:
+def _host(entry: Entry, folder: Path, shim: Path, result: Result) -> None:
+    """The page of ``folder`` in the mock host; not a worker, which has no page (the core checker's
+    contract step ran it), nor a page without a manifest (the core checker reported it)."""
     if not (HOST.parent / "node_modules" / "jsdom").is_dir():
         result.failed.append("error: the mock host needs jsdom: run `make install-js` first.")
         return
-    found = sorted(
-        p
-        for p in folder.iterdir()
-        if is_version(p.name) and (p / "vth-plugin.json").is_file() and p.name not in yanked
-    )
-    for version in found:
-        if _worker(version):
-            continue  # no page: the core checker's contract step ran it in its worker mock host
-        done = subprocess.run(
-            ["node", str(HOST), "--dir", str(version), "--shim", str(shim)],
-            capture_output=True,
-            text=True,
-            timeout=_TEST_TIMEOUT,
-            env=_env(),
-        )
-        if done.returncode not in (0, 1):
-            result.failed.append(f"error: the mock host stopped: {done.stderr.strip()[-500:]}")
-            continue
-        for line in done.stdout.splitlines():
-            item = json.loads(line)
-            finding = Finding(item["path"], int(item["line"]), HOST_RULE, item["message"])
-            why = _known(entry, finding)
-            if why is None:
-                result.failed.append(finding.text())
-            else:
-                result.notes.append(f"known ({why}): {finding.text()}")
-
-
-def _check_package(
-    entry: Entry, root: Path, scratch: Path, static: bool, result: Result, catalog: Path | None
-) -> None:
-    """Every version of a package entry, but a yanked one, each in the core's package form;
-    its tests with pytest (a legacy package's run in its own gate)."""
-    found = versions(root / entry.path)
-    if not found:
-        result.failed.append(
-            "MAN-PARSE .:0 no package: pyproject.toml beside src/ and a `changelog` note for its "
-            "version in README.md are needed."
-        )
+    source = folder / "src"
+    if not (source / "vth-plugin.json").is_file() or _worker(source):
         return
-    yanked = _catalog_yanked(entry, catalog)
-    if yanked:
-        result.notes.append(f"yanked, not checked: {', '.join(sorted(yanked))}.")
-    for version in found:
-        if version in yanked:
-            continue
-        label = f"{version}: " if len(found) > 1 else ""
-        folder = stage(entry, root, scratch, version)
-        _core(entry, folder, static, result, label=label)
-        if static or entry.legacy is not None:
-            continue
-        if (folder / "tests").is_dir():
-            command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-            _run_tests(command, folder, result, label)
-    if entry.legacy is not None and not static:
+    done = subprocess.run(
+        ["node", str(HOST), "--dir", str(source), "--shim", str(shim)],
+        capture_output=True,
+        text=True,
+        timeout=_TEST_TIMEOUT,
+        env=_env(),
+    )
+    if done.returncode not in (0, 1):
+        result.failed.append(f"error: the mock host stopped: {done.stderr.strip()[-500:]}")
+        return
+    for line in done.stdout.splitlines():
+        item = json.loads(line)
+        finding = Finding(item["path"], int(item["line"]), HOST_RULE, item["message"])
+        why = _known(entry, finding)
+        if why is None:
+            result.failed.append(finding.text())
+        else:
+            result.notes.append(f"known ({why}): {finding.text()}")
+
+
+def _clone(entry: Entry, root: Path, repository: Path | None) -> Clone:
+    """Where the releases of ``entry`` are: the plugin's own ``repository``, else ``root`` when it
+    is the top of a git clone. A template is never released."""
+    if repository is not None:
+        return Clone(repository, "")
+    if entry.template or published(root, entry.path) is None:
+        return Clone(None, None)
+    return Clone(root, entry.path)
+
+
+def check_one(
+    entry: Entry, root: Path, scratch: Path, static: bool, repository: Path | None = None
+) -> Result:
+    """Every check of one entry; it is checked in a copy under ``scratch``."""
+    result = Result(entry, [], [])
+    listed = repository is None and (root / CATALOG_PATH).is_file()
+    catalog = root / CATALOG_PATH if listed else None
+    folder = stage(entry, root, scratch)
+    runs = _core(entry, folder, static, result, catalog, _clone(entry, root, repository))
+    market = built_in(entry)
+    if market is not None:
+        result.notes.append(
+            f"built in: the core's profile {market} (no profile.yaml in the entry)."
+        )
+    if static or not runs:
+        return result
+    if entry.legacy is not None or entry.path in OWN_GATE:
         result.notes.append(
             "a legacy package: its own gate (`make check-legacy`, in `make check-all`) runs its "
             "lint, types and tests."
         )
-
-
-def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
-    """Every check of one entry; it is checked in a copy under ``scratch``."""
-    result = Result(entry, [], [])
-    mixed = both_layouts(root / entry.path)
-    if mixed is not None:
-        result.failed.append(mixed)
-        return result
-    catalog = root / CATALOG_PATH if (root / CATALOG_PATH).is_file() else None
-    if is_package(entry, root / entry.path):
-        _check_package(entry, root, scratch, static, result, catalog)
-        return result
-    folder = stage(entry, root, scratch)
-    market = built_in(entry, root)
-    if market is not None:
-        _core(entry, folder, static, result, BUILT_IN_STEPS, catalog)
-        _built_in(entry, folder, market, static, result)
-        return result
-    _core(entry, folder, static, result, catalog=catalog)
-    yanked = _yanked(entry, folder, catalog)
-    if yanked:
-        result.notes.append(f"yanked, not run: {', '.join(yanked)}.")
-    if entry.kind == "page" and not static:
-        _page_tests(entry, folder, result, yanked)
+    elif is_package(entry, root):
+        if (folder / "tests").is_dir():
+            command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+            _run_tests(command, folder, result)
+    elif entry.kind == "page":
+        if any(folder.rglob("*.test.js")):
+            _run_tests(["node", "--test"], folder, result)
         shim = scratch / "vth-shim.js"
         shim.write_text(SHIM_SOURCE, encoding="utf-8")
-        _host(entry, folder, shim, result, yanked)
-    if in_src(root / entry.path):  # the bridge: where a finding's file really is
-        for version in versions(root / entry.path):
-            if any(f" {version}/" in line for line in result.failed):
-                note = f"{version}/ above is src/ here: only the checker's copy has it."
-                result.notes.append(note)
+        _host(entry, folder, shim, result)
     return result
 
 
@@ -581,7 +446,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--type", choices=(*KINDS, *FORMER_KINDS), dest="type_")
     parser.add_argument("--static", action="store_true", help="Run no author code.")
     parser.add_argument("--repo", type=Path, default=ROOT)
+    parser.add_argument(
+        "--repository", type=Path, metavar="DIR",
+        help="With --entry: the plugin's own repository, whose tags are its releases.",
+    )  # fmt: skip
     args = parser.parse_args(argv)
+    if args.repository is not None and args.entry is None:
+        parser.error("--repository needs --entry.")
     root: Path = args.repo.resolve()
     try:
         if args.entry is not None:
@@ -601,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:
     failures = 0
     with tempfile.TemporaryDirectory(prefix="vth-community-check-") as scratch:
         for entry in targets:
-            result = check_one(entry, root, Path(scratch), args.static)
+            result = check_one(entry, root, Path(scratch), args.static, args.repository)
             state = "FAIL" if result.failed else "ok"
             sys.stdout.write(f"{state:4} {entry.path} ({entry.kind})\n")
             for line in [*result.failed, *result.notes]:

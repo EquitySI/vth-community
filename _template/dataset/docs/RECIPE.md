@@ -5,7 +5,8 @@ A dataset that a built-in source can download needs no code. Its `src/` holds on
 
 ```json
 {
-  "schema": "vth.dataset.v1",
+  "schema": "vth.dataset.v2",
+  "version": "1.0.0",
   "requests": [
     {
       "source": "binance",
@@ -23,6 +24,5 @@ A dataset that a built-in source can download needs no code. Its `src/` holds on
 - At most 4 requests and 200 symbols. It holds no data, only the recipe; vth downloads on the
   user's machine.
 - `hosts` names every URL the requests reach, and `sends` what leaves the machine.
-- To make a recipe from this template, delete `pyproject.toml`, `tests/` and the package in
-  `src/`, write `src/dataset.json`, and note `"1.0.0"` in the README's `changelog`: the newest note
-  is the version.
+- To make a recipe from this template, delete `pyproject.toml`, `tests/` and the package in `src/`,
+  write `src/dataset.json`, and note its version in the README's `changelog`.

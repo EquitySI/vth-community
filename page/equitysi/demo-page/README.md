@@ -6,6 +6,7 @@ tags: [vth-community, chart, demo]
 license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 changelog:
+  "1.0.1": "The code moved to `src/`; it works as before."
   "1.0.0": "The first version."
 ---
 
@@ -15,6 +16,8 @@ sandboxed frame.
 It lists the datasets on your machine through the host (`vth.market.datasets`, permission
 `market.read`), and for the one you pick it draws the last closes of its first symbol as a line
 (`vth.market.history`). It reports its status to the host once it has drawn.
+
+![The demo page: the made-up daily closes of the symbol DEMO of the demo dataset, drawn as a line](assets/shot-1.webp)
 
 Hosts and what it sends: none. Its manifest's `connect` is empty, so the frame's policy blocks
 every request; it reads only what the host gives it.

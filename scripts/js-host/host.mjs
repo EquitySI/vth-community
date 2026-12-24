@@ -1,8 +1,8 @@
-// The mock host of the community checker (Spec 41 section 17, step 4 for a JS plugin): it opens one
-// version folder of a plugin in jsdom, offline, with the host's own shim (window.vth over
+// The mock host of the community checker (Spec 41 section 17, step 4 for a JS plugin): it opens the
+// src folder of a plugin in jsdom, offline, with the host's own shim (window.vth over
 // postMessage), answers host API 1 from fixtures, and reports what a real host would refuse.
 //
-//   node scripts/js-host/host.mjs --dir <page/<owner>/<name>/<version>> --shim <shim.js> [--ms 2000]
+//   node scripts/js-host/host.mjs --dir <page/<owner>/<name>/src> --shim <shim.js> [--ms 2000]
 //
 // It asserts: the page renders without an uncaught error within the time; it calls
 // vth.ui.setStatus with a valid state; it calls only the host methods its permissions open; and it
@@ -85,11 +85,10 @@ function browser(win) {
 function main() {
   const options = args(process.argv.slice(2));
   if (options === null) {
-    process.stderr.write("usage: host.mjs --dir <version folder> --shim <shim.js> [--ms 2000]\n");
+    process.stderr.write("usage: host.mjs --dir <the page's src folder> --shim <shim.js> [--ms 2000]\n");
     return 2;
   }
   const dir = path.resolve(options.dir);
-  const version = path.basename(dir);
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, "vth-plugin.json"), "utf8"));
   const permissions = new Set(manifest.permissions ?? []);
   const connect = new Set(manifest.connect ?? []);
@@ -100,7 +99,7 @@ function main() {
     const key = `${file}\u0000${message}`;
     if (!seen.has(key)) {
       seen.add(key);
-      findings.push({ path: `${version}/${file}`, line: 0, message });
+      findings.push({ path: `src/${file}`, line: 0, message });
     }
   };
   const status = [];

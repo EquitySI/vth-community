@@ -1,0 +1,17 @@
+{
+  "schema": "vth.dataset.v2",
+  "version": "1.0.0",
+  "requests": [
+    {
+      "source": "dnse",
+      "market": "hose",
+      "interval": "1d",
+      "group": "VN30",
+      "start": "2015-01-01"
+    }
+  ],
+  "hosts": [
+    "https://api.dnse.com.vn"
+  ],
+  "sends": "The symbols, the interval and the date range, to the DNSE price board's chart API."
+}

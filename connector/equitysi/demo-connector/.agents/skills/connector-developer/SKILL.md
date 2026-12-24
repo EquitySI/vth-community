@@ -20,9 +20,9 @@ after the repository's checks pass.
 
 ## The contract
 
-Files: `0.1.0/pyproject.toml` (`[tool.vth] kind = "connector"`, `hosts`, `sends`, `credentials`, one
-entry point in `vector_trading.connectors`), `0.1.0/src/vth/community_<owner_>/<name_>/__init__.py`,
-`0.1.0/tests/test_contract.py`.
+Files: `pyproject.toml` (`[tool.vth] kind = "connector"`, `hosts`, `sends`, `credentials`, one
+entry point in `vector_trading.connectors`), `src/vth/community_<owner_>/<name_>/__init__.py`,
+`tests/test_contract.py`.
 
 - A connector class with `id`, `name`, `version`, `description`, `contract_revision = 2`,
   `capabilities`, and `hosts` and `base_urls` per `Environment`.
@@ -34,18 +34,25 @@ entry point in `vector_trading.connectors`), `0.1.0/src/vth/community_<owner_>/<
   through the core's `Http`.
 - Every base URL is on a host in `hosts`; any other host is refused. `credentials` names every field
   the connector asks the account for.
+- The connector id keeps your login in front: all installed plugins of a kind share one list. The
+  plugin's own name does not.
 
-Every entry also has `README.md`: YAML front matter (`kind`, `title`, a `summary` of 140
-characters at most, `tags`, `license`, `support_url`, a `changelog` note for every version, and an
-optional `cover` and `screenshots` in `assets/`, 1280x720) and a markdown description (no HTML,
-images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has the layout and
+The code is in `src/`, and no folder is named after a version: the version is a value in the
+manifest.
+
+Every entry also has `README.md`, the plugin's page in vth: YAML front matter (`kind`, `title`, a
+`summary` of 140 characters at most, `tags`, `license`, `support_url`, a `changelog` note for every
+version, and optional `cover` and `screenshots`, 1280x720) and markdown for the person who installs
+the plugin, with pictures from `assets/` where they belong (no HTML, links only `https://`).
+`docs/CONTRIBUTING.md` has the layout, the picture limits and the release steps, and
 `docs/CONNECTOR.md` the details of this kind.
 
 ## Start
 
 1. Read this file, the repository's `AGENTS.md`, `docs/` and the template's code comments.
-2. `make new TYPE=connector OWNER=<login> SLUG=<name>`. The owner is your GitHub login in lower case.
-   A pull request may only touch folders of its author's login.
+2. `make new TYPE=connector OWNER=<login> SLUG=<name>`. The owner is your GitHub login in lower
+   case. The name does not repeat it: vth shows `<owner>/<name>`. A pull request may only touch
+   folders of its author's login.
 3. `make check TYPE=connector ENTRY=connector/<login>/<name>` fails on the placeholder rule
    (ENT-PLACEHOLDER). That is expected until step 4 of Build it.
 
@@ -55,10 +62,11 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
    each step.
 2. Replace every value that names the example (the vendor, host or market) with yours.
 3. Write the tests for what you added.
-4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the
-   `summary` and the description in `README.md`.
-5. For a new version, copy the last version folder to the next version, change it there, and add
-   its note to `changelog`. The catalog workflow adds the version's line after the merge.
+4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the `summary`
+   and every section of `README.md`, and the picture `assets/example.webp`.
+5. For a new version, raise `[project].version` in `pyproject.toml`, change `src/`, and add its note
+   to `changelog` in `README.md`. After the merge the catalog workflow records that commit as the
+   release and tags it.
 
 ## Prefer built-ins
 
@@ -75,7 +83,8 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
 
 - the core checker, `python -m vector_trading.extensions.check`: entry, manifest, syntax,
   contract, hard-coded hosts and orders, secrets;
-- pytest: `0.1.0/tests/test_contract.py` runs the core's connector contract suite against the class, offline.
+- pytest: `tests/test_contract.py` runs the core's connector contract suite against the class,
+  offline.
 
 Its rules are listed with their fixtures in the core (`vector_trading/extensions/rules.py`). Each
 finding names its rule, file and line. Fix the cause; there is no ignore comment.
@@ -97,7 +106,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 - Do not contact a host `hosts` does not name, and do not log or store a credential.
 - Do not ship a sandbox environment; the core owns those.
 - Do not put a real key, account or venue answer in the tests: fake values only.
-- Do not edit a released version folder: add `<next version>/`.
+- Do not change `src/` of a released version without a new version number, and do not make a folder
+  named after a version.
 - Do not edit `index.json`: the catalog workflow writes it after the merge.
 - Do not touch another owner's folder, `_template/`, `scripts/` or `.github/` in an entry's pull
   request.
@@ -107,7 +117,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 
 - `make check TYPE=connector ENTRY=<folder>` exits 0 with no placeholder left.
 - `make build TYPE=connector ENTRY=<folder>` exits 0.
-- Every behaviour you added has a test, and `README.md` has the version's `changelog` note.
+- Every behaviour you added has a test, and `README.md` has the version's `changelog` note and shows
+  the screen as it is now.
 - `git status` shows only files in your entry's folder.
 
 ## PR

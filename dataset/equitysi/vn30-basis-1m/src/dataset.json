@@ -1,0 +1,29 @@
+{
+  "schema": "vth.dataset.v2",
+  "version": "1.0.0",
+  "requests": [
+    {
+      "source": "dnse",
+      "market": "futures",
+      "interval": "1m",
+      "symbols": [
+        "VN30F1M",
+        "VN30F2M"
+      ],
+      "start": "2024-01-01"
+    },
+    {
+      "source": "dnse",
+      "market": "index",
+      "interval": "1m",
+      "symbols": [
+        "VN30"
+      ],
+      "start": "2024-01-01"
+    }
+  ],
+  "hosts": [
+    "https://api.dnse.com.vn"
+  ],
+  "sends": "The symbols, the interval and the date range, to the DNSE price board's chart API."
+}

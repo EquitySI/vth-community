@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
+[project]
+name = "equitysi.demo-dataset"
+version = "0.1.1"
+description = "A data source for vth: made-up daily bars computed on the machine, no host."
+license = "MIT"
+requires-python = ">=3.11"
+# Empty on purpose: `vth plugins install` builds with --no-deps. The core (`vector-trading`, with
+# polars and its Http) is already in the environment that runs vth.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point in the group of a data source; the value is inside the package's own import path.
+[project.entry-points."vector_trading.sources"]
+equitysi-demo-dataset = "vth.community_equitysi.demo_dataset:DemoSource"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). A dataset
+# package names at least one host; this one contacts none, so it names data.demo.invalid, a
+# reserved name that never resolves. Its made-up prices have nothing to adjust.
+[tool.vth]
+kind = "source"
+contract_revision = 1
+hosts = ["data.demo.invalid"]
+sends = "Nothing: the bars are computed on this machine, and data.demo.invalid never resolves."
+credentials = []
+adjusted = false
+
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_equitysi.demo_dataset*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"

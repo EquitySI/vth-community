@@ -2,7 +2,7 @@
 // The connection, with a fake socket and a fake clock: nothing here touches the network.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createStream, STREAM_URL, SILENCE_MS } = require("../1.0.0/main.js");
+const { createStream, STREAM_URL, SILENCE_MS } = require("../src/main.js");
 
 function rig(Socket) {
   const sockets = [];

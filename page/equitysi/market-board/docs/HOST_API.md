@@ -19,4 +19,4 @@ A page runs in a sandboxed frame. The host injects `window.vth`; every call retu
 - The page renders within 2 s with no uncaught error and calls `vth.ui.setStatus` once it has
   rendered.
 - It reaches only the origins `connect` lists, and says in `sends` what it sends there.
-- Every file ships in the version folder: no CDN, no script from another origin, no `eval`.
+- Every file ships in `src/`: no CDN, no script from another origin, no `eval`.

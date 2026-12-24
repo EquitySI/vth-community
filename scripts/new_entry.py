@@ -6,7 +6,8 @@ It copies `_template/<kind>` to the entry's folder `<kind>/<owner>/<name>/` and 
 identity everywhere the template's example identity (`your-login`, `my-<kind>`) stood: the folder
 of the Python package, the distribution name, the entry point, the manifest's name, the listing.
 Then `make check TYPE=<kind> ENTRY=<folder>` fails on the placeholder rule until the listing in
-README.md is the entry's own.
+README.md and its picture are the entry's own. A name that repeats the owner, or that the owner
+uses for an entry of another kind, is refused.
 """
 
 from __future__ import annotations
@@ -16,7 +17,15 @@ import re
 import sys
 from pathlib import Path
 
-from entries import KINDS, PACKAGE_KINDS, ROOT, TEMPLATE_DIR, TEMPLATES, is_build_output
+from entries import (
+    KINDS,
+    PACKAGE_KINDS,
+    ROOT,
+    TEMPLATE_DIR,
+    TEMPLATES,
+    is_build_output,
+    repeats_owner,
+)
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import ids
 
@@ -75,6 +84,12 @@ def create(root: Path, kind: str, owner: str, name: str) -> Path:
             )
     else:
         ids.check_js_name(name)
+    short = repeats_owner(owner, name)
+    if short is not None:
+        raise ConfigError(f"{name} repeats the owner; use {short}: vth shows {owner}/{short}.")
+    for other in KINDS:
+        if other != kind and (root / other / owner / name).exists():
+            raise ConfigError(f"{owner}/{name} is a {other} already; one owner uses a name once.")
     source = root / TEMPLATE_DIR / kind
     if not source.is_dir():
         raise ConfigError(f"{TEMPLATE_DIR}/{kind} is missing.")
@@ -122,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     folder = target.relative_to(root).as_posix()
     sys.stdout.write(
         f"Made {folder} from {TEMPLATE_DIR}/{args.type_}.\n"
-        f"Next: write the listing in {folder}/README.md (title, summary, tags, the description), "
+        "Next: write README.md for the person who installs it, put your own pictures in assets/, "
         f"then `make check TYPE={args.type_} ENTRY={folder}`.\n"
     )
     return 0

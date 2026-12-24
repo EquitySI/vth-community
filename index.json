@@ -1,6 +1,6 @@
 {
-  "schema": "vth.plugin.catalog.v2",
-  "revision": 9,
+  "schema": "vth.plugin.catalog.v3",
+  "revision": 10,
   "generated_at": "2026-12-21T18:57:37Z",
   "entries": [
     {
@@ -315,11 +315,13 @@
         {
           "version": "1.0.0",
           "folder": "page/equitysi/yahoo-chart/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         },
         {
           "version": "1.0.1",
           "folder": "page/equitysi/yahoo-chart/1.0.1",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -456,6 +458,7 @@
         {
           "version": "1.0.0",
           "folder": "dataset/equitysi/crypto-majors-1d/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -503,6 +506,7 @@
         {
           "version": "1.0.0",
           "folder": "dataset/equitysi/global-indices-1d/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -722,6 +726,7 @@
         {
           "version": "1.0.0",
           "folder": "dataset/equitysi/vn30-1d/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -769,6 +774,7 @@
         {
           "version": "1.0.0",
           "folder": "dataset/equitysi/vn30-basis-1m/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -818,6 +824,7 @@
         {
           "version": "1.0.0",
           "folder": "page/equitysi/crypto-movers/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -866,6 +873,7 @@
         {
           "version": "1.0.0",
           "folder": "page/equitysi/market-board/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -914,6 +922,7 @@
         {
           "version": "1.0.0",
           "folder": "page/equitysi/system-monitor/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -962,6 +971,7 @@
         {
           "version": "1.0.0",
           "folder": "page/equitysi/usage-cost/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -1010,6 +1020,7 @@
         {
           "version": "1.0.0",
           "folder": "page/kimnt93/dnse-account/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": true
         }
       ],
@@ -1059,11 +1070,13 @@
         {
           "version": "1.0.0",
           "folder": "page/kimnt93/dnse-dashboard/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": true
         },
         {
           "version": "1.0.1",
           "folder": "page/kimnt93/dnse-dashboard/1.0.1",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -1114,6 +1127,7 @@
         {
           "version": "1.0.0",
           "folder": "page/kimnt93/dnse-data/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -1163,6 +1177,7 @@
         {
           "version": "1.0.0",
           "folder": "page/kimnt93/system-glance/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -1327,6 +1342,7 @@
         {
           "version": "1.0.0",
           "folder": "page/equitysi/demo-page/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],
@@ -1354,6 +1370,7 @@
         {
           "version": "1.0.0",
           "folder": "profile/equitysi/demo-profile/1.0.0",
+          "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
           "yanked": false
         }
       ],

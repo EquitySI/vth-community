@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const m = require(path.join(__dirname, "..", "1.0.0", "main.js"));
+const m = require(path.join(__dirname, "..", "src", "main.js"));
 
 const row = (key, turns, cost, known, tokens = [10, 20, 5]) => ({
   key, turns, input_tokens: tokens[0], output_tokens: tokens[1], cache_tokens: tokens[2], cost_usd: cost, cost_known: known,

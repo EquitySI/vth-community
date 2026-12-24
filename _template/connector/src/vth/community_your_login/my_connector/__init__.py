@@ -29,6 +29,7 @@ class VenueConnector(FakeConnector):
 
     id = "your-login-my-connector"  # lower-case letters, digits and hyphens
     name = "My connector"
+    #: The version of the connector in the core's contract, not the plugin's (pyproject.toml).
     version = "0.1.0"
     description = "An in-memory venue that contacts no host: the start of a broker connector."
     contract_revision = 2

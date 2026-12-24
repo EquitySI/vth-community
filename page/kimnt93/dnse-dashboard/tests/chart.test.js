@@ -5,7 +5,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
-const Chart = require(path.join(__dirname, "..", "1.0.0", "chart.js"));
+const Chart = require(path.join(__dirname, "..", "src", "chart.js"));
 
 const at = (iso) => Date.parse(iso);
 const bar = (iso, open, high, low, close, volume) => ({ end: at(iso), open, high, low, close, volume });
