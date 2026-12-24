@@ -50,7 +50,7 @@ This repository holds the **live connectors** of `vector-trading`: `binance`, `o
 ## Venue layout
 
 ```
-vector_trading_connectors/<venue>/
+src/vector_trading_connectors/<venue>/
   __init__.py     CONNECTOR = <V>Live
   live.py         `<V>Live(<V>Base)`: its descriptor, base_urls, contract_revision
   testing.py      ContractCase over core's mock and fixtures, with a LIVE config

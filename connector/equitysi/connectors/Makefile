@@ -9,5 +9,5 @@ install:
 check:
 	ruff check .
 	ruff format --check .
-	mypy vector_trading_connectors
+	mypy src
 	pytest -q -m "not network"

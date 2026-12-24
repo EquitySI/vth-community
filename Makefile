@@ -29,15 +29,11 @@ endif
 install-js:
 	cd scripts/js-host && npm ci --ignore-scripts --no-audit --no-fund
 
-# The folder of a package entry's pyproject.toml: the entry, else its version folder (the two entries
-# of FORMER in scripts/entries.py, until #41): $(call home,<entry folder>).
-home = $(patsubst %/pyproject.toml,%,$(or $(wildcard $(1)/pyproject.toml),$(lastword $(sort $(wildcard $(1)/*/pyproject.toml)))))
-
 # The seven legacy packages (Spec 41 section 7): the venue connectors, the iceberg algorithm and
 # five data sources.
-CONNECTORS := $(call home,connector/equitysi/connectors)
-ICEBERG := $(call home,execution/equitysi/iceberg)
-DATA := $(foreach d,okx bybit hyperliquid dex vietnam-ssi,$(call home,dataset/equitysi/$(d)))
+CONNECTORS := connector/equitysi/connectors
+ICEBERG := execution/equitysi/iceberg
+DATA := $(addprefix dataset/equitysi/,okx bybit hyperliquid dex vietnam-ssi)
 
 # The legacy packages and their dev tools, for `make check-legacy`, editable but for the algorithm.
 install-legacy: install-connectors install-iceberg install-data
@@ -102,11 +98,8 @@ new:
 # The seven legacy packages' own gates: lint, format, types, then the network-free suite.
 check-legacy: check-connectors check-iceberg check-data
 
-# One test is left out until #41 corrects it: tests/test_package.py of the connectors lists the
-# sandboxes of the core as they were before EquitySI/vth#1125 added `binance-demo`.
 check-connectors:
-	PYTEST_ADDOPTS="--deselect tests/test_package.py::test_vth_lists_each_live_connector_beside_the_core_sandbox_ones" \
-		$(MAKE) -C $(CONNECTORS) check
+	$(MAKE) -C $(CONNECTORS) check
 
 # The suite reads the installed package, not its `src/` (see install-iceberg).
 check-iceberg:

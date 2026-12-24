@@ -37,8 +37,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -70,9 +68,9 @@ HOST_RULE: Final = "CON-PLUGIN"
 CHECKER_PATHS: Final = ("_template/", "scripts/", "mk/", "CORE_REVISION", "Makefile")
 #: The named exceptions: findings of the core checker that no change of the entry may fix now,
 #: each a note, not a failure, with its reason. A line is (rule, file, start of the message, why);
-#: a file is named from the entry's folder (an entry of `FORMER`: from its version folder). They
-#: live here, in a file only the maintainers change, never in an entry. Remove a line once the entry
-#: or the core rule is fixed: `make check` then fails if the finding comes back.
+#: a file is named from the entry's folder. They live here, in a file only the maintainers change,
+#: never in an entry. Remove a line once the entry or the core rule is fixed: `make check` then
+#: fails if the finding comes back.
 #: The money-path package: its files change only with their own replay tests and a maintainer's
 #: review (AGENTS.md), which this check does not replace.
 _MONEY: Final = "a money-path package, changed only with its replay tests and a maintainer's review"
@@ -103,48 +101,52 @@ KNOWN: Final = {
             _TEST_VALUE,
             (
                 "HC-URL",
-                "vector_trading_connectors/binance/test_binance.py",
+                "src/vector_trading_connectors/binance/test_binance.py",
                 "names https://not-a-declared-host.invalid,",
             ),
             (
                 "HC-URL",
-                "vector_trading_connectors/dnse/test_dnse.py",
+                "src/vector_trading_connectors/dnse/test_dnse.py",
                 "names https://not-a-declared-host.invalid,",
             ),
-            ("HC-URL", "vector_trading_connectors/okx/test_okx.py", "names https://www.okx.com,"),
             (
                 "HC-URL",
-                "vector_trading_connectors/ssi/testing.py",
+                "src/vector_trading_connectors/okx/test_okx.py",
+                "names https://www.okx.com,",
+            ),
+            (
+                "HC-URL",
+                "src/vector_trading_connectors/ssi/testing.py",
                 "names https://sandbox.fence.invalid,",
             ),
             (
                 "HC-URL",
-                "vector_trading_connectors/bybit/test_bybit.py",
+                "src/vector_trading_connectors/bybit/test_bybit.py",
                 "names api-demo.bybit.com,",
             ),
             (
                 "HC-URL",
-                "vector_trading_connectors/bybit/test_bybit.py",
+                "src/vector_trading_connectors/bybit/test_bybit.py",
                 "names https://api-demo.bybit.com,",
             ),
             (
                 "HC-URL",
-                "vector_trading_connectors/bybit/test_bybit.py",
+                "src/vector_trading_connectors/bybit/test_bybit.py",
                 "names https://api-testnet.bybit.com,",
             ),
             (
                 "HC-URL",
-                "vector_trading_connectors/bybit/test_bybit.py",
+                "src/vector_trading_connectors/bybit/test_bybit.py",
                 "names https://api.bytick.com,",
             ),
             (
                 "HC-URL",
-                "vector_trading_connectors/bybit/test_bybit.py",
+                "src/vector_trading_connectors/bybit/test_bybit.py",
                 "names https://api.bybit.com.example.invalid,",
             ),
             (
                 "HC-URL",
-                "vector_trading_connectors/bybit/test_bybit.py",
+                "src/vector_trading_connectors/bybit/test_bybit.py",
                 "names https://example.invalid,",
             ),
         ),
@@ -152,43 +154,43 @@ KNOWN: Final = {
             f"{_MONEY}; the test's fake secret PLACEHOLDER-SECRET, not a credential",
             (
                 "SEC-ASSIGN",
-                "vector_trading_connectors/binance/test_binance.py",
+                "src/vector_trading_connectors/binance/test_binance.py",
                 "a secret assigned a literal PLAC",
             ),
             (
                 "SEC-ASSIGN",
-                "vector_trading_connectors/dnse/test_dnse.py",
+                "src/vector_trading_connectors/dnse/test_dnse.py",
                 "a secret assigned a literal PLAC",
             ),
             (
                 "SEC-ASSIGN",
-                "vector_trading_connectors/okx/test_okx.py",
+                "src/vector_trading_connectors/okx/test_okx.py",
                 "a secret assigned a literal PLAC",
             ),
         ),
         (
             "SEC-URL",
-            "vector_trading_connectors/binance/test_binance.py",
+            "src/vector_trading_connectors/binance/test_binance.py",
             "a secret in a URL query 7f18",
             f"{_MONEY}; the HMAC signature the test expects of the fake secret "
             "PLACEHOLDER-SECRET, not a credential",
         ),
         (
             "HC-URL",
-            "vector_trading_connectors/bybit/live.py",
+            "src/vector_trading_connectors/bybit/live.py",
             "names https://www.bybit.com,",
             f"{_MONEY}; a link in a field's help text, where a person creates a key; the "
             "connector never requests it",
         ),
         (
             "HC-URL",
-            "vector_trading_connectors/ssi/transport.py",
+            "src/vector_trading_connectors/ssi/transport.py",
             "names https://guide.ssi.com.vn,",
             f"{_MONEY}; a link in an error message for the person to read; never requested",
         ),
         (
             "HC-URL",
-            "vector_trading_connectors/ssi/transport.py",
+            "src/vector_trading_connectors/ssi/transport.py",
             "names wss://fc-tradehub.ssi.com.vn,",
             f"{_MONEY}; SSI's documented stream, kept as a constant that no code uses (the "
             "connector polls)",
@@ -250,39 +252,16 @@ def _known(entry: Entry, found: Finding) -> str | None:
     return None
 
 
-@contextmanager
-def _importable(entry: Entry, folder: Path) -> Iterator[None]:
-    """The core's contract step imports a package from ``<entry>/src``. The legacy connectors
-    package keeps the flat layout of its old repository, with the package at the folder's root,
-    as pip installs it; moving its code is a change of the money path. For it the staged folder's
-    root is importable while the core checker runs, as an install makes it, so the same rules
-    judge the same code."""
-    if entry.legacy is None or (folder / "src").is_dir():
-        yield
-        return
-    saved = list(sys.path)
-    sys.path.insert(0, str(folder))
-    try:
-        yield
-    finally:
-        sys.path[:] = saved
-        for name, module in list(sys.modules.items()):
-            path = getattr(module, "__file__", None) or ""
-            if path.startswith(str(folder) + os.sep):
-                del sys.modules[name]
-
-
 def _core(
     entry: Entry, folder: Path, static: bool, result: Result, catalog: Path | None, clone: Clone
 ) -> bool:
     """The core checker over the copy ``folder``; whether the entry may run (its version is not
     yanked and the checker could read it)."""
     try:
-        with _importable(entry, folder):
-            report = check.run(
-                entry.kind, folder, static=static, catalog=catalog, repository=clone.root,
-                place=clone.place,
-            )  # fmt: skip
+        report = check.run(
+            entry.kind, folder, static=static, catalog=catalog, repository=clone.root,
+            place=clone.place,
+        )  # fmt: skip
     except ConfigError as exc:
         result.failed.append(f"error: {exc}")
         return False

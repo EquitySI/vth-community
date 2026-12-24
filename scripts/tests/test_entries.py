@@ -41,22 +41,6 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def former_entry(repo: Path) -> entries.Entry:
-    """An entry of ``FORMER``, its package in the folder ``0.2.0/`` with a README of its own."""
-    path = entries.FORMER[1]
-    folder = repo / path
-    shutil.copytree(repo / "_template" / "execution", folder)
-    (folder / "0.2.0").mkdir()
-    for name in ("pyproject.toml", "src", "tests"):
-        (folder / name).rename(folder / "0.2.0" / name)
-    project = folder / "0.2.0" / "pyproject.toml"
-    project.write_text(project.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
-    (folder / "0.2.0" / "README.md").write_text("The package's own README.\n")
-    entry = entries.locate(path)
-    assert entry is not None
-    return entry
-
-
 def files_of(folder: Path) -> set[str]:
     return {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
 
@@ -263,25 +247,17 @@ def test_a_folder_named_after_a_version_is_refused(repo: Path, kind: str) -> Non
 
 
 def test_no_copy_holds_a_folder_named_after_a_version(repo: Path) -> None:
-    """One entry of each kind and one of ``FORMER``: each copy holds the entry's files as they are;
-    the files of the version folder ``FORMER`` allows are at the root of its copy."""
-    former = former_entry(repo)
+    """One entry of each kind: each copy holds the entry's files as they are."""
     for kind in entries.KINDS:
         folder = new_entry.create(repo, kind, "kimnt93", f"a-{kind}")
         entry = entries.locate(f"{kind}/kimnt93/a-{kind}")
         assert entry is not None
         assert files_of(entries.stage(entry, repo, repo / "scratch")) == files_of(folder)
-    copy = entries.stage(former, repo, repo / "scratch")
-    assert copy == repo / "scratch" / "execution" / "equitysi.iceberg"
-    assert entries.version_of(former, repo) == "0.2.0"
-    assert {"pyproject.toml", "README.md", "Makefile"} <= files_of(copy)
-    assert (copy / "README.md").read_bytes() == (repo / former.path / "README.md").read_bytes()
     folders = [p for p in (repo / "scratch").rglob("*") if p.is_dir()]
     assert folders and not [p for p in folders if entries.is_version(p.name.removeprefix("v"))]
 
 
 def test_no_folder_of_this_repository_is_named_after_a_version() -> None:
-    """Only the two entries of ``FORMER`` still have one."""
     git = ["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
     listed = subprocess.run(git, capture_output=True, text=True, check=True).stdout.split("\0")
     named = {
@@ -290,7 +266,7 @@ def test_no_folder_of_this_repository_is_named_after_a_version() -> None:
         for n, part in enumerate(parts)
         if entries.is_version(part.removeprefix("v"))
     }
-    assert named == {f"{entries.FORMER[0]}/0.1.0", f"{entries.FORMER[1]}/0.2.0"}
+    assert named == set()
 
 
 def test_check_refuses_a_folder_that_is_no_entry(repo: Path) -> None:

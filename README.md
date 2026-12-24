@@ -28,8 +28,7 @@ AGENTS.md                      how an agent works in this repository
 ```
 
 No folder is named after a version: the version is a value in the manifest, and a release is a
-commit on `main`. Two entries, `connector/equitysi/connectors` and `execution/equitysi/iceberg`,
-still have the former folder `<version>/` until #41.
+commit on `main`.
 
 `<owner>` is the author's GitHub login, lower case. `equitysi` is the official owner: only the
 maintainers (`.github/MAINTAINERS`) publish under it, and its entries show **Official**; every
@@ -61,8 +60,8 @@ and algorithm names, and are owned by `equitysi`:
 
 | Entry | Distribution | Registers |
 |---|---|---|
-| `connector/equitysi/connectors/0.1.0` | `vector-trading-connectors` | connectors `binance`, `bybit`, `dnse`, `okx`, `ssi` |
-| `execution/equitysi/iceberg/0.2.0` | `equitysi.iceberg` | algorithm `iceberg` |
+| `connector/equitysi/connectors` | `vector-trading-connectors` | connectors `binance`, `bybit`, `dnse`, `okx`, `ssi` |
+| `execution/equitysi/iceberg` | `equitysi.iceberg` | algorithm `iceberg` |
 | `dataset/equitysi/okx` | `vth-data-okx` | source `okx` |
 | `dataset/equitysi/bybit` | `vth-data-bybit` | source `bybit` |
 | `dataset/equitysi/hyperliquid` | `vth-data-hyperliquid` | source `hyperliquid` |
@@ -211,5 +210,5 @@ needs no secret; every workflow but `catalog` has `permissions: contents: read`.
 
 `pytest.ini` and `conftest.py` at the root let one `pytest` process run the legacy package
 suites (`make test`). The `.github/workflows/` and `scripts/` folders inside
-`connector/equitysi/connectors/0.1.0` are the old repository's own files, kept so the history
+`connector/equitysi/connectors` are the old repository's own files, kept so the history
 reads straight through; GitHub runs only the workflows at the root of this repository.

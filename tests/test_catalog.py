@@ -3,8 +3,8 @@
 
 Each test starts from a clean ``main`` (a page and a dataset package of ``kimnt93``, a dataset
 package of ``equitysi``, and the catalog the generator wrote) and breaks one rule. The last part
-starts from a ``main`` whose versions are folders, listed by a version 2 catalog, and moves the
-code to ``src/`` on a branch.
+starts from a ``main`` whose versions are folders, which the catalog names, and moves the code to
+``src/`` on a branch.
 """
 
 from __future__ import annotations
@@ -27,7 +27,6 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import build_catalog  # noqa: E402
-import entries  # noqa: E402
 import validate_catalog  # noqa: E402
 
 GIT_ENV = {
@@ -630,40 +629,6 @@ def test_a_change_of_the_docs_and_tests_needs_no_version(repo: Repo) -> None:
     assert repo.pr("kimnt93") == 0
 
 
-def test_a_version_folder_that_is_left_never_changes(
-    repo: Repo, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """An entry of ``FORMER`` states its version in its version folder, whose files stay."""
-    former = entries.FORMER[1]
-    folder = f"{former}/0.2.0"
-    repo.git("checkout", "-q", "main")
-    repo.write(entry_files("execution", "Iceberg", ("0.2.0",)), former)
-    repo.write({"pyproject.toml": pyproject("equitysi.iceberg", "0.2.0", "execution"),
-                "src/code.txt": "x\n"}, folder)  # fmt: skip
-    commit = repo.commit("iceberg")
-    line = {
-        **repo.lines()["equitysi.tape"], "id": "equitysi.iceberg", "kind": "execution",
-        "name": "iceberg", "package": "equitysi.iceberg", "title": "Iceberg", "latest": "0.2.0",
-        "versions": [
-            {"version": "0.2.0", "folder": folder, "commit": commit, "yanked": False}
-        ],
-    }  # fmt: skip
-    document = repo.catalog()
-    repo.set_catalog({**document, "entries": [*document["entries"], line]})
-    assert repo.build() == 0
-    repo.commit("catalog")
-    assert repo.lines()["equitysi.iceberg"]["versions"] == line["versions"]
-    assert repo.validate() == 0 and repo.build("--check") == 0
-    repo.git("checkout", "-q", "-B", "pr")
-    repo.write({"README.md": readme("execution", "Iceberg", ("0.2.0",), body="Again.")}, former)
-    repo.commit("the listing")
-    assert repo.pr("boss") == 0
-    repo.write({"src/code.txt": "y\n"}, folder)
-    repo.commit("the code")
-    assert repo.pr("boss") == 1
-    assert f"{folder}/src/code.txt: the version in" in capsys.readouterr().out
-
-
 def test_a_yanked_release_keeps_its_line_when_its_code_is_gone(repo: Repo) -> None:
     """Only the newest version is in the tree; an older one is read at its commit."""
     release(repo, PAGE, "1.1.0")
@@ -844,13 +809,13 @@ def test_the_check_reads_a_changed_runtime_as_a_difference(
     assert "page/kimnt93/glance: runtime differ" in out
 
 
-# ------------------------------------------- the version 2 catalog and the move to src/ (until #41)
+# ------------------------------------------------------ releases that name a version folder
 
 
 @pytest.fixture
-def v2(tmp_path: Path) -> Repo:
-    """``main`` with a folder for each version and the version 2 catalog of it; on the branch
-    ``pr`` the code is moved to ``src/`` and the catalog is version 3."""
+def moved(tmp_path: Path) -> Repo:
+    """``main`` with a folder for each version and the catalog that names it; on the branch ``pr``
+    the code is moved to ``src/``."""
     made = new_repo(tmp_path)
     for version in ("1.0.0", "1.1.0"):
         made.write({"vth-plugin.json": plugin_manifest("demo", version),
@@ -872,7 +837,7 @@ def v2(tmp_path: Path) -> Repo:
                 "title": "x", "latest": latest, "versions": versions}  # fmt: skip
 
     page = [version(PAGE, "1.0.0", yanked=True), version(PAGE, "1.1.0")]
-    after = {
+    document = {
         "schema": "vth.plugin.catalog.v3",
         "revision": 4,
         "generated_at": "2026-01-01T00:00:00Z",
@@ -881,83 +846,23 @@ def v2(tmp_path: Path) -> Repo:
             line("dataset", "feed", "0.1.0", [version(PACKAGE, "0.1.0")], package="kimnt93.feed"),
         ],
     }
-    made.set_catalog(after)
+    made.set_catalog(document)
     assert made.build() == 0  # the listing of each line, as the generator writes it
-    after = made.catalog()
-    before = json.loads(json.dumps(after))
-    before["schema"] = "vth.plugin.catalog.v2"
-    for item in before["entries"][0]["versions"]:
-        del item["commit"]  # a version 2 page line names no commit
-    made.set_catalog(before)
     made.commit("catalog")
     made.git("checkout", "-q", "-b", "pr")
     made.git("rm", "-q", "-r", f"{PAGE}/1.0.0")
     made.git("mv", f"{PAGE}/1.1.0", f"{PAGE}/src")
     for name in ("pyproject.toml", "src"):
         made.git("mv", f"{PACKAGE}/0.1.0/{name}", f"{PACKAGE}/{name}")
-    after["revision"] = before["revision"] + 1
-    made.set_catalog(after)
     made.commit("the code moves to src/")
     return made
 
 
-def test_the_move_to_src_passes_and_releases_nothing(v2: Repo) -> None:
-    assert v2.validate() == 0
-    assert v2.build("--check", "--ref", "main") == 0
-    assert v2.build("--check") == 0
-    assert v2.pr("kimnt93") == 0
-    before = v2.catalog()
-    v2.merge()
-    assert v2.build() == 0 and v2.catalog() == before
-
-
-def _drop_version(document: dict) -> None:
-    del document["entries"][0]["versions"][0]
-
-
-def _unyank(document: dict) -> None:
-    document["entries"][0]["versions"][0]["yanked"] = False
-
-
-def _drop_folder(document: dict) -> None:
-    del document["entries"][1]["versions"][0]["folder"]
-
-
-def _other_title(document: dict) -> None:
-    document["entries"][0]["title"] = "Another title"
-
-
-def _other_revision(document: dict) -> None:
-    document["revision"] += 1
-
-
-@pytest.mark.parametrize(
-    ("edit", "says"),
-    [
-        (_drop_version, "the change to version 3 may only add the commit"),
-        (_unyank, "the change to version 3 may only add the commit"),
-        (_other_title, "the change to version 3 may only add the commit"),
-        (_other_revision, "the change to version 3 may only add the commit"),
-        (_drop_folder, f"{PACKAGE}/pyproject.toml does not exist at"),
-    ],
-)
-def test_the_change_to_version_3_adds_the_commits_and_nothing_else(
-    v2: Repo, edit: Callable[[dict], None], says: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    document = v2.catalog()
-    edit(document)
-    v2.set_catalog(document)
-    v2.commit()
-    assert v2.pr("kimnt93") == 1
-    assert says in capsys.readouterr().out
-
-
-def test_the_change_to_version_3_needs_commits_on_main(
-    v2: Repo, capsys: pytest.CaptureFixture[str]
-) -> None:
-    document = v2.catalog()
-    document["entries"][0]["versions"][1]["commit"] = v2.git("rev-parse", "HEAD")
-    v2.set_catalog(document)
-    v2.commit()
-    assert v2.pr("kimnt93") == 1
-    assert "is not reachable from main" in capsys.readouterr().out
+def test_the_move_to_src_passes_and_releases_nothing(moved: Repo) -> None:
+    assert moved.validate() == 0
+    assert moved.build("--check", "--ref", "main") == 0
+    assert moved.build("--check") == 0
+    assert moved.pr("kimnt93") == 0
+    before = moved.catalog()
+    moved.merge()
+    assert moved.build() == 0 and moved.catalog() == before

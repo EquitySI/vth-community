@@ -10,6 +10,8 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Plugins page: the Connectors package installed from git with its five live connectors"}
   - {file: assets/shot-2.webp, alt: "Add account with the live Binance connector chosen: real money, API key and secret"}
 changelog:
+  "0.1.1": |-
+    The code moved to `src/`; it works as before.
   "0.1.0": |-
     - 2026-11-25
 

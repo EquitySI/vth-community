@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vector-trading-connectors"
-version = "0.1.0"
+version = "0.1.1"
 description = "Live-trading venue connectors for vector-trading, one subpackage per venue."
 readme = "README.md"
 license = "MIT"
@@ -46,6 +46,7 @@ sends = "Signed order, cancel, balance, fill and quote requests (symbols, sizes,
 credentials = ["API_KEY", "API_SECRET", "PASSPHRASE", "CONSUMER_ID", "CONSUMER_SECRET", "PRIVATE_KEY"]
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["vector_trading_connectors*"]
 
 [tool.setuptools.package-data]
@@ -72,7 +73,7 @@ disallow_untyped_defs = true
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-testpaths = ["tests", "vector_trading_connectors"]
+testpaths = ["tests", "src"]
 python_files = ["test_*.py"]
 addopts = "-ra --strict-markers"
 markers = [

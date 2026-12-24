@@ -1,6 +1,6 @@
 # AGENTS.md: equitysi.iceberg
 
-This version folder holds one external execution algorithm, `iceberg`, for vth. The core owns the
+This entry holds one external execution algorithm, `iceberg`, for vth. The core owns the
 runtime, the service, the journal and the built-in algorithms; this package owns `iceberg` and
 the tests that prove it on the core's harness. It is on the money path: change it only with its
 tests and a maintainer's review.
@@ -14,8 +14,8 @@ tests and a maintainer's review.
 
 ## Rules
 
-- **A released version folder never changes.** A fix is a new folder, `0.2.1/`, with its note in
-  the entry's `README.md` front matter.
+- **A released version never changes.** A fix raises the version in `pyproject.toml`, with its note
+  in the front matter of `README.md`.
 - **Never edit the core here.** A missing seam is an issue on `EquitySI/vth`.
 - **An algorithm reaches no connector and no clock.** The only inputs are `(parent, constraints)`,
   `(snapshot, state)` and the parent's own options. The lint refuses `vector_trading.connectors`,
@@ -42,6 +42,6 @@ tests/
 ## Verify
 
 ```bash
-make install-legacy      # at the root: this package and its dev tools, editable
+make install-legacy      # at the root: this package and its dev tools, not editable
 make check-iceberg       # ruff, ruff format, mypy and pytest in this folder
 ```

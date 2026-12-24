@@ -10,8 +10,6 @@ import importlib
 import pkgutil
 from typing import Any
 
-__version__ = "0.1.0"
-
 
 def connectors() -> list[type[Any]]:
     """Import each venue subpackage that exists and return its ``CONNECTOR`` class (C1)."""
