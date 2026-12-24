@@ -9,7 +9,9 @@ for the layout and the catalog. A legacy package's version folder
 
 - Every entry is `<kind>/<owner>/<name>/`, the kind one of `profile`, `connector`, `dataset`,
   `execution` and `page`: a `README.md` listing (front matter and a markdown description), an
-  optional `assets/`, and one folder per released version, `<version>/`.
+  optional `assets/`, and its code in `src/` (a package: `pyproject.toml` and `tests/` beside it). A
+  version is a release tag, never a folder. The entries the catalog already lists still have the
+  former folder `<version>/` until #40 and #41; the catalog takes a new entry with `src/` after #40.
 - To build or change one entry, read its skill first:
   `<entry>/.agents/skills/<kind>-developer/SKILL.md` (the template's copy is in
   `_template/<kind>/.agents/skills/`), then the entry's `docs/`. They have the contract, the
@@ -35,7 +37,9 @@ for the layout and the catalog. A legacy package's version folder
   folders and everything outside the entry folders (`_template/`, `scripts/`, `mk/`, `.github/`,
   `CORE_REVISION`, this file) are the maintainers' (`.github/MAINTAINERS`).
 - Never edit `index.json` except to flip `yanked`; the catalog workflow writes it on `main`.
-- Never change a released version folder of any kind: add a new one.
+- Never change a released version: raise the version in the manifest, change `src/` and add the
+  `changelog` note. Never make or copy a folder named after a version, and never change one that a
+  listed entry still has.
 - Never add a secret, a token, a credential or a new outbound host that the entry's manifest
   does not declare. CI runs with no secret and `permissions: contents: read`.
 - Prefer the core's built-ins (sources, algorithms, venues, profiles, the host API) over new
@@ -49,7 +53,7 @@ for the layout and the catalog. A legacy package's version folder
 
 | Command | Runs |
 |---|---|
-| `make check TYPE=<kind> ENTRY=<folder>` | one entry: the core checker on each version, its tests, a page in its mock host (an iframe page in jsdom, a worker page in the core's worker mock host) |
+| `make check TYPE=<kind> ENTRY=<folder>` | one entry: the core checker, its tests, a page in its mock host (an iframe page in jsdom, a worker page in the core's worker mock host) |
 | `make check` | the catalog checks and every entry changed since `BASE` (default `origin/main`) |
 | `make build TYPE=<kind> ENTRY=<folder>` | the entry built and loaded as `vth plugins install` does |
 | `make check-v1` | the version 1 catalog of `BASE` against this tree (the compatibility check) |

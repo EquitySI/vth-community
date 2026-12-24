@@ -19,14 +19,18 @@ EquitySI/vth-community. `vth plugins install` installs it after the repository's
 
 ## The contract
 
-Files: `1.0.0/profile.yaml`.
+Files: `src/profile.yaml`.
 
-- One `profile.yaml` per version: `schema: vth.profile.v1`, `profile` (the `MarketProfile` setup
+- `profile.yaml`: `schema: vth.profile.v1`, `profile` (the `MarketProfile` setup
   object of kind `spot`, `stock` or `future`), a markdown `description` and a `changelog` with a
   note for the version.
 - `profile.market_id` (`[a-z0-9_]`) is not a built-in profile's id. `vth profiles validate
   <market_id>` checks the setup object.
 - A catalog profile is self-contained: no `extends`.
+
+The code is in `src/`, and no folder is named after a version: a version is a release tag.
+Entries the catalog already lists keep the former version folder until
+EquitySI/vth-community#40 and #41; the catalog takes a new entry with `src/` after #40.
 
 Every entry also has `README.md`: YAML front matter (`kind`, `title`, a `summary` of 140
 characters at most, `tags`, `license`, `support_url`, a `changelog` note for every version, and an
@@ -50,8 +54,9 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
 3. Write the tests for what you added.
 4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the
    `summary` and the description in `README.md`.
-5. For a new version, copy the last version folder to the next version, change it there, and add
-   its note to `changelog`. The catalog workflow adds the version's line after the merge.
+5. For a new version, change `src/profile.yaml`, and add the version's note to its `changelog` and
+   to `changelog` in `README.md`: the newest note is the version. A version is a release tag; no
+   folder is copied. The catalog workflow adds the version's line after the merge.
 
 ## Prefer built-ins
 
@@ -65,7 +70,7 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
 
 - the core checker, `python -m vector_trading.extensions.check`: entry, manifest, syntax,
   contract, hard-coded hosts and orders, secrets;
-- the core's profile loader over every version's `profile.yaml`.
+- the core's profile loader over `src/profile.yaml`.
 
 Its rules are listed with their fixtures in the core (`vector_trading/extensions/rules.py`). Each
 finding names its rule, file and line. Fix the cause; there is no ignore comment.
@@ -83,7 +88,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 ## Do not
 
 - Do not copy a built-in profile under a new id.
-- Do not edit a released version folder: add `<next version>/`.
+- Do not change `src/` of a released version without a new version, and do not make a folder named
+  after a version.
 - Do not edit `index.json`: the catalog workflow writes it after the merge.
 - Do not touch another owner's folder, `_template/`, `scripts/` or `.github/` in an entry's pull
   request.

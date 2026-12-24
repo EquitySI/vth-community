@@ -12,9 +12,11 @@ version has no page: the core checker runs it in its own worker mock host). A te
 (`_template/<kind>`) is checked as the entry of its example identity, where the placeholder rule
 does not apply; an entry made from it fails that rule until every placeholder is replaced.
 
-A package entry (a connector, an execution algorithm, a dataset source) is checked one version
-folder at a time, in the form the core checker reads a package (scripts/entries.py `stage`): the
-version's files with the entry's `README.md` and `assets/` over them.
+A package entry (a connector, an execution algorithm, a dataset source) is checked in the form the
+core checker reads a package (scripts/entries.py `stage`): the entry itself when its code is in
+`src/`, else one version folder at a time, with the entry's `README.md` and `assets/` over it. A
+page, profile or recipe with `src/` goes through the bridge of scripts/entries.py: the core checker
+reads a version folder, so the scratch copy, and only it, has one.
 
 The legacy packages (vector_trading_connectors, vth_data_*) are judged by the core checker like
 any entry; their tests run in their own gate (`make check-legacy`, which `make check-all` runs).
@@ -46,10 +48,13 @@ from entries import (
     KINDS,
     ROOT,
     Entry,
+    both_layouts,
     built_in,
     every_entry,
     git,
+    in_src,
     is_package,
+    is_version,
     kind_of,
     locate,
     stage,
@@ -435,7 +440,9 @@ def _host(
         result.failed.append("error: the mock host needs jsdom: run `make install-js` first.")
         return
     found = sorted(
-        p for p in folder.iterdir() if (p / "vth-plugin.json").is_file() and p.name not in yanked
+        p
+        for p in folder.iterdir()
+        if is_version(p.name) and (p / "vth-plugin.json").is_file() and p.name not in yanked
     )
     for version in found:
         if _worker(version):
@@ -463,12 +470,13 @@ def _host(
 def _check_package(
     entry: Entry, root: Path, scratch: Path, static: bool, result: Result, catalog: Path | None
 ) -> None:
-    """Every version folder of a package entry, but a yanked one, each in the core's package
-    form; its tests with pytest (a legacy package's run in its own gate)."""
+    """Every version of a package entry, but a yanked one, each in the core's package form;
+    its tests with pytest (a legacy package's run in its own gate)."""
     found = versions(root / entry.path)
     if not found:
         result.failed.append(
-            "MAN-PARSE .:0 no version folder <major.minor.patch>/ holds a package."
+            "MAN-PARSE .:0 no package: pyproject.toml beside src/ and a `changelog` note for its "
+            "version in README.md are needed."
         )
         return
     yanked = _catalog_yanked(entry, catalog)
@@ -495,6 +503,10 @@ def _check_package(
 def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
     """Every check of one entry; it is checked in a copy under ``scratch``."""
     result = Result(entry, [], [])
+    mixed = both_layouts(root / entry.path)
+    if mixed is not None:
+        result.failed.append(mixed)
+        return result
     catalog = root / CATALOG_PATH if (root / CATALOG_PATH).is_file() else None
     if is_package(entry, root / entry.path):
         _check_package(entry, root, scratch, static, result, catalog)
@@ -509,12 +521,16 @@ def check_one(entry: Entry, root: Path, scratch: Path, static: bool) -> Result:
     yanked = _yanked(entry, folder, catalog)
     if yanked:
         result.notes.append(f"yanked, not run: {', '.join(yanked)}.")
-    if static or entry.kind != "page":
-        return result
-    _page_tests(entry, folder, result, yanked)
-    shim = scratch / "vth-shim.js"
-    shim.write_text(SHIM_SOURCE, encoding="utf-8")
-    _host(entry, folder, shim, result, yanked)
+    if entry.kind == "page" and not static:
+        _page_tests(entry, folder, result, yanked)
+        shim = scratch / "vth-shim.js"
+        shim.write_text(SHIM_SOURCE, encoding="utf-8")
+        _host(entry, folder, shim, result, yanked)
+    if in_src(root / entry.path):  # the bridge: where a finding's file really is
+        for version in versions(root / entry.path):
+            if any(f" {version}/" in line for line in result.failed):
+                note = f"{version}/ above is src/ here: only the checker's copy has it."
+                result.notes.append(note)
     return result
 
 

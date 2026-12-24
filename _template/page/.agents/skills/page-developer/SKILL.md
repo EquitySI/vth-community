@@ -21,11 +21,11 @@ install` installs it after the repository's checks pass.
 
 ## The contract
 
-Files: `1.0.0/vth-plugin.json`, `1.0.0/index.html`, `1.0.0/main.js`, `1.0.0/style.css`,
+Files: `src/vth-plugin.json`, `src/index.html`, `src/main.js`, `src/style.css`,
 `tests/*.test.js`.
 
-- `vth-plugin.json`: `schema: "vth.plugin.v1"`, `name` (the entry's name), `version` (the folder's),
-  `entry`, `host_api: 1`, `permissions`, `connect` and `sends`.
+- `vth-plugin.json`: `schema: "vth.plugin.v1"`, `name` (the entry's name), `version` (the release's
+  number), `entry`, `host_api: 1`, `permissions`, `connect` and `sends`.
 - The host injects `window.vth`: `hello()` (`{host_api, theme, owner, name, version}`),
   `market.datasets()`, `market.history(q)`, `market.subscribe(q, onBar)` and
   `market.unsubscribe(id)` (all need `market.read`), plus `ui.setTitle(text)`, `ui.setStatus({state,
@@ -38,6 +38,10 @@ Files: `1.0.0/vth-plugin.json`, `1.0.0/index.html`, `1.0.0/main.js`, `1.0.0/styl
   sendBeacon and window.open to any other origin are refused.
 - `system.read`, `usage.read` and `broker.read` are the official owner's only in a frame; a worker
   page of any owner may hold `system.read` and `usage.read` (`docs/WORKER.md`).
+
+The code is in `src/`, and no folder is named after a version: a version is a release tag.
+Entries the catalog already lists keep the former version folder until
+EquitySI/vth-community#40 and #41; the catalog takes a new entry with `src/` after #40.
 
 Every entry also has `README.md`: YAML front matter (`kind`, `title`, a `summary` of 140
 characters at most, `tags`, `license`, `support_url`, a `changelog` note for every version, and an
@@ -61,8 +65,9 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
 3. Write the tests for what you added.
 4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the
    `summary` and the description in `README.md`.
-5. For a new version, copy the last version folder to the next version, change it there, and add
-   its note to `changelog`. The catalog workflow adds the version's line after the merge.
+5. For a new version, raise `version` in `src/vth-plugin.json`, change `src/`, and add the version's
+   note to `changelog` in `README.md`. A version is a release tag; no folder is copied. The catalog
+   workflow adds the version's line after the merge.
 
 ## Prefer built-ins
 
@@ -70,8 +75,7 @@ images only from `assets/`, links only `https://`). `docs/CONTRIBUTING.md` has t
   the host lacks.
 - Read market data through `vth.market.*`, not a vendor's API. A vendor origin in `connect` is for
   live data the host cannot give.
-- Draw with the DOM, SVG or canvas. Use no framework and no CDN: every file ships in the version
-  folder.
+- Draw with the DOM, SVG or canvas. Use no framework and no CDN: every file ships in `src/`.
 
 ## Checks
 
@@ -99,7 +103,8 @@ finding names its rule, file and line. Fix the cause; there is no ignore comment
 - Do not load a script, style or font from another origin, and do not use `eval` or `import()` of a
   URL.
 - Do not call a host method your permissions do not open, or an origin `connect` does not name.
-- Do not edit a released version folder: add `<next version>/`.
+- Do not change `src/` of a released version without a new version, and do not make a folder named
+  after a version.
 - Do not edit `index.json`: the catalog workflow writes it after the merge.
 - Do not touch another owner's folder, `_template/`, `scripts/` or `.github/` in an entry's pull
   request.

@@ -4,9 +4,9 @@
     python scripts/build_entry.py --all                                          # every entry
 
 Every version of a package (a connector, a dataset source, an execution algorithm, the legacy
-packages included) is installed from its version folder's source with `pip install --no-deps
---target <stage>`, the installer's own command (setuptools alone: no kind ships compiled code,
-Spec 41 section 17.7); then the core's public stage check
+packages included) is installed from its source, `pyproject.toml` and what it names, with
+`pip install --no-deps --target <stage>`, the installer's own command (setuptools alone: no kind
+ships compiled code, Spec 41 section 17.7); then the core's public stage check
 (`vector_trading.services.plugin_stage.check_stage`, the installer's two checks) judges the stage:
 it holds the package's one dist-info and its one import package and nothing else, and a new
 Python process loads every entry point of the kind from it. A copy kind (page, profile, dataset
@@ -33,9 +33,11 @@ from entries import (
     KINDS,
     ROOT,
     Entry,
+    both_layouts,
     built_in,
     every_entry,
     is_package,
+    package_source,
     stage,
     versions,
 )
@@ -105,14 +107,17 @@ def build_copy(entry: Entry, folder: Path, root: Path = ROOT) -> list[str]:
 
 def build_one(entry: Entry, root: Path, scratch: Path) -> tuple[list[str], list[str]]:
     """``(failures, notes)`` of building one entry: every version of a package, one by one."""
+    mixed = both_layouts(root / entry.path)
+    if mixed is not None:
+        return [mixed], []
     if not is_package(entry, root / entry.path):
         return build_copy(entry, stage(entry, root, scratch), root), []
     found = versions(root / entry.path)
     if not found:
-        return ["no version folder <major.minor.patch>/ holds a package."], []
+        return ["no package: pyproject.toml beside src/ and a `changelog` note are needed."], []
     failed: list[str] = []
     for version in found:
-        problems = build_package(root / entry.path / version, scratch / version)
+        problems = build_package(package_source(root / entry.path, version), scratch / version)
         failed += [f"{version}: {p}" for p in problems]
     return failed, [f"installed and loaded: {', '.join(found)}"] if not failed else []
 
