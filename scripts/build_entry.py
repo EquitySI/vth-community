@@ -3,14 +3,14 @@
     python scripts/build_entry.py --type dataset --entry dataset/<owner>/<name>   # one entry
     python scripts/build_entry.py --all                                          # every entry
 
-Every version of a package (a connector, a dataset source, an execution algorithm, the legacy
-packages included) is installed from its source, `pyproject.toml` and what it names, with
+A package (a connector, a dataset source, an execution algorithm, the legacy packages included)
+is installed from its source, `pyproject.toml` and what it names, with
 `pip install --no-deps --target <stage>`, the installer's own command (setuptools alone: no kind
 ships compiled code, Spec 41 section 17.7); then the core's public stage check
 (`vector_trading.services.plugin_stage.check_stage`, the installer's two checks) judges the stage:
 it holds the package's one dist-info and its one import package and nothing else, and a new
 Python process loads every entry point of the kind from it. A copy kind (page, profile, dataset
-recipe) has no artifact: every version's manifest must parse; a built-in profile's profile is the
+recipe) has no artifact: its manifest must parse; a built-in profile's profile is the
 core's, loaded by the core. Nothing is written to the repository.
 
 Exit 0 when every build passed, 1 when one did not, 2 on a usage error.
@@ -33,13 +33,12 @@ from entries import (
     KINDS,
     ROOT,
     Entry,
-    both_layouts,
     built_in,
     every_entry,
+    home,
     is_package,
-    package_source,
     stage,
-    versions,
+    version_of,
 )
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import check
@@ -86,10 +85,10 @@ def build_package(folder: Path, scratch: Path) -> list[str]:
     return [] if report.ok else [f"the installer's stage check refuses it: {report.error}"]
 
 
-def build_copy(entry: Entry, folder: Path, root: Path = ROOT) -> list[str]:
-    """What stops a copy kind's versions from parsing, or nothing. A built-in profile's one
+def build_copy(entry: Entry, folder: Path) -> list[str]:
+    """What stops a copy kind's manifest from parsing, or nothing. A built-in profile's one
     version is the core's own profile, read by the core's loader."""
-    market = built_in(entry, root)
+    market = built_in(entry)
     if market is not None:
         from vector_trading.services.profiles import BUILTIN_DIR, parse_profile
 
@@ -106,20 +105,13 @@ def build_copy(entry: Entry, folder: Path, root: Path = ROOT) -> list[str]:
 
 
 def build_one(entry: Entry, root: Path, scratch: Path) -> tuple[list[str], list[str]]:
-    """``(failures, notes)`` of building one entry: every version of a package, one by one."""
-    mixed = both_layouts(root / entry.path)
-    if mixed is not None:
-        return [mixed], []
-    if not is_package(entry, root / entry.path):
-        return build_copy(entry, stage(entry, root, scratch), root), []
-    found = versions(root / entry.path)
-    if not found:
-        return ["no package: pyproject.toml beside src/ and a `changelog` note are needed."], []
-    failed: list[str] = []
-    for version in found:
-        problems = build_package(package_source(root / entry.path, version), scratch / version)
-        failed += [f"{version}: {p}" for p in problems]
-    return failed, [f"installed and loaded: {', '.join(found)}"] if not failed else []
+    """``(failures, notes)`` of building one entry."""
+    if is_package(entry, root):
+        failed = build_package(home(entry, root), scratch)
+        return failed, [] if failed else [f"installed and loaded: {version_of(entry, root)}"]
+    if entry.kind in ("connector", "execution"):
+        return ["no pyproject.toml."], []
+    return build_copy(entry, stage(entry, root, scratch)), []
 
 
 def main(argv: list[str] | None = None) -> int:

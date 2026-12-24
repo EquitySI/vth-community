@@ -1,12 +1,11 @@
 name: catalog
 
 # The only writer of index.json (Spec 41 section 15). On every push to main the generator
-# (scripts/build_catalog.py) appends a line for each newly released version folder, with the
-# commit of the merge for a package version, recomputes `latest`, writes the listing of each
-# entry's README.md, adds one to `revision` and sets `generated_at`; the job commits index.json
-# and pushes it with the built-in GITHUB_TOKEN. The first run after the move to
-# <kind>/<owner>/<name>/<version> converts the version 1 catalog: every line becomes its entry's
-# line with the same versions and yank flags.
+# (scripts/build_catalog.py) adds a line for each version an entry states that is not listed yet,
+# with the commit that released it, recomputes `latest`, writes the listing of each entry's
+# README.md at the commit of its latest version, adds one to `revision` and sets `generated_at`;
+# the job commits index.json and pushes it with the built-in GITHUB_TOKEN. Then it pushes the tag
+# <kind>/<owner>/<name>/v<version> of every release that has none.
 #
 # A pull request may only flip `yanked` in index.json (make check-catalog refuses any other
 # edit). A push made with GITHUB_TOKEN starts no workflow, so this commit does not run it again.
@@ -50,3 +49,12 @@ jobs:
           git add index.json
           git commit -m "chore(catalog): write index.json for ${GITHUB_SHA::7}"
           git push origin HEAD:main
+      # A person installs a release by its commit in index.json, so a tag that cannot be pushed is a
+      # warning. A tag is never moved.
+      - name: Tag the releases
+        run: |
+          python scripts/build_catalog.py --tags | while read -r tag commit; do
+            git rev-parse -q --verify "refs/tags/$tag" >/dev/null && continue
+            git tag "$tag" "$commit" && git push origin "refs/tags/$tag" ||
+              echo "::warning::the tag $tag was not pushed; push it by hand: git push origin $commit:refs/tags/$tag"
+          done

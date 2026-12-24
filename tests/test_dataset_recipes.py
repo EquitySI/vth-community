@@ -26,7 +26,7 @@ from vector_trading.services.sources.binance import BinanceSource
 from vector_trading.services.sources.dnse import DnseSource
 
 ROOT = Path(__file__).resolve().parent.parent
-RECIPES = sorted(ROOT.glob("dataset/equitysi/*/*/dataset.json"))
+RECIPES = sorted(ROOT.glob("dataset/equitysi/*/src/dataset.json"))
 #: The hosts PLG-32 names; a recipe reaches no other.
 CARD_HOSTS = {
     "https://api.dnse.com.vn",
@@ -104,16 +104,18 @@ def test_a_recipe_reaches_only_the_hosts_of_the_card_and_sends_no_credential(
     path: Path, vendor: Vendor, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     text = path.read_text(encoding="utf-8")
-    name, version = path.parent.parent.name, path.parent.name
-    recipe = plugin_datasets.check_recipe(text)
+    name, version = path.parent.parent.name, json.loads(text)["version"]
+    recipe = plugin_datasets.check_recipe(text, src=True)
     assert set(recipe.hosts) <= CARD_HOSTS
-    assert set(json.loads(text)) == {"schema", "requests", "hosts", "sends"}
+    assert set(json.loads(text)) == {"schema", "version", "requests", "hosts", "sends"}
     monkeypatch.setattr(plugin_install, "read_payload", lambda *_a, **_k: (text, "0" * 40))
     item = SimpleNamespace(
         id=f"equitysi/{name}", entry=SimpleNamespace(name=name),
         source=SimpleNamespace(id="community", url="https://github.com/EquitySI/vth-community"),
     )  # fmt: skip
-    chosen = SimpleNamespace(version=version, folder=f"dataset/equitysi/{name}/{version}")
+    chosen = SimpleNamespace(
+        version=version, folder=f"dataset/equitysi/{name}/src", commit="0" * 40
+    )
     settings = load_settings({"VT_HOME": str(tmp_path / "vt")})
     notices: list[str] = []
     result = plugin_datasets.install_dataset(

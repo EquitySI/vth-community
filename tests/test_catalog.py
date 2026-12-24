@@ -1,17 +1,17 @@
 """The generator and the validator of the catalog (``scripts/build_catalog.py``,
 ``scripts/validate_catalog.py``) on small git repositories built in a temporary folder.
 
-Each test of the first part starts from a clean ``main`` in the version 2 layout (a page and a
-dataset package of ``kimnt93``, a dataset package of ``equitysi``, and the catalog the generator
-wrote) and breaks one rule. The second part starts from ``main`` in the version 1 layout with its
-version 1 catalog, moves the entries on a branch and checks the compatibility check and the
-conversion after the merge.
+Each test starts from a clean ``main`` (a page and a dataset package of ``kimnt93``, a dataset
+package of ``equitysi``, and the catalog the generator wrote) and breaks one rule. The last part
+starts from a ``main`` whose versions are folders, listed by a version 2 catalog, and moves the
+code to ``src/`` on a branch.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -22,10 +22,12 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import build_catalog  # noqa: E402
+import entries  # noqa: E402
 import validate_catalog  # noqa: E402
 
 GIT_ENV = {
@@ -112,6 +114,22 @@ def pyproject(name: str, version: str, kind: str = "source") -> str:
     )
 
 
+def page_files(name: str, version: str, title: str = "Demo chart") -> dict[str, bytes | str]:
+    return {
+        **entry_files("page", title, (version,)),
+        "src/vth-plugin.json": plugin_manifest(name, version),
+        "src/index.html": "<!doctype html><p>demo</p>\n",
+    }
+
+
+def package_files(title: str, name: str, version: str) -> dict[str, bytes | str]:
+    return {
+        **entry_files("dataset", title, (version,)),
+        "pyproject.toml": pyproject(name, version),
+        "src/code.txt": f"the code of {version}\n",
+    }
+
+
 class Repo:
     """A git repository on a branch, with helpers to write, commit and run the two scripts."""
 
@@ -165,16 +183,35 @@ class Repo:
     def pr(self, author: str, *args: str) -> int:
         return self.validate("--base", "main", "--author", author, *args)
 
-    def merge(self, branch: str = "pr") -> str:
-        """Merge ``branch`` into ``main`` with a merge commit, as a pull request is merged."""
-        self.git("checkout", "-q", "main")
-        self.git("merge", "-q", "--no-ff", "-m", f"Merge {branch}", branch)
+    def merge(self, how: str = "--no-ff", branch: str = "pr") -> str:
+        """Bring ``branch`` to ``main`` as GitHub merges a pull request: with a merge commit, as
+        one commit (``--squash``) or with its commits put on top (``rebase``)."""
+        if how == "rebase":
+            self.git("checkout", "-q", branch)
+            self.git("rebase", "-q", "--force-rebase", "main")
+            self.git("checkout", "-q", "main")
+            self.git("merge", "-q", "--ff-only", branch)
+        else:
+            self.git("checkout", "-q", "main")
+            self.git("merge", "-q", how, *(("-m", f"Merge {branch}") if how == "--no-ff" else ()),
+                     branch)  # fmt: skip
+            if how == "--squash":
+                self.git("commit", "-q", "-m", f"Merge {branch}")
         return self.git("rev-parse", "HEAD")
+
+    def release_on_main(self) -> None:
+        """The branch ``pr`` merged and the catalog written, as the workflow does; then a new
+        branch ``pr``."""
+        self.merge()
+        assert self.build() == 0
+        self.commit("catalog")
+        self.git("checkout", "-q", "-B", "pr")
 
 
 PAGE = "page/kimnt93/demo"
 PACKAGE = "dataset/kimnt93/feed"
 OFFICIAL = "dataset/equitysi/tape"
+BUILT_IN = "profile/equitysi/binance-spot"
 
 
 def new_repo(tmp_path: Path) -> Repo:
@@ -189,35 +226,34 @@ def new_repo(tmp_path: Path) -> Repo:
 def repo(tmp_path: Path) -> Repo:
     """A clean ``main``: the entries, then the catalog the generator wrote, then a branch."""
     made = new_repo(tmp_path)
-    made.write(entry_files("page", "Demo chart", ("1.0.0",)), PAGE)
-    made.write({"1.0.0/vth-plugin.json": plugin_manifest("demo", "1.0.0")}, PAGE)
-    made.write({"1.0.0/index.html": "<!doctype html><p>demo</p>\n"}, PAGE)
-    made.write(entry_files("dataset", "Demo feed", ("0.1.0",)), PACKAGE)
-    made.write({"0.1.0/pyproject.toml": pyproject("kimnt93.feed", "0.1.0")}, PACKAGE)
-    made.write(entry_files("dataset", "Tape", ("0.1.0",)), OFFICIAL)
-    made.write({"0.1.0/pyproject.toml": pyproject("equitysi.tape", "0.1.0")}, OFFICIAL)
+    made.write(page_files("demo", "1.0.0"), PAGE)
+    made.write(package_files("Demo feed", "kimnt93.feed", "0.1.0"), PACKAGE)
+    made.write(package_files("Tape", "equitysi.tape", "0.1.0"), OFFICIAL)
     made.commit("entries")
-    made.set_catalog({"schema": "vth.plugin.catalog.v2", "entries": []})
     assert made.build() == 0
     made.commit("catalog")
     made.git("checkout", "-q", "-b", "pr")
     return made
 
 
-def new_version(repo: Repo, folder: str, number: str, kind: str, title: str) -> None:
-    """A new version folder of the entry ``folder`` and its change log note."""
-    versions = tuple(sorted({number, *_versions(repo, folder)}))
-    repo.write({"README.md": readme(kind, title, versions)}, folder)
+def state(repo: Repo, folder: str, version: str) -> None:
+    """Write ``version`` in the entry's manifest and its note in the change log, nothing else."""
+    kind = folder.split("/")[0]
+    title = "Demo chart" if kind == "page" else "Demo feed"
+    log = (repo.path / folder / "README.md").read_text()
+    notes = tuple(sorted({version, *re.findall(r'(?m)^  "([0-9.]+)":', log)}))
+    repo.write({"README.md": readme(kind, title, notes)}, folder)
     if kind == "page":
-        repo.write({f"{number}/vth-plugin.json": plugin_manifest("demo", number)}, folder)
-        repo.write({f"{number}/index.html": "<!doctype html><p>demo</p>\n"}, folder)
+        repo.write({"src/vth-plugin.json": plugin_manifest("demo", version)}, folder)
     else:
         name = f"{folder.split('/')[1]}.{folder.split('/')[2]}"
-        repo.write({f"{number}/pyproject.toml": pyproject(name, number)}, folder)
+        repo.write({"pyproject.toml": pyproject(name, version)}, folder)
 
 
-def _versions(repo: Repo, folder: str) -> list[str]:
-    return [p.name for p in (repo.path / folder).iterdir() if p.name[0].isdigit()]
+def release(repo: Repo, folder: str, version: str) -> None:
+    """A new version of the entry: its manifest, its note and a change of its code."""
+    state(repo, folder, version)
+    repo.write({"src/code.txt": f"the code of {version}\n"}, folder)
 
 
 def test_a_clean_repository_is_valid(repo: Repo) -> None:
@@ -228,40 +264,118 @@ def test_a_clean_repository_is_valid(repo: Repo) -> None:
 
 def test_the_generator_writes_every_derived_field(repo: Repo) -> None:
     document = repo.catalog()
-    assert document["schema"] == "vth.plugin.catalog.v2" and document["revision"] == 1
+    assert document["schema"] == "vth.plugin.catalog.v3" and document["revision"] == 1
     lines = repo.lines()
     assert set(lines) == {"kimnt93/demo", "kimnt93.feed", "equitysi.tape"}
     page, package = lines["kimnt93/demo"], lines["kimnt93.feed"]
+    first = repo.git("rev-list", "--max-parents=0", "HEAD")
     assert (page["kind"], page["owner"], page["name"]) == ("page", "kimnt93", "demo")
     assert page["tier"] == "community" and lines["equitysi.tape"]["tier"] == "official"
-    assert page["versions"] == [{"version": "1.0.0", "folder": f"{PAGE}/1.0.0", "yanked": False}]
+    assert page["versions"] == [{"version": "1.0.0", "commit": first, "yanked": False}]
     assert page["cover"]["path"] == f"{PAGE}/assets/cover.png"
     assert page["permissions"] == ["market.read"] and page["runtime"] == "iframe"
+    assert "repository" not in page and "former_names" not in page
     assert (package["kind"], package["package"]) == ("dataset", "kimnt93.feed")
     assert package["hosts"] == ["https://api.demo.com"]
-    first = repo.git("rev-list", "--max-parents=0", "HEAD")
-    assert package["versions"] == [
-        {"version": "0.1.0", "folder": f"{PACKAGE}/0.1.0", "commit": first, "yanked": False}
-    ]
+    assert package["versions"] == [{"version": "0.1.0", "commit": first, "yanked": False}]
 
 
 def test_a_released_version_without_a_line_fails_the_check(repo: Repo) -> None:
-    new_version(repo, PAGE, "1.1.0", "page", "Demo chart")
-    new_version(repo, PACKAGE, "0.2.0", "dataset", "Demo feed")
-    release = repo.commit("release")
+    release(repo, PAGE, "1.1.0")
+    release(repo, PACKAGE, "0.2.0")
+    commit = repo.commit("release")
     assert repo.build("--check") == 1
     assert repo.build("--check", "--ref", "main") == 0
     assert repo.build() == 0
     lines = repo.lines()
     assert lines["kimnt93/demo"]["latest"] == "1.1.0"
     assert lines["kimnt93.feed"]["versions"][-1] == {
-        "version": "0.2.0",
-        "folder": f"{PACKAGE}/0.2.0",
-        "commit": release,
-        "yanked": False,
-    }
+        "version": "0.2.0", "commit": commit, "yanked": False,
+    }  # fmt: skip
     assert repo.catalog()["revision"] == 2
     assert repo.build("--check") == 0
+
+
+@pytest.mark.parametrize("how", ["--no-ff", "--squash", "rebase"])
+def test_the_commit_of_a_release_is_the_last_one_that_touched_the_entry(
+    repo: Repo, how: str
+) -> None:
+    """The code first and its note second, then another entry: whatever the merge, the commit on
+    ``main`` holds the code, the version and its note."""
+    before = repo.git("rev-parse", "main")
+    repo.write({"src/vth-plugin.json": plugin_manifest("demo", "1.1.0")}, PAGE)
+    repo.commit("the code")
+    state(repo, PAGE, "1.1.0")
+    repo.commit("the note")
+    repo.write({"tests/test_x.py": "# another entry\n"}, PACKAGE)
+    repo.commit("another entry")
+    head = repo.merge(how)
+    assert repo.build() == 0
+    commit = repo.lines()["kimnt93/demo"]["versions"][-1]["commit"]
+    assert commit == (repo.git("rev-parse", "HEAD~1") if how == "rebase" else head)
+    assert commit != before and '"1.1.0"' in repo.git("show", f"{commit}:{PAGE}/README.md")
+    repo.commit("catalog")
+    assert repo.build("--check") == 0 and repo.validate() == 0
+
+
+def test_a_line_shows_the_readme_of_its_latest_release(repo: Repo) -> None:
+    """A README changed after the release is shown with the next release; its version stays."""
+    old = repo.lines()["kimnt93/demo"]
+    repo.write({"README.md": readme("page", "New title", ("1.0.0",))}, PAGE)
+    repo.commit("a better title")
+    assert repo.build() == 0 and repo.lines()["kimnt93/demo"] == old
+    release(repo, PAGE, "1.0.1")
+    text = readme("page", "New title", ("1.0.0", "1.0.1"))
+    repo.write({"README.md": text}, PAGE)
+    repo.commit("release")
+    assert repo.build() == 0
+    line = repo.lines()["kimnt93/demo"]
+    assert (line["title"], line["latest"]) == ("New title", "1.0.1")
+    assert line["versions"][0] == old["versions"][0]
+
+
+def test_the_repository_and_the_former_names_are_copied(repo: Repo) -> None:
+    release(repo, PAGE, "1.1.0")
+    text = readme("page", "Demo chart", ("1.0.0", "1.1.0")).replace(
+        "license: MIT\n",
+        "license: MIT\nrepository: https://github.com/kimnt93/demo\nformer_names: [old-demo]\n",
+    )
+    repo.write({"README.md": text}, PAGE)
+    repo.commit("release")
+    assert repo.validate() == 0
+    assert repo.build() == 0
+    line = repo.lines()["kimnt93/demo"]
+    assert line["repository"] == "https://github.com/kimnt93/demo"
+    assert line["former_names"] == ["old-demo"]
+
+
+def test_tags_names_every_release_with_its_commit(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.write(entry_files("profile", "Binance spot", ("1.0.0",)), BUILT_IN)
+    release(repo, PAGE, "1.1.0")
+    commit = repo.commit("release")
+    first = repo.git("rev-list", "--max-parents=0", "HEAD")
+    assert repo.build() == 0
+    capsys.readouterr()
+    assert repo.build("--tags") == 0
+    assert sorted(capsys.readouterr().out.splitlines()) == [
+        f"{OFFICIAL}/v0.1.0 {first}",
+        f"{PACKAGE}/v0.1.0 {first}",
+        f"{PAGE}/v1.0.0 {first}",
+        f"{PAGE}/v1.1.0 {commit}",
+    ]
+
+
+@pytest.mark.parametrize("schema", ["vth.plugin.catalog.v1", "vth.plugin.catalog.v2"])
+def test_an_older_catalog_is_refused(
+    repo: Repo, schema: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.set_catalog({**repo.catalog(), "schema": schema})
+    assert repo.build() == 1 and repo.validate() == 1
+    said = capsys.readouterr()
+    assert f"{schema!r}, not vth.plugin.catalog.v3" in said.err
+    assert "must be a vth.plugin.catalog.v3 document" in said.out
 
 
 def test_an_unchanged_tree_writes_nothing(repo: Repo) -> None:
@@ -270,18 +384,18 @@ def test_an_unchanged_tree_writes_nothing(repo: Repo) -> None:
     assert (repo.path / "index.json").read_text() == before
 
 
-def test_an_entry_without_a_readme_is_listed_bare_and_refused_by_the_gate(
+def test_an_entry_without_a_readme_is_refused_by_the_gate(
     repo: Repo, capsys: pytest.CaptureFixture[str]
 ) -> None:
     for name in ("README.md", "assets"):
         repo.remove(f"{PACKAGE}/{name}")
+    repo.write({"pyproject.toml": pyproject("kimnt93.feed", "0.2.0")}, PACKAGE)
     repo.commit("no listing")
+    assert repo.validate() == 1
+    assert "README.md is missing" in capsys.readouterr().out
     assert repo.build() == 0
     line = repo.lines()["kimnt93.feed"]
     assert "summary" not in line and "cover" not in line
-    assert repo.build("--check") == 0
-    assert repo.validate() == 1
-    assert "README.md is missing" in capsys.readouterr().out
 
 
 def _drop_cover(r: Repo) -> None:
@@ -322,15 +436,39 @@ def _placeholder(r: Repo) -> None:
 
 
 def _wrong_package_name(r: Repo) -> None:
-    r.write({"0.1.0/pyproject.toml": pyproject("kimnt93.other", "0.1.0")}, PACKAGE)
+    r.write({"pyproject.toml": pyproject("kimnt93.other", "0.2.0")}, PACKAGE)
+    r.write({"README.md": readme("dataset", "Demo feed", ("0.2.0",))}, PACKAGE)
 
 
-def _wrong_package_version(r: Repo) -> None:
-    r.write({"0.1.0/pyproject.toml": pyproject("kimnt93.feed", "0.1.1")}, PACKAGE)
+def _no_version(r: Repo) -> None:
+    project = r.path / PACKAGE / "pyproject.toml"
+    project.write_text(project.read_text().replace('version = "0.1.0"\n', ""))
 
 
-def _empty_version_folder(r: Repo) -> None:
-    r.write({"2.0.0/notes.txt": "nothing to install\n"}, PAGE)
+def _version_folder(r: Repo) -> None:
+    """A new entry whose code is in a folder named after its version."""
+    r.write(entry_files("page", "Old form", ("1.0.0",)), "page/kimnt93/old-form")
+    r.write({"1.0.0/vth-plugin.json": plugin_manifest("old-form", "1.0.0")},
+            "page/kimnt93/old-form")  # fmt: skip
+
+
+def _lower_version(r: Repo) -> None:
+    release(r, PAGE, "0.9.0")
+
+
+def _owner_prefix(r: Repo) -> None:
+    r.write(page_files("kimnt93-chart", "1.0.0"), "page/kimnt93/kimnt93-chart")
+
+
+def _name_of_two_kinds(r: Repo) -> None:
+    r.write(package_files("Demo data", "kimnt93.demo", "0.1.0"), "dataset/kimnt93/demo")
+
+
+def _former_name_of_another(r: Repo) -> None:
+    release(r, PAGE, "1.1.0")
+    text = readme("page", "Demo chart", ("1.1.0",))
+    text = text.replace("license: MIT\n", "license: MIT\nformer_names: [feed]\n")
+    r.write({"README.md": text}, PAGE)
 
 
 def _stray_file(r: Repo) -> None:
@@ -348,9 +486,24 @@ def _stray_file(r: Repo) -> None:
         (_no_changelog_note, "changelog has no note for 1.0.0"),
         (_reserved_owner, "owner 'admin' is reserved"),
         (_placeholder, "placeholder"),
-        (_wrong_package_name, "[project].name must be the id kimnt93.feed"),
-        (_wrong_package_version, "[project].version is '0.1.1'; the folder is 0.1.0"),
-        (_empty_version_folder, f"{PAGE}/2.0.0: holds no vth-plugin.json"),
+        (_wrong_package_name, "in this tree names kimnt93.other 0.2.0, not kimnt93.feed 0.2.0"),
+        (_no_version, f"{PACKAGE}/pyproject.toml is missing or states no version"),
+        (_version_folder, "page/kimnt93/old-form/src/vth-plugin.json is missing"),
+        (
+            _lower_version,
+            f"{PAGE}: version 0.9.0 is lower than the released 1.0.0. Raise it in "
+            f"{PAGE}/src/vth-plugin.json.",
+        ),
+        (
+            _owner_prefix,
+            "page/kimnt93/kimnt93-chart: the name repeats the owner. Use chart: vth shows "
+            "kimnt93/chart.",
+        ),
+        (
+            _name_of_two_kinds,
+            "page/kimnt93/demo: kimnt93/demo is a dataset already; one owner uses a name once.",
+        ),
+        (_former_name_of_another, "kimnt93 has the name or former name feed twice"),
         (_stray_file, "outside any entry folder"),
     ],
 )
@@ -362,8 +515,17 @@ def test_an_entry_that_breaks_the_template_fails(
     assert says in capsys.readouterr().out
 
 
+def test_two_owners_may_use_one_name(repo: Repo) -> None:
+    repo.write(page_files("demo", "1.0.0"), "page/alice/demo")
+    repo.write(package_files("Demo data", "bob.demo", "0.1.0"), "dataset/bob/demo")
+    repo.commit("two more entries named demo")
+    assert repo.validate() == 0
+    assert repo.build() == 0
+    assert {"kimnt93/demo", "alice/demo", "bob.demo"} <= set(repo.lines())
+
+
 def test_a_new_version_by_its_owner_passes(repo: Repo) -> None:
-    new_version(repo, PAGE, "1.1.0", "page", "Demo chart")
+    release(repo, PAGE, "1.1.0")
     repo.commit()
     assert repo.pr("KimNT93") == 0
 
@@ -371,7 +533,7 @@ def test_a_new_version_by_its_owner_passes(repo: Repo) -> None:
 def test_a_pull_request_author_who_is_not_the_owner_fails(
     repo: Repo, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    new_version(repo, PAGE, "1.1.0", "page", "Demo chart")
+    release(repo, PAGE, "1.1.0")
     repo.commit()
     assert repo.pr("mallory") == 1
     assert "belongs to the owner kimnt93" in capsys.readouterr().out
@@ -422,25 +584,18 @@ def test_a_pull_request_edits_no_generated_field(repo: Repo, field: str) -> None
 
 
 def test_a_pull_request_adds_no_line(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    new_version(repo, PAGE, "1.1.0", "page", "Demo chart")
-    document = repo.catalog()
-    line = next(x for x in document["entries"] if x["id"] == "kimnt93/demo")
-    line["versions"].append({"version": "1.1.0", "folder": f"{PAGE}/1.1.0", "yanked": False})
-    line["latest"] = "1.1.0"
-    repo.set_catalog(document)
+    release(repo, PAGE, "1.1.0")
     repo.commit()
+    assert repo.build() == 0
+    repo.commit("the catalog is not the pull request's")
     assert repo.pr("kimnt93") == 1
-    assert "a line was added" in capsys.readouterr().out
+    assert f"{PAGE} 1.1.0: a line was added" in capsys.readouterr().out
 
 
 def test_a_pull_request_may_yank_its_own_version(repo: Repo) -> None:
-    new_version(repo, PAGE, "1.1.0", "page", "Demo chart")
+    release(repo, PAGE, "1.1.0")
     repo.commit()
-    assert repo.build() == 0
-    repo.commit("catalog")
-    repo.git("checkout", "-q", "main")
-    repo.git("merge", "-q", "--ff-only", "pr")
-    repo.git("checkout", "-q", "-b", "yank")
+    repo.release_on_main()
     document = repo.catalog()
     line = next(x for x in document["entries"] if x["id"] == "kimnt93/demo")
     line["versions"][1]["yanked"] = True
@@ -468,66 +623,108 @@ def test_a_line_whose_every_version_is_yanked_keeps_its_latest_fields(repo: Repo
     assert line["permissions"] == ["market.read"]
 
 
-@pytest.mark.parametrize(
-    ("folder", "path"),
-    [(PAGE, "1.0.0/index.html"), (PACKAGE, "0.1.0/pyproject.toml")],
-)
-def test_a_released_version_folder_never_changes(
-    repo: Repo, folder: str, path: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    target = repo.path / folder / path
-    target.write_text(target.read_text() + "\n# changed\n")
-    repo.commit()
-    assert repo.pr("kimnt93") == 1
-    assert "is released and never changes" in capsys.readouterr().out
-
-
-def test_the_entry_files_beside_the_versions_may_change(repo: Repo) -> None:
-    """Only a ``<major.minor.patch>`` folder is released: the entry's ``README.md``,
-    ``assets/`` and ``tests/`` change with a new version."""
-    repo.git("checkout", "-q", "main")
-    repo.write({"tests/main.test.js": "// the tests of every version\n"}, PAGE)
-    repo.commit("tests")
-    repo.git("checkout", "-q", "-B", "pr")
-    repo.write({"assets/shot-1.png": png() + b"\0"}, PAGE)
-    repo.write({"tests/main.test.js": "// the tests of every version, changed\n"}, PAGE)
-    repo.write({"README.md": readme("page", "Demo chart", ("1.0.0",), body="Described again.")},
-               PAGE)  # fmt: skip
+def test_a_change_of_the_docs_and_tests_needs_no_version(repo: Repo) -> None:
+    repo.write({"tests/main.test.js": "// a test\n", "assets/shot-1.png": png() + b"\0"}, PAGE)
+    repo.write({"README.md": readme("page", "Demo chart", ("1.0.0",), body="Again.")}, PAGE)
     repo.commit()
     assert repo.pr("kimnt93") == 0
 
 
-def test_a_line_whose_folder_is_gone_fails(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    repo.remove(PACKAGE)
+def test_a_version_folder_that_is_left_never_changes(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An entry of ``FORMER`` states its version in its version folder, whose files stay."""
+    former = entries.FORMER[1]
+    folder = f"{former}/0.2.0"
+    repo.git("checkout", "-q", "main")
+    repo.write(entry_files("execution", "Iceberg", ("0.2.0",)), former)
+    repo.write({"pyproject.toml": pyproject("equitysi.iceberg", "0.2.0", "execution"),
+                "src/code.txt": "x\n"}, folder)  # fmt: skip
+    commit = repo.commit("iceberg")
+    line = {
+        **repo.lines()["equitysi.tape"], "id": "equitysi.iceberg", "kind": "execution",
+        "name": "iceberg", "package": "equitysi.iceberg", "title": "Iceberg", "latest": "0.2.0",
+        "versions": [
+            {"version": "0.2.0", "folder": folder, "commit": commit, "yanked": False}
+        ],
+    }  # fmt: skip
+    document = repo.catalog()
+    repo.set_catalog({**document, "entries": [*document["entries"], line]})
+    assert repo.build() == 0
+    repo.commit("catalog")
+    assert repo.lines()["equitysi.iceberg"]["versions"] == line["versions"]
+    assert repo.validate() == 0 and repo.build("--check") == 0
+    repo.git("checkout", "-q", "-B", "pr")
+    repo.write({"README.md": readme("execution", "Iceberg", ("0.2.0",), body="Again.")}, former)
+    repo.commit("the listing")
+    assert repo.pr("boss") == 0
+    repo.write({"src/code.txt": "y\n"}, folder)
+    repo.commit("the code")
+    assert repo.pr("boss") == 1
+    assert f"{folder}/src/code.txt: the version in" in capsys.readouterr().out
+
+
+def test_a_yanked_release_keeps_its_line_when_its_code_is_gone(repo: Repo) -> None:
+    """Only the newest version is in the tree; an older one is read at its commit."""
+    release(repo, PAGE, "1.1.0")
     repo.commit()
+    repo.release_on_main()
+    document = repo.catalog()
+    line = next(x for x in document["entries"] if x["id"] == "kimnt93/demo")
+    line["versions"][0]["yanked"] = True
+    repo.set_catalog(document)
+    repo.commit("yank")
+    assert repo.pr("kimnt93") == 0 and repo.build("--check") == 0
+    assert repo.build() == 0 and repo.lines()["kimnt93/demo"] == line
+
+
+def test_two_versions_never_share_a_commit_without_version_folders(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    release(repo, PAGE, "1.1.0")
+    repo.commit()
+    repo.release_on_main()
+    document = repo.catalog()
+    line = next(x for x in document["entries"] if x["id"] == "kimnt93/demo")
+    line["versions"][0]["commit"] = line["versions"][1]["commit"]
+    repo.set_catalog(document)
     assert repo.validate() == 1
-    assert "has no pyproject.toml" in capsys.readouterr().out
+    assert "commit" in capsys.readouterr().out
+
+
+def test_a_release_whose_manifest_states_another_version_fails(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = repo.git("rev-list", "--max-parents=0", "HEAD")
+    release(repo, PAGE, "1.1.0")
+    repo.commit()
+    repo.release_on_main()
+    document = repo.catalog()
+    line = next(x for x in document["entries"] if x["id"] == "kimnt93/demo")
+    line["versions"] = [{**line["versions"][1], "commit": first}]
+    repo.set_catalog(document)
+    assert repo.validate() == 1
+    assert f"at {first} names demo 1.0.0, not demo 1.1.0" in capsys.readouterr().out
+
+
+def test_a_commit_that_does_not_exist_fails(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    document = repo.catalog()
+    document["entries"][0]["versions"][0]["commit"] = "1" * 40
+    repo.set_catalog(document)
+    assert repo.validate() == 1
+    assert f"the commit {'1' * 40} does not exist" in capsys.readouterr().out
 
 
 def test_a_commit_not_on_main_fails(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    new_version(repo, PACKAGE, "0.2.0", "dataset", "Demo feed")
+    release(repo, PACKAGE, "0.2.0")
     side = repo.commit("side")
     document = repo.catalog()
     line = next(x for x in document["entries"] if x["id"] == "kimnt93.feed")
-    line["versions"].append(
-        {"version": "0.2.0", "folder": f"{PACKAGE}/0.2.0", "commit": side, "yanked": False}
-    )
+    line["versions"].append({"version": "0.2.0", "commit": side, "yanked": False})
     line["latest"] = "0.2.0"
     repo.set_catalog(document)
     assert repo.validate() == 1
     assert "is not reachable from main" in capsys.readouterr().out
-
-
-def test_pip_reads_no_two_packages_as_one(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    repo.write(entry_files("dataset", "Feed again", ("0.1.0",)), "dataset/kimnt93/feed_")
-    repo.write(
-        {"0.1.0/pyproject.toml": pyproject("kimnt93.feed_", "0.1.0")}, "dataset/kimnt93/feed_"
-    )
-    assert repo.validate() == 1
-    assert "feed_" in capsys.readouterr().out
-
-
-BUILT_IN = "profile/equitysi/binance-spot"
 
 
 def _readme_only(kind: str, title: str) -> dict[str, bytes | str]:
@@ -553,7 +750,7 @@ def test_a_built_in_profile_never_holds_a_profile_yaml(repo: Repo) -> None:
     repo.commit("built-in profile")
     assert repo.build() == 0
     repo.commit("catalog")
-    repo.write({"profile.yaml": "market_id: binance_spot\n"}, BUILT_IN)
+    repo.write({"src/profile.yaml": "market_id: binance_spot\n"}, BUILT_IN)
     assert repo.validate() == 1
 
 
@@ -566,7 +763,7 @@ def test_a_profile_entry_with_no_version_that_is_not_a_core_profile_has_no_line(
     assert repo.build() == 0
     assert not {"equitysi/nowhere", "kimnt93/binance-spot"} & set(repo.lines())
     assert repo.validate() == 1
-    assert "profile/equitysi/nowhere: no version folder" in capsys.readouterr().out
+    assert "profile/equitysi/nowhere/src/profile.yaml is missing" in capsys.readouterr().out
 
 
 def test_a_built_in_line_must_name_the_entry_s_core_profile(repo: Repo) -> None:
@@ -582,10 +779,10 @@ def test_a_built_in_line_must_name_the_entry_s_core_profile(repo: Repo) -> None:
 
 
 def test_a_page_line_lists_its_wss_origins(repo: Repo) -> None:
-    new_version(repo, PAGE, "1.1.0", "page", "Demo chart")
+    release(repo, PAGE, "1.1.0")
     manifest = json.loads(plugin_manifest("demo", "1.1.0"))
     manifest["connect"] = ["wss://stream.demo.example", "https://api.demo.example"]
-    repo.write({"1.1.0/vth-plugin.json": json.dumps(manifest)}, PAGE)
+    repo.write({"src/vth-plugin.json": json.dumps(manifest)}, PAGE)
     repo.commit("1.1.0")
     assert repo.build() == 0
     line = repo.lines()["kimnt93/demo"]
@@ -606,8 +803,8 @@ def worker_manifest(name: str, version: str) -> str:
 
 def _add_worker(repo: Repo) -> None:
     repo.write(entry_files("page", "Glance", ("1.0.0",)), WORKER)
-    repo.write({"1.0.0/vth-plugin.json": worker_manifest("glance", "1.0.0")}, WORKER)
-    repo.write({"1.0.0/main.js": 'vth.view.render({ t: "Text", props: { text: "up" } });\n'},
+    repo.write({"src/vth-plugin.json": worker_manifest("glance", "1.0.0")}, WORKER)
+    repo.write({"src/main.js": 'vth.view.render({ t: "Text", props: { text: "up" } });\n'},
                WORKER)  # fmt: skip
     repo.commit("worker")
 
@@ -624,8 +821,8 @@ def test_every_page_line_states_its_runtime_and_no_other_line_has_one(repo: Repo
 
 def test_the_runtime_is_the_latest_manifest_s(repo: Repo) -> None:
     repo.write({"README.md": readme("page", "Demo chart", ("1.0.0", "1.1.0"))}, PAGE)
-    repo.write({"1.1.0/vth-plugin.json": worker_manifest("demo", "1.1.0")}, PAGE)
-    repo.write({"1.1.0/main.js": 'vth.view.render({ t: "Text", props: { text: "up" } });\n'},
+    repo.write({"src/vth-plugin.json": worker_manifest("demo", "1.1.0")}, PAGE)
+    repo.write({"src/main.js": 'vth.view.render({ t: "Text", props: { text: "up" } });\n'},
                PAGE)  # fmt: skip
     repo.commit("1.1.0 is a worker")
     assert repo.build() == 0
@@ -647,191 +844,120 @@ def test_the_check_reads_a_changed_runtime_as_a_difference(
     assert "page/kimnt93/glance: runtime differ" in out
 
 
-# --------------------------------------------------------- the version 1 catalog and its move
-
-V1_PAGE = "plugins/kimnt93/demo"
-V1_PACKAGE = "data/kimnt93.feed"
-
-
-def v1_entry_files(kind: str, title: str, versions: tuple[str, ...]) -> dict[str, bytes | str]:
-    """The version 1 listing: ``entry.json``, ``DESCRIPTION.txt``, ``CHANGELOG.md``, images."""
-    document = {
-        "schema": "vth.entry.v1",
-        "kind": kind,
-        "title": title,
-        "summary": f"{title}: an entry of the tests.",
-        "tags": ["vth-community", "demo"],
-        "license": "MIT",
-        "support_url": "https://github.com/EquitySI/vth-community/issues",
-        "cover": {"file": "assets/cover.png", "alt": "The cover of the entry"},
-        "screenshots": [
-            {"file": f"assets/shot-{n}.png", "alt": "A screen of the entry"} for n in (1, 2)
-        ],
-    }
-    changelog = "# Changelog\n\n" + "".join(f"## {v}\n\nA version.\n\n" for v in versions)
-    return {
-        "entry.json": json.dumps(document, indent=2) + "\n",
-        "DESCRIPTION.txt": f"{title}, described.\n",
-        "CHANGELOG.md": changelog,
-        "assets/cover.png": png(),
-        "assets/shot-1.png": png(),
-        "assets/shot-2.png": png(),
-    }
-
-
-def v1_catalog(commit: str, *, yanked: bool = False) -> dict:
-    return {
-        "schema": "vth.plugin.catalog.v1",
-        "revision": 3,
-        "generated_at": "2026-01-01T00:00:00Z",
-        "plugins": [
-            {
-                "id": "kimnt93/demo",
-                "owner": "kimnt93",
-                "name": "demo",
-                "title": "Demo chart",
-                "kind": "js",
-                "runtime": "iframe",
-                "tier": "community",
-                "latest": "1.0.0",
-                "versions": [{"version": "1.0.0", "folder": f"{V1_PAGE}/1.0.0", "yanked": yanked}],
-            },
-            {
-                "id": "kimnt93.feed",
-                "owner": "kimnt93",
-                "slug": "feed",
-                "name": "kimnt93.feed",
-                "title": "Demo feed",
-                "kind": "source",
-                "tier": "community",
-                "folder": V1_PACKAGE,
-                "latest": "0.1.0",
-                "versions": [{"version": "0.1.0", "commit": commit, "yanked": False}],
-            },
-        ],
-    }
+# ------------------------------------------- the version 2 catalog and the move to src/ (until #41)
 
 
 @pytest.fixture
-def v1(tmp_path: Path) -> Repo:
-    """``main`` in the version 1 layout with its catalog, and the branch ``pr`` that moves both
-    entries to the version 2 layout (the catalog is left as it is)."""
+def v2(tmp_path: Path) -> Repo:
+    """``main`` with a folder for each version and the version 2 catalog of it; on the branch
+    ``pr`` the code is moved to ``src/`` and the catalog is version 3."""
     made = new_repo(tmp_path)
-    made.write(v1_entry_files("js", "Demo chart", ("1.0.0",)), V1_PAGE)
-    made.write({"1.0.0/vth-plugin.json": plugin_manifest("demo", "1.0.0")}, V1_PAGE)
-    made.write({"1.0.0/index.html": "<!doctype html><p>demo</p>\n"}, V1_PAGE)
-    made.write(v1_entry_files("source", "Demo feed", ("0.1.0",)), V1_PACKAGE)
-    made.write({"pyproject.toml": pyproject("kimnt93.feed", "0.1.0")}, V1_PACKAGE)
-    released = made.commit("entries")
-    made.set_catalog(v1_catalog(released))
+    for version in ("1.0.0", "1.1.0"):
+        made.write({"vth-plugin.json": plugin_manifest("demo", version),
+                    "index.html": f"<!doctype html><p>{version}</p>\n"},
+                   f"{PAGE}/{version}")  # fmt: skip
+    made.write(entry_files("page", "Demo chart", ("1.0.0", "1.1.0")), PAGE)
+    made.write({"pyproject.toml": pyproject("kimnt93.feed", "0.1.0"), "src/code.txt": "x\n"},
+               f"{PACKAGE}/0.1.0")  # fmt: skip
+    made.write(entry_files("dataset", "Demo feed", ("0.1.0",)), PACKAGE)
+    commit = made.commit("entries")
+
+    def version(folder: str, number: str, *, yanked: bool = False) -> dict:
+        return {"version": number, "folder": f"{folder}/{number}", "commit": commit,
+                "yanked": yanked}  # fmt: skip
+
+    def line(kind: str, name: str, latest: str, versions: list[dict], **more: str) -> dict:
+        shown = f"kimnt93.{name}" if "package" in more else f"kimnt93/{name}"
+        return {"id": shown, "kind": kind, "owner": "kimnt93", "name": name, **more,
+                "title": "x", "latest": latest, "versions": versions}  # fmt: skip
+
+    page = [version(PAGE, "1.0.0", yanked=True), version(PAGE, "1.1.0")]
+    after = {
+        "schema": "vth.plugin.catalog.v3",
+        "revision": 4,
+        "generated_at": "2026-01-01T00:00:00Z",
+        "entries": [
+            line("page", "demo", "1.1.0", page, runtime="iframe"),
+            line("dataset", "feed", "0.1.0", [version(PACKAGE, "0.1.0")], package="kimnt93.feed"),
+        ],
+    }
+    made.set_catalog(after)
+    assert made.build() == 0  # the listing of each line, as the generator writes it
+    after = made.catalog()
+    before = json.loads(json.dumps(after))
+    before["schema"] = "vth.plugin.catalog.v2"
+    for item in before["entries"][0]["versions"]:
+        del item["commit"]  # a version 2 page line names no commit
+    made.set_catalog(before)
     made.commit("catalog")
     made.git("checkout", "-q", "-b", "pr")
-    (made.path / "page/kimnt93").mkdir(parents=True)
-    (made.path / PACKAGE).mkdir(parents=True)
-    made.git("mv", V1_PAGE, PAGE)
-    for name in ("entry.json", "DESCRIPTION.txt", "CHANGELOG.md"):
-        made.git("rm", "-q", "-f", f"{PAGE}/{name}")
-    made.write({"README.md": readme("page", "Demo chart", ("1.0.0",))}, PAGE)
-    made.git("mv", f"{V1_PACKAGE}/assets", f"{V1_PACKAGE}.assets")
-    made.git("mv", V1_PACKAGE, f"{PACKAGE}/0.1.0")
-    made.git("mv", f"{V1_PACKAGE}.assets", f"{PACKAGE}/assets")
-    for name in ("entry.json", "DESCRIPTION.txt", "CHANGELOG.md"):
-        made.git("rm", "-q", "-f", f"{PACKAGE}/0.1.0/{name}")
-    made.write({"README.md": readme("dataset", "Demo feed", ("0.1.0",))}, PACKAGE)
-    made.commit("move to the version 2 layout")
+    made.git("rm", "-q", "-r", f"{PAGE}/1.0.0")
+    made.git("mv", f"{PAGE}/1.1.0", f"{PAGE}/src")
+    for name in ("pyproject.toml", "src"):
+        made.git("mv", f"{PACKAGE}/0.1.0/{name}", f"{PACKAGE}/{name}")
+    after["revision"] = before["revision"] + 1
+    made.set_catalog(after)
+    made.commit("the code moves to src/")
     return made
 
 
-def test_a_moved_tree_passes_the_version_1_compatibility_check(v1: Repo) -> None:
-    assert v1.validate() == 0
-    assert v1.validate("--v1", "main") == 0
-    assert v1.build("--check", "--ref", "main") == 0
-    assert v1.build("--check") == 0
-    assert v1.pr("kimnt93") == 0
+def test_the_move_to_src_passes_and_releases_nothing(v2: Repo) -> None:
+    assert v2.validate() == 0
+    assert v2.build("--check", "--ref", "main") == 0
+    assert v2.build("--check") == 0
+    assert v2.pr("kimnt93") == 0
+    before = v2.catalog()
+    v2.merge()
+    assert v2.build() == 0 and v2.catalog() == before
 
 
-def test_a_moved_copy_version_that_changed_fails(
-    v1: Repo, capsys: pytest.CaptureFixture[str]
+def _drop_version(document: dict) -> None:
+    del document["entries"][0]["versions"][0]
+
+
+def _unyank(document: dict) -> None:
+    document["entries"][0]["versions"][0]["yanked"] = False
+
+
+def _drop_folder(document: dict) -> None:
+    del document["entries"][1]["versions"][0]["folder"]
+
+
+def _other_title(document: dict) -> None:
+    document["entries"][0]["title"] = "Another title"
+
+
+def _other_revision(document: dict) -> None:
+    document["revision"] += 1
+
+
+@pytest.mark.parametrize(
+    ("edit", "says"),
+    [
+        (_drop_version, "the change to version 3 may only add the commit"),
+        (_unyank, "the change to version 3 may only add the commit"),
+        (_other_title, "the change to version 3 may only add the commit"),
+        (_other_revision, "the change to version 3 may only add the commit"),
+        (_drop_folder, f"{PACKAGE}/pyproject.toml does not exist at"),
+    ],
+)
+def test_the_change_to_version_3_adds_the_commits_and_nothing_else(
+    v2: Repo, edit: Callable[[dict], None], says: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    v1.write({"1.0.0/index.html": "<!doctype html><p>changed</p>\n"}, PAGE)
-    v1.commit()
-    assert v1.validate() == 1
-    assert (
-        f"{PAGE}/1.0.0 does not hold what {V1_PAGE}/1.0.0 held at main" in capsys.readouterr().out
-    )
-    assert v1.pr("kimnt93") == 1
-    assert "is released and never changes" in capsys.readouterr().out
+    document = v2.catalog()
+    edit(document)
+    v2.set_catalog(document)
+    v2.commit()
+    assert v2.pr("kimnt93") == 1
+    assert says in capsys.readouterr().out
 
 
-def test_a_version_1_line_without_an_entry_folder_fails(
-    v1: Repo, capsys: pytest.CaptureFixture[str]
+def test_the_change_to_version_3_needs_commits_on_main(
+    v2: Repo, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    v1.remove(PACKAGE)
-    v1.commit()
-    assert v1.validate() == 1
-    assert "kimnt93.feed: the version 1 line has no entry folder dataset/kimnt93/feed" in (
-        capsys.readouterr().out
-    )
-
-
-def test_a_moved_package_must_keep_its_name_and_version(
-    v1: Repo, capsys: pytest.CaptureFixture[str]
-) -> None:
-    v1.git("mv", f"{PACKAGE}/0.1.0", f"{PACKAGE}/0.1.1")
-    v1.write({"0.1.1/pyproject.toml": pyproject("kimnt93.feed", "0.1.1")}, PACKAGE)
-    v1.write({"README.md": readme("dataset", "Demo feed", ("0.1.1",))}, PACKAGE)
-    v1.commit()
-    assert v1.validate() == 1
-    assert f"{PACKAGE}/0.1.0/pyproject.toml is missing" in capsys.readouterr().out
-
-
-def test_a_replaced_line_needs_its_replacement(
-    v1: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setitem(build_catalog.REPLACED, "kimnt93.feed", ("dataset/kimnt93/gone", "why"))
-    assert v1.validate() == 1
-    assert "dataset/kimnt93/gone, which replaces it, is missing" in capsys.readouterr().out
-
-
-def test_the_merge_converts_the_catalog_to_version_2(v1: Repo) -> None:
-    merged = v1.merge()
-    assert v1.validate() == 0  # the version 1 folders are gone from main: the move is checked
-    assert v1.build() == 0
-    document = v1.catalog()
-    assert document["schema"] == "vth.plugin.catalog.v2" and document["revision"] == 4
-    lines = v1.lines()
-    assert set(lines) == {"kimnt93/demo", "kimnt93.feed"}
-    assert lines["kimnt93/demo"]["versions"] == [
-        {"version": "1.0.0", "folder": f"{PAGE}/1.0.0", "yanked": False}
-    ]
-    assert lines["kimnt93.feed"]["versions"] == [
-        {"version": "0.1.0", "folder": f"{PACKAGE}/0.1.0", "commit": merged, "yanked": False}
-    ]
-    assert lines["kimnt93.feed"]["package"] == "kimnt93.feed"
-    v1.commit("catalog")
-    assert v1.validate() == 0
-    assert v1.build("--check") == 0
-
-
-def test_the_conversion_keeps_the_yank_flags(v1: Repo) -> None:
-    v1.git("checkout", "-q", "main")
-    document = v1.catalog()
-    document["plugins"][0]["versions"][0]["yanked"] = True
-    v1.set_catalog(document)
-    v1.commit("yank")
-    v1.git("checkout", "-q", "pr")
-    v1.git("merge", "-q", "main")
-    v1.merge()
-    assert v1.build() == 0
-    line = v1.lines()["kimnt93/demo"]
-    assert line["versions"][0]["yanked"] is True and line["latest"] == "1.0.0"
-
-
-def test_a_released_version_with_no_version_1_line_fails_the_check(
-    v1: Repo, capsys: pytest.CaptureFixture[str]
-) -> None:
-    v1.git("checkout", "-q", "main")
-    v1.write({"1.1.0/vth-plugin.json": plugin_manifest("demo", "1.1.0")}, V1_PAGE)
-    v1.commit("a version the catalog does not list")
-    assert v1.build("--check", "--ref", "main") == 1
-    assert "page/kimnt93/demo 1.1.0: the released version has no line" in capsys.readouterr().out
+    document = v2.catalog()
+    document["entries"][0]["versions"][1]["commit"] = v2.git("rev-parse", "HEAD")
+    v2.set_catalog(document)
+    v2.commit()
+    assert v2.pr("kimnt93") == 1
+    assert "is not reachable from main" in capsys.readouterr().out

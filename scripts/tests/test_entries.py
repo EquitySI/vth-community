@@ -41,19 +41,24 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def former(folder: Path, version: str) -> Path:
-    """The entry in ``folder`` in the former layout, as the catalog's listed entries have it: its
-    code in ``<version>/``. Goes with the bridge (#40)."""
-    target = folder / version
-    if (folder / "pyproject.toml").is_file():
-        target.mkdir()
-        for name in ("pyproject.toml", "src", "tests"):
-            (folder / name).rename(target / name)
-    else:
-        (folder / "src").rename(target)
-        for suite in (folder / "tests").glob("*.test.js"):
-            suite.write_text(suite.read_text().replace('"src"', f'"{version}"'))
-    return target
+def former_entry(repo: Path) -> entries.Entry:
+    """An entry of ``FORMER``, its package in the folder ``0.2.0/`` with a README of its own."""
+    path = entries.FORMER[1]
+    folder = repo / path
+    shutil.copytree(repo / "_template" / "execution", folder)
+    (folder / "0.2.0").mkdir()
+    for name in ("pyproject.toml", "src", "tests"):
+        (folder / name).rename(folder / "0.2.0" / name)
+    project = folder / "0.2.0" / "pyproject.toml"
+    project.write_text(project.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
+    (folder / "0.2.0" / "README.md").write_text("The package's own README.\n")
+    entry = entries.locate(path)
+    assert entry is not None
+    return entry
+
+
+def files_of(folder: Path) -> set[str]:
+    return {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
 
 
 def test_locate() -> None:
@@ -85,8 +90,8 @@ def test_every_kind_has_one_template_and_nothing_else_is_one() -> None:
         assert (folder / "README.md").is_file()
         assert (folder / ".agents" / "skills" / f"{kind}-developer" / "SKILL.md").is_file()
         assert any((folder / "docs").glob("*.md"))
-        assert entries.in_src(folder) and entries.versions(folder), kind
-        assert not entries.version_folders(folder), kind
+        entry = entries.locate(f"_template/{kind}")
+        assert entry is not None and entries.version_of(entry), kind
 
 
 def test_rewrite_replaces_each_token_once() -> None:
@@ -142,6 +147,36 @@ def test_new_entry_refuses_an_existing_folder(repo: Path) -> None:
         new_entry.create(repo, "profile", "kimnt93", "spot")
 
 
+def test_new_entry_refuses_a_name_that_repeats_the_owner(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["--type", "page", "--owner", "kimnt93", "--repo", str(repo)]
+    assert new_entry.main([*argv, "--slug", "kimnt93-trading-stats"]) == 2
+    assert capsys.readouterr().err == (
+        "error: kimnt93-trading-stats repeats the owner; use trading-stats: vth shows "
+        "kimnt93/trading-stats.\n"
+    )
+    assert not (repo / "page").exists()
+
+
+def test_new_entry_refuses_a_name_the_owner_has_for_another_kind(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["--slug", "trading-stats", "--repo", str(repo)]
+    assert new_entry.main(["--type", "page", "--owner", "kimnt93", *argv]) == 0
+    folder = "page/kimnt93/trading-stats"
+    assert capsys.readouterr().out == (
+        f"Made {folder} from _template/page.\n"
+        "Next: write README.md for the person who installs it, put your own pictures in assets/, "
+        f"then `make check TYPE=page ENTRY={folder}`.\n"
+    )
+    assert new_entry.main(["--type", "dataset", "--owner", "kimnt93", *argv]) == 2
+    assert capsys.readouterr().err == (
+        "error: kimnt93/trading-stats is a page already; one owner uses a name once.\n"
+    )
+    assert new_entry.main(["--type", "dataset", "--owner", "alice", *argv]) == 0
+
+
 def test_new_entry_leaves_out_what_a_local_build_made(repo: Path) -> None:
     built = repo / "_template/connector/src/your_login.my_connector.egg-info"
     built.mkdir()
@@ -163,7 +198,7 @@ def test_template_passes_and_its_copy_fails_only_on_placeholders(
     entry = entries.locate(f"{kind}/kimnt93/first")
     assert entry is not None
     failed = check_entry.check_one(entry, repo, repo / "scratch", static=True).failed
-    assert failed and all(line.startswith("ENT-PLACEHOLDER README.md ") for line in failed), failed
+    assert failed and all(line.startswith("ENT-PLACEHOLDER ") for line in failed), failed
 
 
 def test_a_recipe_with_src_is_checked_and_built(
@@ -180,7 +215,7 @@ def test_a_recipe_with_src_is_checked_and_built(
     recipe = guide.split("```json\n")[1].split("```")[0]
     (folder / "src" / "dataset.json").write_text(recipe)
     entry = entries.locate("dataset/kimnt93/majors")
-    assert entry is not None and not entries.is_package(entry, folder)
+    assert entry is not None and not entries.is_package(entry, repo)
     argv = ["--type", "dataset", "--entry", "dataset/kimnt93/majors", "--repo", str(repo)]
     assert check_entry.main([*argv, "--static"]) == 0, capsys.readouterr().out
     assert build_entry.main(argv) == 0, capsys.readouterr().out
@@ -189,77 +224,58 @@ def test_a_recipe_with_src_is_checked_and_built(
 
 
 def own_listing(folder: Path) -> None:
-    """The placeholders of a new entry's ``README.md`` replaced, as its author does."""
+    """The placeholders of a new entry replaced, as its author does: the text of ``README.md`` and
+    the example picture."""
     listing = folder / "README.md"
     listing.write_text(listing.read_text().replace("vth-template-placeholder", "An example"))
+    for picture in (folder / "assets").glob("*"):
+        picture.write_bytes(picture.read_bytes().replace(b"vth-template-placeholder", b"x" * 24))
 
 
 @pytest.mark.parametrize("kind", sorted(entries.KINDS))
-@pytest.mark.parametrize("layout", ["src", "former"])
-def test_check_and_build_accept_both_layouts(
-    repo: Path, capsys: pytest.CaptureFixture[str], kind: str, layout: str
+def test_an_entry_is_checked_and_built_and_nothing_is_written_beside_it(
+    repo: Path, capsys: pytest.CaptureFixture[str], kind: str
 ) -> None:
-    """An entry with ``src/`` goes through the bridge; one with a version folder, as the catalog's
-    listed entries still have, is checked as before."""
     folder = new_entry.create(repo, kind, "kimnt93", "first")
     own_listing(folder)
+    entry = entries.locate(f"{kind}/kimnt93/first")
     version = "0.1.0" if kind in entries.PACKAGE_KINDS else "1.0.0"
-    if layout == "former":
-        former(folder, version)
-    assert entries.versions(folder) == [version]
-    assert entries.version_folders(folder) == ([version] if layout == "former" else [])
-    before = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*"))
+    assert entry is not None and entries.version_of(entry, repo) == version
+    before = files_of(repo)
     argv = ["--type", kind, "--entry", f"{kind}/kimnt93/first", "--repo", str(repo)]
     assert check_entry.main([*argv, "--static"]) == 0, capsys.readouterr().out
     assert build_entry.main(argv) == 0, capsys.readouterr().out
-    assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")) == before
-
-
-def test_the_bridge_names_the_folder_by_the_newest_note_in_the_scratch_copy_only(
-    repo: Path,
-) -> None:
-    folder = new_entry.create(repo, "page", "kimnt93", "chart")
-    listing = folder / "README.md"
-    notes = '  "1.9.0": "Later."\n  "1.10.0": "The newest."\n  "1.0.0":'
-    listing.write_text(listing.read_text().replace('  "1.0.0":', notes))
-    entry = entries.locate("page/kimnt93/chart")
-    assert entry is not None and entries.versions(folder) == ["1.10.0"]
-    copy = entries.stage(entry, repo, repo / "scratch")
-    assert entries.version_folders(copy) == ["1.10.0"] and not entries.version_folders(folder)
-    for path in (folder / "src").iterdir():
-        assert (copy / "1.10.0" / path.name).read_bytes() == path.read_bytes()
-        assert (copy / "src" / path.name).read_bytes() == path.read_bytes()
-    own_listing(folder)
-    result = check_entry.check_one(entry, repo, repo / "scratch", static=True)
-    assert [f for f in result.failed if f.startswith("MAN-PARSE 1.10.0/vth-plugin.json")]
-    assert "1.10.0/ above is src/ here: only the checker's copy has it." in result.notes
-
-
-@pytest.mark.parametrize(
-    "front", ["", "---\nkind: page\n---\n", "---\nchangelog: [\n---\n", "---\nchangelog: 1\n---\n"]
-)
-def test_the_bridge_finds_no_version_without_a_changelog(repo: Path, front: str) -> None:
-    folder = new_entry.create(repo, "page", "kimnt93", "chart")
-    (folder / "README.md").write_text(f"{front}Text.\n")
-    entry = entries.locate("page/kimnt93/chart")
-    assert entry is not None and entries.versions(folder) == []
-    assert check_entry.check_one(entry, repo, repo / "scratch", static=True).failed
+    assert files_of(repo) == before
 
 
 @pytest.mark.parametrize("kind", ["page", "connector"])
-def test_an_entry_with_both_layouts_is_refused(repo: Path, kind: str) -> None:
-    """Only one of the two would be checked."""
+def test_a_folder_named_after_a_version_is_refused(repo: Path, kind: str) -> None:
     folder = new_entry.create(repo, kind, "kimnt93", "mixed")
     own_listing(folder)
-    name = "vth-plugin.json" if kind == "page" else "pyproject.toml"
-    source = folder / "src" / name if kind == "page" else folder / name
-    (folder / "0.0.1").mkdir()
-    shutil.copy2(source, folder / "0.0.1" / name)
+    (folder / "docs" / "0.0.1").mkdir()
+    (folder / "docs" / "0.0.1" / "notes.md").write_text("Notes.\n")
     entry = entries.locate(f"{kind}/kimnt93/mixed")
     assert entry is not None
-    failed = check_entry.check_one(entry, repo, repo / "scratch", static=True).failed
-    assert len(failed) == 1 and "has src/ and the version folder 0.0.1/" in failed[0]
-    assert build_entry.build_one(entry, repo, repo / "scratch")[0] == failed
+    (failed,) = check_entry.check_one(entry, repo, repo / "scratch", static=True).failed
+    assert failed.startswith("ENT-VERSION-FOLDER docs/0.0.1 ")
+
+
+def test_no_copy_holds_a_folder_named_after_a_version(repo: Path) -> None:
+    """One entry of each kind and one of ``FORMER``: each copy holds the entry's files as they are;
+    the files of the version folder ``FORMER`` allows are at the root of its copy."""
+    former = former_entry(repo)
+    for kind in entries.KINDS:
+        folder = new_entry.create(repo, kind, "kimnt93", f"a-{kind}")
+        entry = entries.locate(f"{kind}/kimnt93/a-{kind}")
+        assert entry is not None
+        assert files_of(entries.stage(entry, repo, repo / "scratch")) == files_of(folder)
+    copy = entries.stage(former, repo, repo / "scratch")
+    assert copy == repo / "scratch" / "execution" / "equitysi.iceberg"
+    assert entries.version_of(former, repo) == "0.2.0"
+    assert {"pyproject.toml", "README.md", "Makefile"} <= files_of(copy)
+    assert (copy / "README.md").read_bytes() == (repo / former.path / "README.md").read_bytes()
+    folders = [p for p in (repo / "scratch").rglob("*") if p.is_dir()]
+    assert folders and not [p for p in folders if entries.is_version(p.name.removeprefix("v"))]
 
 
 def test_check_refuses_a_folder_that_is_no_entry(repo: Path) -> None:
@@ -270,33 +286,7 @@ def test_check_refuses_a_folder_that_is_no_entry(repo: Path) -> None:
     assert check_entry.main(argv) == 2
 
 
-def test_a_package_is_staged_one_version_at_a_time(repo: Path) -> None:
-    """The core reads a package in its own form: one version's files at the root, the entry's
-    listing and other files over them."""
-    folder = new_entry.create(repo, "execution", "kimnt93", "slicer")
-    shutil.copytree(former(folder, "0.1.0"), folder / "0.2.0")
-    (folder / "0.2.0" / "NEW.md").write_text("only in 0.2.0\n")
-    entry = entries.locate("execution/kimnt93/slicer")
-    assert entry is not None and entries.versions(folder) == ["0.1.0", "0.2.0"]
-    staged = entries.stage(entry, repo, repo / "scratch", "0.1.0")
-    assert staged == repo / "scratch" / "execution" / "kimnt93.slicer"
-    names = {p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()}
-    assert {"pyproject.toml", "README.md", "Makefile"} <= names
-    assert "NEW.md" not in names and not any(n.startswith("0.") for n in names)
-    staged = entries.stage(entry, repo, repo / "scratch", "0.2.0")
-    assert (staged / "NEW.md").is_file()
-
-
-def test_a_package_with_src_is_staged_as_it_is(repo: Path) -> None:
-    folder = new_entry.create(repo, "execution", "kimnt93", "slicer")
-    entry = entries.locate("execution/kimnt93/slicer")
-    assert entry is not None and entries.is_package(entry, folder)
-    staged = entries.stage(entry, repo, repo / "scratch", "0.1.0")
-    files = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
-    assert {p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()} == files
-
-
-def test_build_installs_every_version_and_writes_nothing_into_the_repository(
+def test_build_installs_the_package_and_writes_nothing_into_the_repository(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     folder = new_entry.create(repo, "execution", "kimnt93", "slicer")
@@ -328,7 +318,9 @@ def host(folder: Path, tmp_path: Path) -> tuple[int, list[str]]:
         timeout=60,
         check=False,
     )
-    return done.returncode, [json.loads(line)["message"] for line in done.stdout.splitlines()]
+    found = [json.loads(line) for line in done.stdout.splitlines()]
+    assert all(item["path"].startswith("src/") for item in found)
+    return done.returncode, [item["message"] for item in found]
 
 
 def test_host_passes_the_template_page(tmp_path: Path) -> None:
@@ -336,7 +328,7 @@ def test_host_passes_the_template_page(tmp_path: Path) -> None:
 
 
 def test_host_reports_every_broken_rule(tmp_path: Path) -> None:
-    code, messages = host(FIXTURES / "bad" / "1.0.0", tmp_path)
+    code, messages = host(FIXTURES / "bad" / "src", tmp_path)
     outside = "an origin its manifest's connect does not name."
     assert code == 1
     assert messages == [
@@ -357,17 +349,42 @@ def test_host_reports_every_broken_rule(tmp_path: Path) -> None:
 
 
 def test_host_refuses_a_file_outside_the_folder(tmp_path: Path) -> None:
-    version = tmp_path / "page" / "1.0.0"
-    shutil.copytree(ROOT / "_template" / "page" / "src", version)
-    page = version / "index.html"
+    source = tmp_path / "page" / "src"
+    shutil.copytree(ROOT / "_template" / "page" / "src", source)
+    page = source / "index.html"
     page.write_text(
         page.read_text().replace(
             "</head>", '<script src="https://cdn.invalid/x.js"></script></head>'
         )
     )
-    code, messages = host(version, tmp_path)
+    code, messages = host(source, tmp_path)
     assert code == 1
     assert any("cdn.invalid" in m for m in messages)
+
+
+# ---------------------------------------------------------------------------------- git clones
+
+
+def run_git(root: Path, *args: str) -> str:
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+    done = subprocess.run(
+        ["git", "-C", str(root), *args], check=True, env=env, capture_output=True, text=True
+    )
+    return done.stdout.strip()
+
+
+def commit(root: Path) -> str:
+    run_git(root, "add", "-A")
+    run_git(root, "commit", "-q", "-m", "change")
+    return run_git(root, "rev-parse", "HEAD")
 
 
 def test_an_entry_is_checked_as_git_publishes_it(tmp_path: Path) -> None:
@@ -375,61 +392,91 @@ def test_an_entry_is_checked_as_git_publishes_it(tmp_path: Path) -> None:
     symbolic link stays a link, so the core's link rule still sees it."""
     root = tmp_path / "repo"
     folder = root / "dataset" / "kimnt93" / "feed"
-    (folder / "0.1.0" / "src").mkdir(parents=True)
-    (folder / "0.1.0" / "pyproject.toml").write_text('[project]\nname = "kimnt93.feed"\n')
-    (folder / "0.1.0" / "src" / "code.py").write_text("x = 1\n")
-    (folder / "0.1.0" / "src" / "feed.egg-info").mkdir()
-    (folder / "0.1.0" / "src" / "feed.egg-info" / "PKG-INFO").write_text("Home-page: x\n")
+    (folder / "src" / "feed.egg-info").mkdir(parents=True)
+    (folder / "pyproject.toml").write_text('[project]\nname = "kimnt93.feed"\n')
+    (folder / "src" / "code.py").write_text("x = 1\n")
+    (folder / "src" / "feed.egg-info" / "PKG-INFO").write_text("Home-page: x\n")
     (folder / "README.md").write_text("A feed.\n")
     os.symlink("README.md", folder / "LINK.md")
     (root / ".gitignore").write_text("*.egg-info/\n")
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True, env=env)
-    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, env=env)
+    run_git(root, "init", "-q")
+    run_git(root, "add", "-A")
     entry = entries.locate("dataset/kimnt93/feed")
     assert entry is not None
-    copy = entries.stage(entry, root, tmp_path / "scratch", "0.1.0")
+    copy = entries.stage(entry, root, tmp_path / "scratch")
     found = sorted(p.relative_to(copy).as_posix() for p in copy.rglob("*") if not p.is_dir())
     assert found == ["LINK.md", "README.md", "pyproject.toml", "src/code.py"]
     assert (copy / "LINK.md").is_symlink()
 
 
+def released(repo: Path, kind: str, *, yanked: bool = False) -> tuple[entries.Entry, Path]:
+    """``<kind>/kimnt93/first``, committed, and the catalog that lists its version there."""
+    folder = new_entry.create(repo, kind, "kimnt93", "first")
+    own_listing(folder)
+    entry = entries.locate(f"{kind}/kimnt93/first")
+    assert entry is not None
+    run_git(repo, "init", "-q")
+    version = {"version": entries.version_of(entry, repo), "commit": commit(repo)}
+    line = {"kind": kind, "owner": "kimnt93", "name": "first",
+            "versions": [{**version, "yanked": yanked}]}  # fmt: skip
+    if kind in entries.PACKAGE_KINDS:
+        line["package"] = "kimnt93.first"
+    catalog = {"schema": "vth.plugin.catalog.v3", "entries": [line]}
+    (repo / "index.json").write_text(json.dumps(catalog))
+    return entry, folder
+
+
+@pytest.mark.parametrize("kind", ["page", "execution"])
+def test_a_released_version_that_changed_is_refused(repo: Path, kind: str) -> None:
+    entry, folder = released(repo, kind)
+    assert check_entry.check_one(entry, repo, repo / "scratch", static=True).failed == []
+    (folder / "tests" / "notes.txt").write_text("a test may change\n")
+    assert check_entry.check_one(entry, repo, repo / "scratch", static=True).failed == []
+    (folder / "src" / "more.txt").write_text("the code may not\n")
+    (failed,) = check_entry.check_one(entry, repo, repo / "scratch", static=True).failed
+    assert failed.startswith("ENT-RELEASED ") and "src/more.txt differs" in failed
+
+
+def test_an_entry_is_compared_with_the_tags_of_its_own_repository(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--repository``: the entry is the root of another repository, and the catalog is not read
+    (here it lists a commit that repository does not have)."""
+    _entry, folder = released(repo, "page")
+    own = tmp_path_factory.mktemp("own") / "first"
+    shutil.copytree(folder, own)
+    run_git(own, "init", "-q")
+    commit(own)
+    argv = ["--type", "page", "--entry", "page/kimnt93/first", "--static", "--repo", str(repo)]
+    argv += ["--repository", str(own)]
+    assert check_entry.main(argv) == 0
+    assert "not compared with a release: 1.0.0 is not released" in capsys.readouterr().out
+    run_git(own, "tag", "v1.0.0")
+    assert check_entry.main(argv) == 0
+    (folder / "src" / "more.txt").write_text("changed\n")
+    assert check_entry.main(argv) == 1
+    assert "ENT-RELEASED" in capsys.readouterr().out
+
+
 @pytest.mark.skipif(not JSDOM.is_dir(), reason="the mock host needs jsdom: make install-js")
 @pytest.mark.parametrize("yanked", [True, False])
 def test_a_yanked_version_is_not_checked_run_or_tested(repo: Path, yanked: bool) -> None:
-    """A version folder ``index.json`` marks yanked is left out of the core checker, the mock host
-    and the node tests; the same folder, not yanked, fails all three."""
-    folder = new_entry.create(repo, "page", "kimnt93", "two-versions")
-    shutil.copytree(former(folder, "1.0.0"), folder / "1.0.1")
-    manifest = folder / "1.0.1" / "vth-plugin.json"
-    manifest.write_text(manifest.read_text().replace('"1.0.0"', '"1.0.1"'))
-    suite = folder / "tests" / "main.test.js"
-    suite.write_text(suite.read_text().replace('"1.0.0"', '"1.0.1"'))
-    listing = folder / "README.md"
-    listing.write_text(listing.read_text().replace('  "1.0.0":', '  "1.0.1": "A fix."\n  "1.0.0":'))
-    old = folder / "1.0.0"
+    """An entry whose version ``index.json`` marks yanked is left out of the core checker, the
+    mock host and the node tests; the same entry, not yanked, fails all three."""
+    entry, folder = released(repo, "page", yanked=yanked)
+    main = folder / "src" / "main.js"
     broken = '\nif (typeof window !== "undefined") vth.broker.accounts();\n'
-    (old / "main.js").write_text((old / "main.js").read_text() + broken)
-    (old / "tests").mkdir()
-    (old / "tests" / "old.test.js").write_text(
+    main.write_text(main.read_text() + broken)
+    (folder / "tests" / "old.test.js").write_text(
         'require("node:test")("the old version", () => { throw new Error("old"); });\n'
     )
-    versions = [
-        {"version": v, "folder": f"page/kimnt93/two-versions/{v}", "yanked": y}
-        for v, y in (("1.0.0", yanked), ("1.0.1", False))
-    ]
-    line = {"kind": "page", "owner": "kimnt93", "name": "two-versions", "versions": versions}
-    catalog = {"schema": "vth.plugin.catalog.v2", "entries": [line]}
-    (repo / "index.json").write_text(json.dumps(catalog))
-    entry = entries.locate("page/kimnt93/two-versions")
-    assert entry is not None
     result = check_entry.check_one(entry, repo, repo / "scratch", static=False)
-    api = [f for f in result.failed if f.startswith("JS-API 1.0.0/main.js")]
+    api = [f for f in result.failed if f.startswith("JS-API src/main.js")]
     tests = [f for f in result.failed if f.startswith("TESTS")]
-    host = [f for f in result.failed if f.startswith(f"{check_entry.HOST_RULE} 1.0.0/")]
+    host = [f for f in result.failed if f.startswith(f"{check_entry.HOST_RULE} src/")]
     if yanked:
-        assert "yanked, not run: 1.0.0." in result.notes
-        assert (api, tests, host) == ([], [], [])
+        assert "yanked, only the secret scan read it, not run: 1.0.0." in result.notes
+        assert result.failed == []
     else:
         assert api and tests and host, result.failed
 
@@ -438,15 +485,15 @@ def test_a_built_in_profile_is_checked_against_the_core_profile(repo: Path) -> N
     folder = repo / "profile" / "equitysi" / "binance-spot"
     shutil.copytree(repo / "_template" / "profile", folder)
     shutil.rmtree(folder / "src")
+    own_listing(folder)
     entry = entries.locate("profile/equitysi/binance-spot")
-    assert entry is not None and entries.built_in(entry, repo) == "binance_spot"
+    assert entry is not None and entries.built_in(entry) == "binance_spot"
     result = check_entry.check_one(entry, repo, repo / "scratch", static=False)
     assert (
         "built in: the core's profile binance_spot (no profile.yaml in the entry)." in result.notes
     )
-    assert not any(line.startswith(("MAN-", "CON-")) for line in result.failed)
-    for place in ("1.0.0", "src"):
-        (folder / place).mkdir()
-        (folder / place / "profile.yaml").write_text("market_id: binance_spot\n")
-        assert entries.built_in(entry, repo) is None, place
-        shutil.rmtree(folder / place)
+    assert result.failed == []
+    (folder / "src").mkdir()
+    (folder / "src" / "profile.yaml").write_text("market_id: binance_spot\n")
+    failed = check_entry.check_one(entry, repo, repo / "scratch", static=True).failed
+    assert any("a built-in profile has no profile.yaml" in line for line in failed), failed
