@@ -1,0 +1,26 @@
+# A market profile (Spec 07) in the catalog form: its schema, its version (written only here) and the
+# MarketProfile setup object under `profile`. A catalog profile is self-contained (no `extends`), and
+# market_id must not be a built-in profile's id; `vth profiles validate <market_id>` checks it.
+schema: vth.profile.v2
+version: "1.0.2"
+profile:
+  market_id: kimnt93_vn30f_profile
+  kind: future
+  description: VN30 index futures (HNX derivatives), prices in index points, VND per contract
+  currency: VND
+  timezone: Asia/Ho_Chi_Minh
+  trading_sessions: ["08:45-11:30", "13:00-14:45"]
+  weekmask: "1111100"
+  trading_days_per_year: 250
+  allow_short: true
+  max_leverage: 5.88
+  lot_size: 1
+  min_notional: 0
+  tick_size: 0.1
+  taker_fee_bps: 0
+  maker_fee_bps: 0
+  contract_multiplier: 100000
+  initial_margin_pct: 0.17
+  maintenance_margin_pct: 0.136
+  fee_per_contract: 23000
+  at_expiry: roll
