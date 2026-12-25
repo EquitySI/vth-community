@@ -13,6 +13,15 @@ worker mock host). A template (`_template/<kind>`) is checked as the entry of it
 where the placeholder rule does not apply; an entry made from it fails that rule until every
 placeholder is replaced.
 
+Then the core's logic check (`python -m vector_trading.extensions.logic`, Spec 43 section 5) judges
+an entry of a kind that has rules: its code answers drawn cases and must keep every rule of the
+kind. A broken rule fails the entry and is named; so does a rule that is not proved, because the
+check could not run. Only `--static`, which runs no code, prints "not proved" and leaves the exit
+code to the other checks. Templates are not judged. A rule that a released entry is known to break
+is a mark in `scripts/logic_known.json`, a file only the maintainers change: the entry, its
+version, the rule, the link of the issue and the git tree hash of the entry's `src/`. It counts for
+a broken rule only, never for one that is not proved, and only while that hash is the same.
+
 A version is a release: when `index.json` lists the version the manifest states, the code must equal
 the listed commit, which is read from this clone (it needs the full history). With `--repository
 DIR` the entry is the root of a plugin's own repository, `DIR`: its releases are the tags
@@ -33,7 +42,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -53,10 +64,12 @@ from entries import (
     locate,
     published,
     stage,
+    version_of,
 )
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import check
 from vector_trading.extensions.contracts import CATALOG_PATH, FORMER_KINDS
+from vector_trading.extensions.logic.__main__ import KINDS as LOGIC_KINDS
 from vector_trading.extensions.rules import Finding, rule
 from vector_trading.services.js_plugins import SHIM_SOURCE
 
@@ -220,12 +233,65 @@ KNOWN: Final = {
 }
 _TEST_TIMEOUT: Final = 600
 
+#: The marks of the known broken rules (see ``Mark``).
+LOGIC_KNOWN: Final = ROOT / "scripts" / "logic_known.json"
+#: The logic check without its arguments; `-P` keeps the current folder off the import path.
+LOGIC: Final = (sys.executable, "-P", "-m", "vector_trading.extensions.logic")
+#: Seconds for the logic check of one entry, and for its clean-up once it was interrupted.
+LOGIC_TIMEOUT: Final = 600
+_LOGIC_GRACE: Final = 10
+#: The last line of the logic check (Spec 43 section 5.4): the rules by their state.
+_VERDICT: Final = re.compile(
+    r"holds: (?P<holds>.+); broken: (?P<broken>.+); not proved: (?P<unproved>.+) \(.+\)"
+)
+
 
 @dataclass
 class Result:
     entry: Entry
     failed: list[str]
     notes: list[str]
+    #: The entry's kind has logic rules and its code was not run, so nothing is known of them.
+    unproved: bool = False
+
+
+@dataclass(frozen=True)
+class Mark:
+    """A rule that an entry is known to break: one object of ``scripts/logic_known.json``. It holds
+    for the code whose git tree is ``tree`` and for no other."""
+
+    entry: str
+    version: str
+    rule: str
+    issue: str
+    tree: str
+
+
+#: What each field of a mark looks like.
+_MARK: Final = {
+    "entry": r"[a-z]+/[^/\s]+/[^/\s]+",
+    "version": r"\d+\.\d+\.\d+",
+    "rule": r"PKG-[A-Z]+-R\d+",
+    "issue": r"https://github\.com/EquitySI/(vth|vth-community)/issues/\d+",
+    "tree": r"[0-9a-f]{40}",
+}
+
+
+def read_marks(path: Path = LOGIC_KNOWN) -> tuple[Mark, ...]:
+    """The marks in ``path``; a file that is missing or says anything else is an error."""
+    try:
+        items = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"{path.name} cannot be read: {exc}") from exc
+    if not isinstance(items, list):
+        raise ConfigError(f"{path.name} must be a list of marks.")
+    for item in items:
+        if not isinstance(item, dict) or item.keys() != _MARK.keys():
+            raise ConfigError(f"{path.name}: a mark has the fields {', '.join(_MARK)}: {item}")
+        for name, form in _MARK.items():
+            if not isinstance(item[name], str) or not re.fullmatch(form, item[name]):
+                raise ConfigError(f"{path.name}: {name} {item[name]!r} does not match {form}")
+    return tuple(Mark(**item) for item in items)
 
 
 @dataclass(frozen=True)
@@ -280,6 +346,75 @@ def _core(
     elif report.not_compared is not None:
         result.notes.append(f"not compared with a release: {report.not_compared}.")
     return not report.skipped
+
+
+def code_tree(folder: Path, scratch: Path) -> str:
+    """The git tree hash of ``folder``: what ``git rev-parse <commit>:<path>`` prints once these
+    files are committed. The objects go to a store of their own under ``scratch``."""
+    with tempfile.TemporaryDirectory(prefix="tree-", dir=scratch) as store:
+        git(scratch, "init", "-q", "--bare", store)
+        here = (f"--git-dir={store}", f"--work-tree={folder}")
+        git(folder, *here, "add", "--all", "--force", ".")
+        return git(folder, *here, "write-tree").stdout.decode().strip()
+
+
+def _logic_run(entry: Entry, folder: Path) -> tuple[int | None, str, str]:
+    """The exit code (``None`` after ``LOGIC_TIMEOUT``) and the two outputs of the logic check. An
+    interrupt, unlike a kill, lets it end the process that runs the entry's code."""
+    with subprocess.Popen(
+        [*LOGIC, "--type", entry.kind, "--entry", str(folder)],
+        env=_env(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    ) as process:  # fmt: skip
+        try:
+            out, err = process.communicate(timeout=LOGIC_TIMEOUT)
+            return process.returncode, out, err
+        except subprocess.TimeoutExpired:
+            process.send_signal(signal.SIGINT)
+            try:
+                process.communicate(timeout=_LOGIC_GRACE)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            return None, "", ""
+
+
+def _logic(
+    entry: Entry, root: Path, scratch: Path, marks: tuple[Mark, ...], result: Result
+) -> None:
+    """The core's logic check over a copy of its own, since the core checker ran the entry's code
+    in the other one. Only a run that says every rule holds, or whose broken rules all have a mark
+    for this code, passes."""
+    folder = stage(entry, root, scratch / "logic")
+    version = version_of(entry, root)
+    ours = [mark for mark in marks if (mark.entry, mark.version) == (entry.path, version)]
+    tree = code_tree(folder / "src", scratch) if ours else None
+    code, out, err = _logic_run(entry, folder)
+    if code is None:
+        result.failed.append(f"logic not proved: no result within {LOGIC_TIMEOUT} s.")
+        return
+    lines = out.replace(f"{folder}{os.sep}", "").splitlines()
+    verdict = _VERDICT.fullmatch(lines[-1]) if lines else None
+    if code not in (0, 1, 2) or verdict is None:
+        said = (err or out).strip()[-500:]
+        result.failed.append(f"logic not proved: the check stopped with exit {code}: {said}")
+        return
+    broken = [] if verdict["broken"] == "none" else verdict["broken"].split(", ")
+    # A rule that one algorithm breaks and another leaves unproved is "broken" in the verdict only.
+    unproved = verdict["unproved"] != "none" or any(" not proved: " in line for line in lines[:-1])
+    ours = [mark for mark in ours if mark.rule in broken]
+    known = {mark.rule: mark for mark in ours if mark.tree == tree}
+    # Exit 0 with nothing broken, or exit 1 with nothing broken but what a mark names.
+    passes = code == bool(broken) and not unproved and known.keys() >= {*broken}
+    told = result.notes if passes else result.failed
+    for line in lines[:-1]:
+        mark = known.get(line.split(" ", 1)[0])
+        if mark is None or " not proved: " in line:
+            told.append(line)
+        else:
+            result.notes.append(f"Broken (known: {mark.issue}): {line}")
+    told.append(f"logic {lines[-1]}")
+    for mark in ours:
+        if mark.tree != tree:
+            told.append(f"the mark {mark.issue} is for other code: tree {mark.tree}, not {tree}.")
 
 
 def _run_tests(command: list[str], folder: Path, result: Result) -> None:
@@ -345,7 +480,12 @@ def _clone(entry: Entry, root: Path, repository: Path | None) -> Clone:
 
 
 def check_one(
-    entry: Entry, root: Path, scratch: Path, static: bool, repository: Path | None = None
+    entry: Entry,
+    root: Path,
+    scratch: Path,
+    static: bool,
+    repository: Path | None = None,
+    marks: tuple[Mark, ...] = (),
 ) -> Result:
     """Every check of one entry; it is checked in a copy under ``scratch``."""
     result = Result(entry, [], [])
@@ -358,8 +498,19 @@ def check_one(
         result.notes.append(
             f"built in: the core's profile {market} (no profile.yaml in the entry)."
         )
+    judged = entry.kind in LOGIC_KINDS and not entry.template
+    if entry.template:
+        result.notes.append("logic: templates are not judged.")
+    elif not judged:
+        result.notes.append(f"logic: the core has no rules for a {entry.kind}.")
     if static or not runs:
+        if judged:
+            result.unproved = True
+            why = "--static runs no code" if static else "the entry's code was not run"
+            result.notes.append(f"logic not proved: {why}.")
         return result
+    if judged:
+        _logic(entry, root, scratch, marks, result)
     if entry.legacy is not None or entry.path in OWN_GATE:
         result.notes.append(
             "a legacy package: its own gate (`make check-legacy`, in `make check-all`) runs its "
@@ -434,6 +585,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--repository needs --entry.")
     root: Path = args.repo.resolve()
     try:
+        marks = read_marks()
         if args.entry is not None:
             if args.type_ is None:
                 raise ConfigError("--entry needs --type.")
@@ -448,18 +600,21 @@ def main(argv: list[str] | None = None) -> int:
     if shutil.which("node") is None and not args.static:
         sys.stderr.write("error: the page checks need node (22.22 or later) on PATH.\n")
         return 2
-    failures = 0
+    failures = unproved = 0
     with tempfile.TemporaryDirectory(prefix="vth-community-check-") as scratch:
         for entry in targets:
-            result = check_one(entry, root, Path(scratch), args.static, args.repository)
+            result = check_one(entry, root, Path(scratch), args.static, args.repository, marks)
             state = "FAIL" if result.failed else "ok"
-            sys.stdout.write(f"{state:4} {entry.path} ({entry.kind})\n")
+            but = ", its logic not proved" if result.unproved else ""
+            sys.stdout.write(f"{state:4} {entry.path} ({entry.kind}){but}\n")
             for line in [*result.failed, *result.notes]:
                 sys.stdout.write(f"     {line}\n")
             failures += bool(result.failed)
+            unproved += result.unproved
     if not targets:
         sys.stdout.write("No entry changed.\n")
-    sys.stdout.write(f"{len(targets)} checked, {failures} failed.\n")
+    but = f", the logic of {unproved} not proved" if unproved else ""
+    sys.stdout.write(f"{len(targets)} checked, {failures} failed{but}.\n")
     return 1 if failures else 0
 
 
