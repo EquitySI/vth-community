@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 13,
-  "generated_at": "2026-12-25T06:22:42Z",
+  "revision": 14,
+  "generated_at": "2026-12-25T11:37:51Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1295,12 +1295,17 @@
       "package": "equitysi.demo-execution",
       "title": "Demo execution",
       "tier": "official",
-      "latest": "0.1.0",
+      "latest": "0.1.1",
       "versions": [
         {
           "version": "0.1.0",
           "folder": "execution/equitysi/demo-execution/0.1.0",
           "commit": "6ffaeb70d803a2d83b24934618a8cdbc66a7a53d",
+          "yanked": false
+        },
+        {
+          "version": "0.1.1",
+          "commit": "87565f16caf09735b5c991e51323ebaae06e0644",
           "yanked": false
         }
       ],
