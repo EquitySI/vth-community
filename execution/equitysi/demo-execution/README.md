@@ -7,6 +7,7 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 changelog:
   "0.1.0": "The first version."
+  "0.1.1": "The code is in src/. An order whose quantity is not a multiple of the step is refused."
 ---
 
 Demo execution is an example of an execution entry: a Python package with one execution

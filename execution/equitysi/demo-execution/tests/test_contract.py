@@ -77,3 +77,17 @@ def test_it_refuses_a_limit_price_and_a_parent_it_cannot_split() -> None:
         HalfAndRest().validate(parent(limit_price=Decimal("100")), CONSTRAINTS)
     with pytest.raises(ExecutionParam, match="two lots"):
         HalfAndRest().validate(parent(qty=Decimal("0.1")), CONSTRAINTS)
+
+
+def test_it_refuses_a_quantity_off_the_step() -> None:
+    with pytest.raises(ExecutionParam, match="not a multiple of step_size") as refused:
+        HalfAndRest().validate(parent(qty=Decimal("1.05")), CONSTRAINTS)
+    assert refused.value.code == "EXEC_PARAM"
+    assert refused.value.details == {"field": "qty", "value": "1.05"}
+
+
+def test_it_plans_an_odd_number_of_lots_on_the_step() -> None:
+    order = parent(qty=Decimal("1.1"))
+    HalfAndRest().validate(order, CONSTRAINTS)
+    plan = HalfAndRest().plan(order, CONSTRAINTS)
+    assert [part.qty for part in plan] == [Decimal("0.5"), Decimal("0.6")]
