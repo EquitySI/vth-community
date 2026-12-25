@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 14,
-  "generated_at": "2026-12-25T11:37:51Z",
+  "revision": 15,
+  "generated_at": "2026-12-25T16:43:03Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1451,6 +1451,165 @@
       "former_names": [
         "drawdown-chart",
         "kimnt93-drawdown-chart"
+      ]
+    },
+    {
+      "id": "equitysi/drawdown-chart",
+      "kind": "page",
+      "owner": "equitysi",
+      "name": "drawdown-chart",
+      "title": "Drawdown chart",
+      "tier": "official",
+      "runtime": "iframe",
+      "latest": "1.0.2",
+      "versions": [
+        {
+          "version": "1.0.2",
+          "commit": "54bf59a2c3e9860fa0ef4d90b87cd21aa08b09a5",
+          "yanked": false
+        }
+      ],
+      "summary": "A dashboard chart of one symbol: its closes, the drawdown from the running peak, the deepest drawdown and the bars since the peak.",
+      "tags": [
+        "vth-community",
+        "dashboard",
+        "chart",
+        "risk"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/drawdown-chart/issues",
+      "permissions": [
+        "market.read"
+      ],
+      "repository": "https://github.com/EquitySI/drawdown-chart",
+      "former_names": [
+        "equitysi-drawdown-chart"
+      ]
+    },
+    {
+      "id": "equitysi/period-stats",
+      "kind": "page",
+      "owner": "equitysi",
+      "name": "period-stats",
+      "title": "Period stats",
+      "tier": "official",
+      "runtime": "iframe",
+      "latest": "1.0.2",
+      "versions": [
+        {
+          "version": "1.0.2",
+          "commit": "54bf59a2c3e9860fa0ef4d90b87cd21aa08b09a5",
+          "yanked": false
+        }
+      ],
+      "summary": "A dashboard table of one dataset: each symbol's last close, change, low, high, place in the range and average volume over N bars.",
+      "tags": [
+        "vth-community",
+        "dashboard",
+        "table",
+        "market"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/period-stats/issues",
+      "permissions": [
+        "market.read"
+      ],
+      "repository": "https://github.com/EquitySI/period-stats",
+      "former_names": [
+        "equitysi-period-stats"
+      ]
+    },
+    {
+      "id": "kimnt93/trading-stats",
+      "kind": "page",
+      "owner": "kimnt93",
+      "name": "trading-stats",
+      "title": "Trading stats",
+      "tier": "community",
+      "runtime": "iframe",
+      "latest": "1.0.2",
+      "versions": [
+        {
+          "version": "1.0.2",
+          "commit": "54bf59a2c3e9860fa0ef4d90b87cd21aa08b09a5",
+          "yanked": false
+        }
+      ],
+      "summary": "One table per dataset: each symbol's last close, change, low, high, place in the range and average volume over 20, 60 or 250 bars.",
+      "tags": [
+        "vth-community",
+        "dashboard",
+        "table",
+        "market"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/kimnt93/trading-stats/issues",
+      "permissions": [
+        "market.read"
+      ],
+      "repository": "https://github.com/kimnt93/trading-stats",
+      "former_names": [
+        "period-stats",
+        "kimnt93-period-stats"
+      ]
+    },
+    {
+      "id": "equitysi/vn30f-profile",
+      "kind": "profile",
+      "owner": "equitysi",
+      "name": "vn30f-profile",
+      "title": "VN30 index futures",
+      "tier": "official",
+      "latest": "1.0.2",
+      "versions": [
+        {
+          "version": "1.0.2",
+          "commit": "54bf59a2c3e9860fa0ef4d90b87cd21aa08b09a5",
+          "yanked": false
+        }
+      ],
+      "summary": "A market profile of VN30 index futures: index points at 100,000 VND each, 0.1 tick, margin, a fee per contract and rolling at expiry.",
+      "tags": [
+        "vth-community",
+        "future",
+        "vietnam",
+        "vn30"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vn30f-profile/issues",
+      "repository": "https://github.com/EquitySI/vn30f-profile",
+      "former_names": [
+        "equitysi-vn30f-profile"
+      ]
+    },
+    {
+      "id": "kimnt93/vn30f-carry-profile",
+      "kind": "profile",
+      "owner": "kimnt93",
+      "name": "vn30f-carry-profile",
+      "title": "VN30 index futures, carry",
+      "tier": "community",
+      "latest": "1.0.2",
+      "versions": [
+        {
+          "version": "1.0.2",
+          "commit": "54bf59a2c3e9860fa0ef4d90b87cd21aa08b09a5",
+          "yanked": false
+        }
+      ],
+      "summary": "VN30 index futures for positions held overnight and past expiry: margin, a fee per contract, rolled at expiry.",
+      "tags": [
+        "vth-community",
+        "future",
+        "vietnam",
+        "vn30"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/kimnt93/vn30f-carry-profile/issues",
+      "repository": "https://github.com/kimnt93/vn30f-carry-profile",
+      "former_names": [
+        "vn30f-profile",
+        "kimnt93-vn30f-profile"
       ]
     }
   ]
