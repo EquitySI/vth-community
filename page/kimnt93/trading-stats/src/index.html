@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading stats</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="tools">
+  <label>Dataset <select id="dataset"></select></label>
+  <label>Bars <select id="bars">
+    <option value="20">20</option>
+    <option value="60" selected>60</option>
+    <option value="250">250</option>
+  </select></label>
+  <span id="state" class="status" role="status">Loading.</span>
+</header>
+<main>
+  <table id="board" aria-describedby="state">
+    <thead>
+      <tr>
+        <th scope="col">Symbol</th>
+        <th scope="col" class="num">Last</th>
+        <th scope="col" class="num">Change</th>
+        <th scope="col" class="num">Low</th>
+        <th scope="col" class="num">High</th>
+        <th scope="col">Where in the range</th>
+        <th scope="col" class="num">Avg volume</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</main>
+<script src="main.js"></script>
+</body>
+</html>
