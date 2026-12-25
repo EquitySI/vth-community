@@ -46,6 +46,9 @@ you change that entry.
   code; each skill lists them.
 - Keep the ids people already use: a connector id, a source id, an algorithm name or a package
   name of a released version never changes.
+- Never add a mark to `scripts/logic_known.json` to pass the logic check: fix the entry. A mark is
+  the maintainers', needs the link of an open issue, and is never for a new or changed entry nor for
+  a check that did not run.
 - Do not change the money path of a legacy package (`connector/equitysi/connectors`,
   `execution/equitysi/iceberg`) without its own replay tests and a maintainer's review.
 
@@ -53,7 +56,7 @@ you change that entry.
 
 | Command | Runs |
 |---|---|
-| `make check TYPE=<kind> ENTRY=<folder>` | one entry: the core checker, its tests, a page in its mock host (an iframe page in jsdom, a worker page in the core's worker mock host) |
+| `make check TYPE=<kind> ENTRY=<folder>` | one entry: the core checker, the core's logic check for a kind that has rules, its tests, a page in its mock host (an iframe page in jsdom, a worker page in the core's worker mock host) |
 | `make check` | the catalog checks and every entry changed since `BASE` (default `origin/main`) |
 | `make build TYPE=<kind> ENTRY=<folder>` | the entry built and loaded as `vth plugins install` does |
 | `make check-all` | everything, the legacy packages' gates included (`make install-legacy` first) |
@@ -65,6 +68,12 @@ host reports what it sees when it runs an iframe page under the same id, and the
 mock host when it runs a worker page (it must draw within 2 s and answer its first control). A
 worker page also has `HC-WORKER-BUNDLE`, `HC-WORKER-DOM`, `HC-WORKER-BROKER` (`broker.read` in a
 worker of an owner other than `equitysi`) and `HC-VIEW`.
+
+`PKG-*` rules (`PKG-EXE-R1` to `R3` for an execution algorithm) come from the core's logic check,
+`vector_trading/extensions/logic/`, Spec 43. It asks the entry's code about drawn orders: a finding
+gives the order that broke the rule, the last line the seed that repeats the run. "Not proved" is a
+failure too. `STATIC=1` runs no code and proves nothing; a template is not judged. An author writes
+no Lean and no TLA+.
 
 ## Done
 

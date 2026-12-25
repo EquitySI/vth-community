@@ -159,6 +159,12 @@ make install-legacy && make check-all                # everything, the legacy pa
   with its commit in `index.json` (ENT-RELEASED) and refuses a folder named after a version
   (ENT-VERSION-FOLDER). With `--repository DIR` the script checks a plugin's own repository: the
   entry is its root and its releases are its tags;
+* the core's logic check, `python -m vector_trading.extensions.logic`, for a kind that has rules
+  (today `execution`: PKG-EXE-R1 to R3, Spec 43 section 5). The entry's code answers 1,000 drawn
+  orders in a process of its own, and the core judges the answers. A broken rule fails the entry and
+  is named with the order that broke it; so does a rule that is not proved because the check could
+  not run. The last line has the seed that repeats the run. You write no proof. `STATIC=1` runs no
+  code, so it prints `not proved: --static runs no code` and says nothing about the rules;
 * the entry's own tests: `pytest` for a package, `node --test` for a page;
 * for a page, the page in the mock host (`scripts/js-host/host.mjs`): jsdom, offline, the
   host's own shim and fixture answers. It fails when the page throws, does not call
@@ -169,11 +175,16 @@ make install-legacy && make check-all                # everything, the legacy pa
 
 Every entry is checked as git publishes it: a copy of the files git tracks or would track, so
 caches and `*.egg-info` are left out. A template is checked as the entry of its example identity,
-where the placeholder rule does not apply. The seven legacy packages are judged by the core
+where the placeholder rule does not apply, and the logic check does not judge it. The seven legacy packages are judged by the core
 checker like any entry; their lint, types and tests run in their own gates (`make check-legacy`).
 A finding that no change of the entry may fix now (the money-path packages, a core rule that needs a
 change) is a named exception in `KNOWN` of
-`scripts/check_entry.py`, with its reason; `make check` prints it as a note. Without `ENTRY`,
+`scripts/check_entry.py`, with its reason; `make check` prints it as a note. A logic rule that a
+released entry is known to break is a mark of the maintainers in `scripts/logic_known.json`: `entry`,
+`version`, `rule`, `issue` (its link) and `tree`, the git tree hash of the entry's code
+(`git rev-parse <commit>:<entry>/src`). `make check` shows it with its link. It counts for a broken
+rule only, never for one that is not proved, and only while the code has that hash, so a new or
+changed entry is always judged in full. Without `ENTRY`,
 `make check` checks every entry a path changed since `BASE` touches (committed or not), and every
 template when the checker changed. `make build` (`scripts/build_entry.py`) installs a package from a
 copy of its folder with the installer's own command into a stage and judges it with the core's
