@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 12,
-  "generated_at": "2026-12-24T20:46:04Z",
+  "revision": 13,
+  "generated_at": "2026-12-25T06:22:42Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1407,6 +1407,46 @@
       ],
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "kimnt93/vnf-summary-chart",
+      "kind": "page",
+      "owner": "kimnt93",
+      "name": "vnf-summary-chart",
+      "title": "VN30 futures summary",
+      "tier": "community",
+      "runtime": "iframe",
+      "latest": "2.0.0",
+      "versions": [
+        {
+          "version": "2.0.0",
+          "commit": "0c86e89c889d090722c0202eee3621406a0b1783",
+          "yanked": false
+        }
+      ],
+      "summary": "VN30F1M against the VN30 index and the next contract: price, volume, basis, its z-score and the calendar spread. Read only.",
+      "tags": [
+        "vth-community",
+        "dashboard",
+        "chart",
+        "futures",
+        "vietnam"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/kimnt93/vnf-summary-chart/issues",
+      "cover": {
+        "path": "page/kimnt93/vnf-summary-chart/assets/live.webp",
+        "sha256": "760b8c3dcc49bfcfc40b80f9d78b72cad50dbcea61b77bf452a1b0e61505af1d",
+        "bytes": 61704
+      },
+      "permissions": [
+        "market.read"
+      ],
+      "repository": "https://github.com/kimnt93/vnf-summary-chart",
+      "former_names": [
+        "drawdown-chart",
+        "kimnt93-drawdown-chart"
+      ]
     }
   ]
 }
