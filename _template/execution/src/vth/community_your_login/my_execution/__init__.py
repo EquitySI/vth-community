@@ -60,6 +60,11 @@ class HalfAndRest:
                 f"algorithm '{self.name}' sends market children; do not pass a limit price.",
                 details={"field": "limit_price", "value": str(parent.limit_price)},
             )
+        if parent.qty % constraints.step_size != 0:
+            raise ExecutionParam(
+                f"qty {parent.qty} is not a multiple of step_size {constraints.step_size}.",
+                details={"field": "qty", "value": str(parent.qty)},
+            )
         self._first(parent, constraints)
 
     def plan(self, parent: ParentOrder, constraints: _Constraints) -> tuple[Slice, ...]:
