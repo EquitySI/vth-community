@@ -47,7 +47,7 @@ class HalfAndRest:
     """Two market children: a half on a whole lot step, then the rest."""
 
     name = "equitysi-demo-execution"  # lower-case letters, digits and hyphens; not a built-in name
-    version = "0.1.0"
+    version = "0.1.1"
     options_schema: Mapping[str, str] = MappingProxyType({})  # kinds: int decimal str enum
     contract_revision = EXEC_CONTRACT_REVISION
     plan_with_history: HistoryPlanner | None = None
@@ -58,6 +58,11 @@ class HalfAndRest:
             raise ExecutionParam(
                 f"algorithm '{self.name}' sends market children; do not pass a limit price.",
                 details={"field": "limit_price", "value": str(parent.limit_price)},
+            )
+        if parent.qty % constraints.step_size != 0:
+            raise ExecutionParam(
+                f"qty {parent.qty} is not a multiple of step_size {constraints.step_size}.",
+                details={"field": "qty", "value": str(parent.qty)},
             )
         self._first(parent, constraints)
 

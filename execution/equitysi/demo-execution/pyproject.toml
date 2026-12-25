@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 # The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
 [project]
 name = "equitysi.demo-execution"
-version = "0.1.0"
+version = "0.1.1"
 description = "An execution algorithm for vth: half of the parent at the start, the rest at the midpoint."
 license = "MIT"
 requires-python = ">=3.11"
