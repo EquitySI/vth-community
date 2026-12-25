@@ -1,0 +1,14 @@
+{
+  "schema": "vth.plugin.v1",
+  "name": "period-stats",
+  "title": "Period stats",
+  "version": "1.0.2",
+  "entry": "index.html",
+  "icon": "table",
+  "host_api": 1,
+  "permissions": [
+    "market.read"
+  ],
+  "connect": [],
+  "sends": "Nothing: it reads the datasets on this machine through the host."
+}

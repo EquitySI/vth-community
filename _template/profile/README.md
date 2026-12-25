@@ -23,9 +23,36 @@ vth-template-placeholder: name the market, its currency and its trading hours.
 
 ## Use it in a backtest
 
+The strategies and datasets below come from `vth examples generate`. Keep the part of your profile's kind and delete the other.
+
+A `spot` profile:
+
 ```sh
-vth backtest -a sample_momentum -d sample_panel -p your_login_my_profile
+vth backtest -a demo_momentum -d example_sim -p your_login_my_profile
 ```
+
+A `future` profile runs in a book, because `vth backtest -a` with `-p` takes `spot` profiles only. Save this as `book.yaml`, in the currency of your profile:
+
+```yaml
+book:
+  currency: USD
+  initial_cash: 1000000
+  interval: 1d
+  start: 2022-01-03
+  end: 2024-12-30
+  legs:
+    - id: future
+      profile: your_login_my_profile
+      dataset: example_fut
+      alpha: demo_trend
+      weight: 1.0
+```
+
+```sh
+vth backtest --book book.yaml
+```
+
+The dataset of a futures profile holds daily bars and a column `contract`, the contract each bar belongs to.
 
 ## Install
 

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drawdown chart</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="tools">
+  <label>Dataset <select id="dataset"></select></label>
+  <label>Symbol <select id="symbol"></select></label>
+  <span id="state" class="status" role="status">Loading.</span>
+</header>
+<dl class="figures">
+  <div><dt>Last close</dt><dd id="last">–</dd></div>
+  <div><dt>Drawdown now</dt><dd id="now">–</dd></div>
+  <div><dt>Deepest drawdown</dt><dd id="deepest">–</dd></div>
+  <div><dt>Bars since the peak</dt><dd id="since">–</dd></div>
+</dl>
+<main class="plots">
+  <svg id="price" viewBox="0 0 600 160" role="img" aria-label="Closes"></svg>
+  <svg id="drawdown" viewBox="0 0 600 100" role="img" aria-label="Drawdown from the running peak"></svg>
+</main>
+<script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; --down: #cf222e; }
+body { margin: 0; padding: 12px; }
+.tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.status { opacity: 0.8; }
+.figures { display: flex; gap: 24px; flex-wrap: wrap; margin: 12px 0; font-variant-numeric: tabular-nums; }
+.figures dt { font-size: 0.8em; opacity: 0.8; }
+.figures dd { margin: 0; font-size: 1.2em; }
+.plots svg { display: block; width: 100%; height: auto; max-height: 40vh; }
+#price polyline { fill: none; stroke: currentColor; stroke-width: 2; }
+#drawdown polygon { fill: color-mix(in srgb, var(--down) 35%, transparent); stroke: var(--down); stroke-width: 1; }

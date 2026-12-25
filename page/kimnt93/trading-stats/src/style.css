@@ -1,0 +1,11 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; --up: #1a7f37; --down: #cf222e; }
+body { margin: 0; padding: 12px; }
+.tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.status { opacity: 0.8; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: left; }
+.num { text-align: right; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.range { position: relative; height: 8px; min-width: 80px; border-radius: 4px; background: color-mix(in srgb, currentColor 15%, transparent); }
+.range > span { position: absolute; top: -2px; width: 4px; height: 12px; border-radius: 2px; background: currentColor; }
