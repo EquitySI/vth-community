@@ -3,6 +3,14 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.2.1
+
+### Fixed
+
+- DNSE refuses an order with `reduce_only` as `ORDER_CONSTRAINT`, before any request, as Binance, OKX
+  and Bybit do: DNSE has no such order.
+- Every other request of the five connectors is the same as in 0.2.0.
+
 ## 0.2.0
 
 ### Changed

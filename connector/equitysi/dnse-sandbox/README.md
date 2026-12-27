@@ -7,6 +7,7 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 former_names: [dnse, equitysi-dnse]
 changelog:
+  "2.0.1": "An order that is marked reduce-only is refused before anything is sent, because DNSE has no such order."
   "2.0.0": "The connector `dnse-sandbox` that came with vth, with the same id, requests and accounts. It places orders in the DNSE sandbox."
   "1.0.0": "The first version: a connector with another id that only read."
 ---
@@ -28,6 +29,7 @@ It serves the `SANDBOX` environment only. It cannot use a live account.
 - Limit orders for the day, buy and sell, in lots of 100 shares.
 - Cancels an open order that this vth home sent.
 - No market order: DNSE's market orders do not mean what vth's do.
+- No reduce-only order: DNSE has none, so vth refuses it before a request.
 - No derivatives, no odd lots, no withdrawal and no transfer.
 - No event stream: vth reads orders and fills when it needs them.
 

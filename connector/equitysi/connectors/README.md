@@ -10,6 +10,9 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Plugins page: the Connectors package installed from git with its five live connectors"}
   - {file: assets/shot-2.webp, alt: "Add account with the live Binance connector chosen: real money, API key and secret"}
 changelog:
+  "0.2.1": |-
+    DNSE refuses an order that is marked reduce-only, before anything is sent, as Binance, OKX and
+    Bybit do: DNSE has no such order.
   "0.2.0": |-
     The package holds its own wire code. Nothing you see changes. It needs a vth with FINAL-5501
     (EquitySI/vth#1189); the next vth needs this version.
