@@ -27,7 +27,16 @@ from vector_trading.connectors.errors import (
 from vector_trading.connectors.models import OrderRequest, OrderStatus, OrderType, Side
 
 from .errors import map_ssi_error
-from .testing import ACCOUNT_NO, CONSUMER_SECRET, KEY_TEXT, MARKER, login, make_connector, run
+from .testing import (
+    ACCOUNT_NO,
+    CONSUMER_SECRET,
+    KEY_MARKER,
+    KEY_TEXT,
+    MARKER,
+    login,
+    make_connector,
+    run,
+)
 
 
 def test_constraints_follow_the_exchange_rules() -> None:
@@ -315,11 +324,13 @@ def test_private_key_and_signature_never_leak(caplog: pytest.LogCaptureFixture) 
         ]
         for text in outputs:
             assert MARKER not in text
+            assert KEY_MARKER not in text
             assert KEY_TEXT not in text
             assert CONSUMER_SECRET not in text
             assert mock.last_signature is not None
             assert mock.last_signature not in text
         assert MARKER not in caplog.text
+        assert KEY_MARKER not in caplog.text
         assert KEY_TEXT not in caplog.text
         assert CONSUMER_SECRET not in caplog.text
 
@@ -349,6 +360,7 @@ def test_doctor_reports_token_saved_code_and_account() -> None:
         for check in checks.values():
             document = json.dumps(check.to_dict())
             assert MARKER not in document
+            assert KEY_MARKER not in document
             assert ACCOUNT_NO not in document
 
     run(body())

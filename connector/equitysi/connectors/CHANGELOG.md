@@ -3,6 +3,18 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.1.2
+
+### Changed
+
+- SSI uses the HTTP client that the core passes and makes none, as the other four connectors do.
+  With no client, or a closed one, `connect()` raises the core's error `no_client` and sends
+  nothing. SSI needs a vth of 2026-12-26 or later (EquitySI/vth#1262); an older one gets an error
+  that says to update vth. The other four connectors work with it as before.
+- The test suites of Binance, Bybit, OKX and SSI define `make_connector` and override no behaviour
+  of the core's contract.
+- Every request of the five connectors is the same as in 0.1.1.
+
 ## 0.1.1
 
 ### Changed

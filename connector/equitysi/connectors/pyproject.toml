@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vector-trading-connectors"
-version = "0.1.1"
+version = "0.1.2"
 description = "Live-trading venue connectors for vector-trading, one subpackage per venue."
 readme = "README.md"
 license = "MIT"
