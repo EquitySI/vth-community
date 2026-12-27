@@ -1,8 +1,8 @@
 # Security policy
 
 This repository holds the **live halves** of venue connectors, not credentials. The core
-(`vector-trading`) stores and protects credentials and ships the sandbox halves, the wire mapping and
-the fixtures; a connector reads secrets for one request and never persists them.
+(`vector-trading`) stores and protects credentials; the wire mapping and the fixtures are in
+`shared/<venue>/` of the repository; a connector reads secrets for one request and never persists them.
 
 ## Secrets stay local and encrypted at rest
 
@@ -27,7 +27,7 @@ the fixtures; a connector reads secrets for one request and never persists them.
 - `details.venue_code` is kept only when it passes that safe shape. Error messages say what is
   wrong and what to do; they never quote the venue's message.
 - `httpx` logs request URLs at INFO. A query-string signature must be stripped by a logger filter;
-  core's Binance base does this for `signature=...`, and its redaction test would fail without the
+  the shared Binance base does this for `signature=...`, and its redaction test would fail without the
   filter.
 - Every venue carries a redaction test using `ConnectorContract.secret_marker`: the marker is in
   every test credential and must appear in no `str`, `repr`, error, `details`, log record or
@@ -38,7 +38,7 @@ the fixtures; a connector reads secrets for one request and never persists them.
 - Declare only the environment the half serves. A `SANDBOX` config on a live half is refused with
   `CONNECTOR_ENVIRONMENT_UNAVAILABLE` before any request; so is a `LIVE` config on a core sandbox
   half. A `base_url` outside `hosts[environment]` is `CONNECTOR_CONFIG`.
-- The complete host table and `sandbox_headers` live on the core `<V>Base`; a live half inherits
+- The complete host table and `sandbox_headers` live on the shared `<V>Base`; a live half inherits
   them and never narrows them (Spec 34 C14). When a demo runs on the production host, the base lists
   that host under both `LIVE` and `SANDBOX` and declares the marker; the base applies it only to a
   `SANDBOX` request and refuses a `LIVE` request that would carry one (Spec 33 C13).
@@ -64,10 +64,10 @@ error table. Do not add a credential-shaped value to an error while improving a 
 
 ## Fixtures
 
-- The fixtures, the mock and the wire mapping live in core
-  (`vector_trading/connectors/venues/<venue>/fixtures/`). Do not add a fixture, a recorded pair or a
-  second mock here; a live-half test imports core's mock and replays core's files.
-- A change to a fixture's shape is a core change and follows core's sanitization rule: no API key,
+- The fixtures, the mock and the wire mapping live in `shared/<venue>/` at the root of the
+  repository; `make vendor` writes the copy `src/vector_trading_connectors/_<venue>/`. Do not add a
+  second mock here; a live-half test imports the mock of the copy and replays its files.
+- A change to a fixture's shape is made in `shared/<venue>/` and follows the sanitization rule: no API key,
   secret, token, signature, cookie, account number, email, IP, real balance or real order id. Use
   obvious placeholders.
 - Never commit a real PEM, private key or `.env`; the repository's `.gitignore` covers `*.pem`,

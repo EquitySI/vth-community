@@ -1,9 +1,11 @@
 # Adding a connector
 
 Read [`AGENTS.md`](../AGENTS.md), then Spec 33 (the connector contract) and Spec 34 (the
-sandbox/live split) in a `vector-trading` checkout. This repository ships **live halves only**: the
-sandbox half, the wire mapping, the fixtures and the mock come from core. Never edit core here; a
-missing capability is an issue on `EquitySI/vth`.
+sandbox/live split) in a `vector-trading` checkout. This package ships **live halves only**.
+The wire mapping, the fixtures and the mock of a venue are written once, in `shared/<id>/` at the
+root of the repository, and `make vendor` writes the copy `src/vector_trading_connectors/_<id>/`: change
+`shared/<id>/`, never the copy. Never edit core here; a missing capability is an issue on
+`EquitySI/vth`.
 
 ## 1. Render the live half from core's template
 
@@ -22,20 +24,20 @@ Python package name; it must equal the connector's `id`.
 | File | What it holds |
 |---|---|
 | `__init__.py` | `CONNECTOR = <V>Live`. Nothing else is required. |
-| `live.py` | `<V>Live(<V>Base)`, the class. The flow and the mapping are inherited from core. |
-| `testing.py` | `ContractCase` over core's mock and fixtures, with a `LIVE` config. |
-| `test_<venue>.py` | The live half's tests; they replay core's fixtures through `httpx.MockTransport`. |
+| `live.py` | `<V>Live(<V>Base)`, the class. The flow and the mapping are inherited from `_<id>/`. |
+| `testing.py` | `ContractCase` over the mock and fixtures of `_<id>/`, with a `LIVE` config. |
+| `test_<venue>.py` | The live half's tests; they replay the fixtures of `_<id>/` through `httpx.MockTransport`. |
 
-There is **no** `wire.py`, `models.py`, `errors.py`, `fixtures/` or sandbox class here. Those live in
-core at `vector_trading/connectors/venues/<id>/`; importing them is the point of the split. A venue
-without a sandbox API (SSI) is the exception: it stays a whole `Connector` because it has no core
-base to inherit.
+There is **no** `wire.py`, `models.py`, `errors.py`, `fixtures/` or sandbox class in this folder. Those
+live in `shared/<id>/`, and the half imports them from the copy `.._<id>`. A venue without a sandbox
+API (SSI) is the exception: it stays a whole `Connector` because it shares no base.
 
 ## 3. The half declaration (C14)
 
 ```python
 from vector_trading.connectors.models import Capabilities, Environment
-from vector_trading.connectors.venues.example.base import ExampleBase
+
+from .._example.base import ExampleBase
 
 
 class ExampleLive(ExampleBase):
@@ -56,7 +58,7 @@ class ExampleLive(ExampleBase):
 
 Rules:
 
-- **Import the base and the wire mapping from core.** A half never defines `sign`, a `parse_*`,
+- **Import the base and the wire mapping from `.._<id>`.** A half never defines `sign`, a `parse_*`,
   `map_status`, `map_error`/`ERROR_TABLE`, the fills cursor, `HOSTS` or `MARKERS`; behaviour 27
   fails a second definition.
 - **Keep the complete host table.** `hosts` and `sandbox_headers` are inherited from the base and
@@ -73,13 +75,13 @@ Rules:
   `name`, `description`, `fields`, `auth_steps` or a capability other than `environments`. Keep
   them identical to the core half, even where the text mentions the sandbox.
 - **Declare the touch.** `supports_quote` is part of `venue.toml`'s `[capabilities]`: `true` when
-  the venue publishes a touch the core base serves with `quote()` (do not reimplement it here),
+  the venue publishes a touch the shared base serves with `quote()` (do not reimplement it here),
   `false` when it publishes none. The flag is the declaration that keeps a LIVE `best-bid-ask`
   from refusing `EXEC_NO_QUOTE`; `pytest -q -k "quote and live"` proves it.
 
 ## 4. Hosts and the environment fence
 
-- Declare the venue's host set in core's `wire.py`, not here. The half inherits it.
+- Declare the venue's host set in `shared/<id>/wire.py`, not here. The half inherits it.
 - A config `base_url` must resolve to a declared host: the constructor raises `CONNECTOR_CONFIG`
   on `base_url`.
 - A `SANDBOX` account on the live half, or a `LIVE` account on the core half, raises
@@ -88,11 +90,11 @@ Rules:
 
 ## 5. Tests
 
-- `testing.py` subclasses core's `ContractCase` for the venue, overrides `config` to `LIVE` (and
-  `mock`/`connector` where core's fixture assumes the sandbox class), and supplies `test_22d` with a
-  mock transport so no test can reach a real host. Behaviours 1, 22, 27 and 28 run unmodified from
-  core; do not scope or replace them.
-- The venue suite replays core's `fixtures/` through `httpx.MockTransport`. Nothing calls a live
+- `testing.py` subclasses the `ContractCase` of `.._<id>.testing`, sets `config` to `LIVE` (and the
+  `mock` and `connector` fixtures where the shared ones assume the sandbox class) and defines
+  `make_connector`, which gives the core a connector on a mock transport, so no test can reach a
+  real host. A suite overrides no behaviour of the core's contract.
+- The venue suite replays the `fixtures/` of `_<id>/` through `httpx.MockTransport`. Nothing calls a live
   host, and `make check` excludes `-m network`; this repository has no `network` test.
 - The contract marker test: every credential value contains `ConnectorContract.secret_marker` and
   the marker appears in no `str`, `repr`, error, `details`, log line or serialized model.
@@ -154,9 +156,10 @@ The full policy is in [`docs/SECURITY.md`](SECURITY.md).
 
 - [ ] `make check` passes and `pytest -q -k <venue>` passes.
 - [ ] `ConnectorContract` runs for the venue through `tests/test_contract.py`.
-- [ ] The half defines none of the sealed names; core's `wire.py` is the only mapping.
+- [ ] The half defines none of the sealed names; `shared/<id>/wire.py` is the only mapping, and
+      `make vendor` leaves no difference.
 - [ ] `hosts`, `sandbox_headers` and `base_urls` are truthful; `base_urls` names only `LIVE`.
-- [ ] `supports_quote` matches the venue: `true` only when the core base serves `quote()` and the
+- [ ] `supports_quote` matches the venue: `true` only when the shared base serves `quote()` and the
       venue publishes a touch; `false` (SSI) is a declaration, not an omission.
 - [ ] `Decimal` for every price, quantity and amount; no `float`; `httpx` only; no
       pandas/numpy/requests.
