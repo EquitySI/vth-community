@@ -1,0 +1,2596 @@
+{
+ "schema": "vth.connector.requests.v1",
+ "venue": "bybit",
+ "connectors": {
+  "bybit": {
+   "steps": [
+    {
+     "step": "sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/account/wallet-balance",
+       "query": [
+        "accountType=UNIFIED"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "a46f61443cc69d4813dc3bc4c811c0c3d6f0b2e373541d3d72b796385b4e95dc"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "doctor",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/account/wallet-balance",
+       "query": [
+        "accountType=UNIFIED"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "a46f61443cc69d4813dc3bc4c811c0c3d6f0b2e373541d3d72b796385b4e95dc"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "account",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/account/wallet-balance",
+       "query": [
+        "accountType=UNIFIED"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "a46f61443cc69d4813dc3bc4c811c0c3d6f0b2e373541d3d72b796385b4e95dc"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "instruments",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/instruments-info",
+       "query": [
+        "category=spot"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "instrument",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "constraints",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "quote",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/tickers",
+       "query": [
+        "category=spot",
+        "symbol=BTCUSDT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT GTC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=BUYGTC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "467b18d13fe0544d4df0ce8a842b460ba7393e5c5221eb36894435a7ea8833d0"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "b6e1fc6135510608bd772393d6fd6e061e1a957bc1324603ae1a70f7da0132b7"
+        ],
+        [
+         "Content-Length",
+         "181"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"BUYGTC\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT GTC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=SELLGTC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "938855637661cf64a7ff8e2c8033faaac52e73860108ff7dec21405133feea8b"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "380b0c9e9a3884240762160354b281074e0031b64c6c48fc9884610269a8b26b"
+        ],
+        [
+         "Content-Length",
+         "183"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Sell\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"SELLGTC\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT IOC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=BUYIOC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "55c730941478d990e0062c2e81474778cfa68a1d021acff28506d6e34e6858b7"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "cafac5d7957a1131cbf9087f66eecaca2fb1f3e00eafb5a9bbbef223c23c1c69"
+        ],
+        [
+         "Content-Length",
+         "181"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"IOC\",\"orderLinkId\":\"BUYIOC\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT IOC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=SELLIOC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "924a51e110e070c52871e7ddd9e7ea2ae3ffffc7e7a3ad411f5895193751c59e"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "4b5d854fd1918e0b4b9365ca2e68825513ef9cd0aec26d27e2ef3e737dc9ede5"
+        ],
+        [
+         "Content-Length",
+         "183"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Sell\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"IOC\",\"orderLinkId\":\"SELLIOC\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT FOK",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=BUYFOK"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "24fb40016d98d55fdbdca2f6e970fcdc7f3959c12808751869508236c62d630f"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "dfef4b3ae89d9e5aa8d2b325e434dc17a65a1125240f5464ced120d4b883a5f7"
+        ],
+        [
+         "Content-Length",
+         "181"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"FOK\",\"orderLinkId\":\"BUYFOK\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT FOK",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=SELLFOK"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "1198d6d2e0706e8da661ddb47069644d98b16fe3c9d811633499a7e26df5bd89"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "3a379e5cf5d8e446ecfa2757cd5b8feafd3a639401eb1afa5fe733498a388b1b"
+        ],
+        [
+         "Content-Length",
+         "183"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Sell\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"FOK\",\"orderLinkId\":\"SELLFOK\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "BUY MARKET",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=BUYMARKET"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d3d2f371da1cef1c00f2a355fa24f1c4fa41a05c33cbfc765a1490da01e1a899"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "ca70889e2e96ba53f820c476ddcb0ce5c99adcd00845b16edc74388e633869bb"
+        ],
+        [
+         "Content-Length",
+         "193"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Market\",\"qty\":\"0.005\",\"marketUnit\":\"baseCoin\",\"timeInForce\":\"IOC\",\"orderLinkId\":\"BUYMARKET\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL MARKET",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=SELLMARKET"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "98c5402764c90356952c65ce3ddb4022e6a1448c59ace37b0e1f40f329495e65"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "63ce28a212f651532fa2bd2cb8674e805e36adc311a8f7936f2eee2289b25230"
+        ],
+        [
+         "Content-Length",
+         "195"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Sell\",\"orderType\":\"Market\",\"qty\":\"0.005\",\"marketUnit\":\"baseCoin\",\"timeInForce\":\"IOC\",\"orderLinkId\":\"SELLMARKET\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "the same order again",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "the same id with other content",
+     "ended": "ORDER_DUPLICATE",
+     "requests": []
+    },
+    {
+     "step": "an id with a dash",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=bot-1-order-2"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "6c0b3355d7b398c8aa92f5748cec6de429aca4e4f673c6e50ef614ed2337b96c"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "984ea0d11ad282bb881d2dec7a455ec7e8582cb0ff1efad7177b5f608f6d5206"
+        ],
+        [
+         "Content-Length",
+         "188"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"bot-1-order-2\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "a quantity between two steps",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "a price between two ticks",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "reduce only",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "5f44b9042ebc95d920010bfddc6e3b1cbae28278be4fe8a13b9574eab4003e73"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/cancel",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "9644c8dc13fc03c97801e56531c182d6c84798cc610b243c49d14e673e6c7d93"
+        ],
+        [
+         "Content-Length",
+         "61"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"orderLinkId\":\"BUYGTC\"}"
+      }
+     ]
+    },
+    {
+     "step": "cancel again",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/cancel",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "9644c8dc13fc03c97801e56531c182d6c84798cc610b243c49d14e673e6c7d93"
+        ],
+        [
+         "Content-Length",
+         "61"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"orderLinkId\":\"BUYGTC\"}"
+      }
+     ]
+    },
+    {
+     "step": "cancel an id that was never sent",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "5f44b9042ebc95d920010bfddc6e3b1cbae28278be4fe8a13b9574eab4003e73"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=fill0"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "f9e33348fd7ead624671244a97c55cbea8413b7253ab4286ff1d974454779aaa"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403425"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "b56dbecfcf8fe6953cd5699c0df98e59d1745e0c98eb2bcd3f3058921b955889"
+        ],
+        [
+         "Content-Length",
+         "180"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"fill0\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=fill1"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403426"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "51fd9fc425804ea9773273ef73af2920d975f8e5df2bd4cbb0c3f20c13edf4d1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403426"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "a5bd3138b3225e30a43a5125f621d348601a0bc5e17a84c93c6f1f7c1716dd73"
+        ],
+        [
+         "Content-Length",
+         "179"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.01\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"fill1\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=fill2"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403427"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "6e04d0d79c7adbc91c0fd268323dd4c9f3c2fb6de85dd7890f53dadadfe5b82e"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403427"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "06e6921140bbdd9a5382f22fbbf441b0618dd58053dfd13934bea8a82ab90313"
+        ],
+        [
+         "Content-Length",
+         "180"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.015\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"fill2\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/execution/list",
+       "query": [
+        "category=spot",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403428"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "66375ea683b526b350c39a159680104fb09897e0eb014033085a2e48283b8669"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/execution/list",
+       "query": [
+        "category=spot",
+        "limit=100",
+        "startTime=1688639403425",
+        "endTime=1689244203424"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403428"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "fdbc1dbb30b97ccb79acf7d37e0eb16eac1b097a27d6d7874863b6c0b9e51805"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/execution/list",
+       "query": [
+        "category=spot",
+        "limit=100",
+        "startTime=1688639403427",
+        "endTime=1689244203426"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403428"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "347b1fdd4ab9dda5249c023039b0e0d13c1d47eb4ac448b1429c22b33ce553f7"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/execution/list",
+       "query": [
+        "category=spot",
+        "limit=100",
+        "startTime=1688639403428",
+        "endTime=1689244203427"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403428"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "040d90471a36311e291df09267f5054bbc3f31c61a00f5e4e3a1aef845481e91"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel a filled order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/cancel",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403428"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "aaca348809b0b77b50e3a40b6a52243e8aef9b1459f1d367d184ce1328d98d54"
+        ],
+        [
+         "Content-Length",
+         "60"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"orderLinkId\":\"fill0\"}"
+      }
+     ]
+    },
+    {
+     "step": "next process: sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/account/wallet-balance",
+       "query": [
+        "accountType=UNIFIED"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "1485062491455d5d1e82fdb27f12145d82571931b3c178191471c91ff6b1e393"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "633069c2ce3ebc82d9f15f40ef324d084e6a446def68cab3ba281927cba89a32"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "633069c2ce3ebc82d9f15f40ef324d084e6a446def68cab3ba281927cba89a32"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/cancel",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "fcef6e6aa6db9e771cd9899f7739bed7bb30fb28c95d13ac953c6ef9d872f1e8"
+        ],
+        [
+         "Content-Length",
+         "60"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"orderLinkId\":\"open1\"}"
+      }
+     ]
+    },
+    {
+     "step": "next process: cancel a filled order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "633069c2ce3ebc82d9f15f40ef324d084e6a446def68cab3ba281927cba89a32"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/execution/list",
+       "query": [
+        "category=spot",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "86816b3e39082de7bb5179c5a3eac4d8fcc859c20575585d139bfcffe4ca9904"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/instruments-info",
+       "query": [
+        "category=spot"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=open2"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403424"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e00a679c595b5055790b49ae5e5eac50348dd9d957db771ddd3eccbeb016ab84"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: order",
+     "ended": "CONNECTOR_RATE_LIMITED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/instruments-info",
+       "query": [
+        "category=spot"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "0dbc9cbb17024b6f281cef8042e30917c7fde1e7bdb1a62a09018a3e1116b6c3"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e1b8b5c5aaea0c7a1342a2cfb1da8acf2ec3a8cd9110cb946551ee4cd2802e54"
+        ],
+        [
+         "Content-Length",
+         "182"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"failing\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "unavailable: order",
+     "ended": "VENUE_UNAVAILABLE",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/instruments-info",
+       "query": [
+        "category=spot"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "unavailable: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "0dbc9cbb17024b6f281cef8042e30917c7fde1e7bdb1a62a09018a3e1116b6c3"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "unavailable: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e1b8b5c5aaea0c7a1342a2cfb1da8acf2ec3a8cd9110cb946551ee4cd2802e54"
+        ],
+        [
+         "Content-Length",
+         "182"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"failing\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "rejected: order",
+     "ended": "ORDER_REJECTED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/instruments-info",
+       "query": [
+        "category=spot"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e1b8b5c5aaea0c7a1342a2cfb1da8acf2ec3a8cd9110cb946551ee4cd2802e54"
+        ],
+        [
+         "Content-Length",
+         "182"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"failing\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "rejected: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "0dbc9cbb17024b6f281cef8042e30917c7fde1e7bdb1a62a09018a3e1116b6c3"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rejected: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e1b8b5c5aaea0c7a1342a2cfb1da8acf2ec3a8cd9110cb946551ee4cd2802e54"
+        ],
+        [
+         "Content-Length",
+         "182"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"failing\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "halted: order",
+     "ended": "CONNECTOR_HALTED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/instruments-info",
+       "query": [
+        "category=spot"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e1b8b5c5aaea0c7a1342a2cfb1da8acf2ec3a8cd9110cb946551ee4cd2802e54"
+        ],
+        [
+         "Content-Length",
+         "182"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"failing\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "halted: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "0dbc9cbb17024b6f281cef8042e30917c7fde1e7bdb1a62a09018a3e1116b6c3"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "halted: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e1b8b5c5aaea0c7a1342a2cfb1da8acf2ec3a8cd9110cb946551ee4cd2802e54"
+        ],
+        [
+         "Content-Length",
+         "182"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"failing\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "lost: order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/instruments-info",
+       "query": [
+        "category=spot"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "orderLinkId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "d6134c2e0c43ee767bac87f3d8f13526c1a25ba662e58a6e1fba7b8494937a08"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.bybit.com/v5/order/create",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "e1b8b5c5aaea0c7a1342a2cfb1da8acf2ec3a8cd9110cb946551ee4cd2802e54"
+        ],
+        [
+         "Content-Length",
+         "182"
+        ]
+       ],
+       "body": "{\"category\":\"spot\",\"symbol\":\"BTCUSDT\",\"side\":\"Buy\",\"orderType\":\"Limit\",\"qty\":\"0.005\",\"price\":\"20000\",\"timeInForce\":\"GTC\",\"orderLinkId\":\"failing\",\"isLeverage\":0,\"orderFilter\":\"Order\"}"
+      }
+     ]
+    },
+    {
+     "step": "lost: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/order/realtime",
+       "query": [
+        "category=spot",
+        "openOnly=0",
+        "limit=50"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "0dbc9cbb17024b6f281cef8042e30917c7fde1e7bdb1a62a09018a3e1116b6c3"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "lost: the same order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": []
+    },
+    {
+     "step": "a wrong secret: sign in",
+     "ended": "CONNECTOR_AUTH_FAILED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/market/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.bybit.com/v5/account/wallet-balance",
+       "query": [
+        "accountType=UNIFIED"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "X-BAPI-API-KEY",
+         "{api_key}"
+        ],
+        [
+         "X-BAPI-TIMESTAMP",
+         "1688639403423"
+        ],
+        [
+         "X-BAPI-RECV-WINDOW",
+         "5000"
+        ],
+        [
+         "X-BAPI-SIGN",
+         "05b2b467180c311c7c1acda8627bd72921be121da4143c8d177bbab70fd6b739"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "drawn": {
+    "seed": 5503,
+    "orders": 1000,
+    "sha256_per_100": [
+     "ad35f6c557872e94989236c048f93ef191bf6c0e7d4125f765903c1192b6a2a5",
+     "490a8da277ddb597731376343334749ec5b29730b6a1523032cfb1c2279d12d5",
+     "1d01737aa7da1fb70d4a20144cef9d1f448b22bd23cee63f9cd5901e1d5f37c8",
+     "315b6464851473832167900680bd36985016ec9a9a1130a7cfb286eb6f5fb60a",
+     "b43ffdff0e8ea9b5a80779686c77e92e13debbcffb293eae6c1563a2eeed65b0",
+     "de6dabfb8a19ce15bfd6435bb0eb88657ab295dbb43b6db947d5b4e9cc8c02c0",
+     "6c1208a5818f27abc496896d4e09122ca54351321cf3d85fdeb2526a93affec7",
+     "162fec7ea6d26a4e728ceec8ef72eeda67a248631a5d90b25357e850c79e9fc6",
+     "38ff97c460389c8131c92c7134c37ffeb180957319cfda9d9e41d284089c9f19",
+     "dbf215c5786aa9283e9732b3216a97069be7b865bdc7087bf23276d54f9e2858"
+    ]
+   }
+  }
+ }
+}

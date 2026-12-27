@@ -1,0 +1,1148 @@
+{
+ "schema": "vth.connector.requests.v1",
+ "venue": "ssi",
+ "connectors": {
+  "ssi": {
+   "steps": [
+    {
+     "step": "sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "140"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": false}"
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/GetOTP",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "103"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\"}"
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "157"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": true, \"code\": \"864209\"}"
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "140"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": false}"
+      }
+     ]
+    },
+    {
+     "step": "doctor",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/cashAcctBal",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "account",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/cashAcctBal",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/stockPosition",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "instruments",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "constraints",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "BUY on HOSE",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"47380552\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL on HNX",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "368"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"46951792\", \"instrumentID\": \"PVS\", \"market\": \"VN\", \"buySell\": \"S\", \"orderType\": \"LO\", \"price\": 15100, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "BUY on UPCOM",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "368"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"70345547\", \"instrumentID\": \"ACB\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 24900, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "the same order again",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "the same id with other content",
+     "ended": "ORDER_DUPLICATE",
+     "requests": []
+    },
+    {
+     "step": "a quantity between two lots",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "a price between two ticks",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "a market order",
+     "ended": "CONNECTOR_CONFIG",
+     "requests": []
+    },
+    {
+     "step": "reduce only",
+     "ended": "CONNECTOR_CONFIG",
+     "requests": []
+    },
+    {
+     "step": "open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/CancelOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "225"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"13846400\", \"orderID\": \"ORDER-0001\", \"marketID\": \"VN\", \"instrumentID\": \"SSI\", \"buySell\": \"B\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "cancel again",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel an id that was never sent",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"41280869\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 200, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"98479623\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 300, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"79757568\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 400, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel a filled order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "140"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": false}"
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/GetOTP",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "103"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\"}"
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "157"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": true, \"code\": \"864209\"}"
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "140"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": false}"
+      }
+     ]
+    },
+    {
+     "step": "next process: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 6}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 6}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/CancelOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 5}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "225"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"54118888\", \"orderID\": \"ORDER-0002\", \"marketID\": \"VN\", \"instrumentID\": \"PVS\", \"buySell\": \"S\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "renew the tokens",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "139"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": true}"
+      },
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "140"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"{consumer_secret}\", \"twoFactorType\": 1, \"isSave\": false}"
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: order",
+     "ended": "CONNECTOR_RATE_LIMITED",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"80456953\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "unavailable: order",
+     "ended": "VENUE_UNAVAILABLE",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"80456953\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "unavailable: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rejected: order",
+     "ended": "ORDER_REJECTED",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"80456953\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "rejected: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "halted: order",
+     "ended": "CONNECTOR_HALTED",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"80456953\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "halted: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "lost: order",
+     "ended": "VENUE_UNAVAILABLE",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/NewOrder",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 2}"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "X-Signature",
+         "RSA PKCS1v15 SHA-256 of the body, in hex"
+        ],
+        [
+         "Content-Length",
+         "369"
+        ]
+       ],
+       "body": "{\"account\": \"ACCOUNT-PLACEHOLDER\", \"requestID\": \"80456953\", \"instrumentID\": \"SSI\", \"market\": \"VN\", \"buySell\": \"B\", \"orderType\": \"LO\", \"price\": 100000, \"quantity\": 100, \"stopOrder\": false, \"stopPrice\": 0, \"stopType\": \"\", \"stopStep\": 0, \"lossStep\": 0, \"profitStep\": 0, \"channelID\": \"TA\", \"deviceId\": \"test-device-01\", \"userAgent\": \"vector-trading-connectors/0.1.0 (ssi)\"}"
+      }
+     ]
+    },
+    {
+     "step": "lost: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/orderBook",
+       "query": [
+        "account=ACCOUNT-PLACEHOLDER"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Authorization",
+         "Bearer {token 3}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "a wrong secret: sign in",
+     "ended": "CONNECTOR_AUTH_FAILED",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://fc-tradeapi.ssi.com.vn/api/v2/Trading/AccessToken",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "Content-Length",
+         "119"
+        ]
+       ],
+       "body": "{\"consumerID\": \"{consumer_id}\", \"consumerSecret\": \"wrong-secret\", \"twoFactorType\": 1, \"isSave\": false}"
+      }
+     ]
+    }
+   ],
+   "drawn": {
+    "seed": 5504,
+    "orders": 1000,
+    "sha256_per_100": [
+     "1171a02585ee097e9e29b6cb735ba9ad819341f14dc637439cb08521aaf83089",
+     "0f51b472ea23ef1628f15b764246111254a6946ef594cbd780c0c44c15193909",
+     "13708789a6db538d67bec276020948f24c1c3b2484c1c652ffaf50f9b44b42ca",
+     "cd8fa5eda921354e8fb1c93cf3398a962974d60d97d98359e190d95674f64905",
+     "e92244df80579c944b7fd3ece0fc5e9f571e69ada4910c2f9b8297d1bfc26786",
+     "bab02d395473600c4fee2f4daa0569dc2a406a7b45ef22eab1318da915cf9875",
+     "db2c9b008fe4068a073b0209214413f556bcb7408240162d1d627fd33871abf6",
+     "fb89a00b76ffb760da1e5c6e5b9fbec8a6330c92e65e8580164d46d5eb053d86",
+     "6669f8a7dd7acfb6300ab53d7ded33ab67ffe4552f06c10b77f27f94011fe939",
+     "dffbb01d3c6bf90b4ab72e6ab51694da778933be54dc90867f1045a588234554"
+    ]
+   }
+  }
+ }
+}
