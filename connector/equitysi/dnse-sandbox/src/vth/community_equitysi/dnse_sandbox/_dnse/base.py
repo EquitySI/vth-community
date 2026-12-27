@@ -942,6 +942,11 @@ class DnseBase(VenueBase):
                 "content. Use a new id for each intent.",
                 client_order_id=order.client_order_id,
             )
+        if order.reduce_only:
+            raise ConstraintViolation(
+                "reduce_only is not available on DNSE.",
+                problems=[{"field": "reduce_only", "message": "DNSE has no reduce-only."}],
+            )
         if order.type is not OrderType.LIMIT or order.tif is not TimeInForce.DAY:
             raise ConstraintViolation(
                 f"order {order.client_order_id}: DNSE STOCK takes LIMIT day orders only here.",

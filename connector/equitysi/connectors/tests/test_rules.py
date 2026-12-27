@@ -2,6 +2,8 @@
 
 LIV-R1 the requests are those of 0.1.2, LIV-R2 ``enable`` and the cap, LIV-R3 live hosts and no demo
 mark, LIV-R4 one order request for one ``submit``, LIV-R6 only the client that the core passes.
+RED-R1 of FINAL-5519: a reduce-only order is refused before any request (SSI names it with a code of
+its own, in its own suite).
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """
@@ -23,7 +25,12 @@ import pytest
 import ssi_walk
 from _kit.desk import fields_of
 from _kit.record import document, record
-from _kit.rules import Rules
+from _kit.rules import (
+    Rules,
+    as_it_was_saved,
+    reduce_only_is_journaled,
+    reduce_only_is_refused,
+)
 from bench import BENCHES, SAVED, Bench, SsiWithOptions, watched
 from vector_trading.connectors import demo_guard
 from vector_trading.connectors.demo_guard import ClientRule
@@ -60,7 +67,8 @@ def test_r1_every_request_equals_that_of_0_1_2(bench: Bench) -> None:
     if bench.testing is None:
         ours = ssi_walk.record()
     else:
-        ours = record(bench.desk, bench.cls, bench.testing, Environment.LIVE)
+        cls = as_it_was_saved(bench.desk, bench.cls)
+        ours = record(bench.desk, cls, bench.testing, Environment.LIVE)
     saved = _saved(bench.venue)
     assert [step["step"] for step in ours["steps"]] == [step["step"] for step in saved["steps"]]
     for mine, theirs in zip(ours["steps"], saved["steps"], strict=True):
@@ -494,3 +502,44 @@ def test_r6_no_module_makes_a_client_or_opens_a_connection(venue: str) -> None:
             elif isinstance(node, ast.Import | ast.ImportFrom):
                 names = [getattr(node, "module", None), *(alias.name for alias in node.names)]
                 assert not {"socket", "urllib.request", "http.client", "requests"} & {*names}
+
+
+# ---------------------------------------------------------------------- RED-R1
+
+WITH_KIT = sorted(name for name, bench in BENCHES.items() if bench.testing is not None)
+
+
+@pytest.mark.parametrize("venue", WITH_KIT)
+def test_red_r1_a_reduce_only_order_is_refused_before_a_request(venue: str) -> None:
+    bench = BENCHES[venue]
+
+    async def work() -> None:
+        await reduce_only_is_refused(bench.desk, await bench.signed_in())
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize("venue", WITH_KIT)
+def test_red_r1_through_the_service_the_journal_shows_the_refusal(
+    venue: str, tmp_path: Path
+) -> None:
+    bench, tape = BENCHES[venue], []
+    mock, caps = bench.mock(), {"caps_currency": bench.desk.currency}
+    caps["max_order_value"] = bench.desk.price * bench.desk.qty
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        tape.append(request)
+        response: httpx.Response = mock.handler(request)
+        return response
+
+    def orders() -> int:
+        return len([request for request in tape if bench.is_order(request)])
+
+    async def work() -> None:
+        async with bench.serve(tmp_path, mock, answer) as service:
+            service.add_account(bench.target, environment="LIVE", **caps)
+            await bench.sign_in(service)
+            service.enable_live(bench.target, **caps)
+            await reduce_only_is_journaled(bench.desk, service, bench.target, orders)
+
+    asyncio.run(work())

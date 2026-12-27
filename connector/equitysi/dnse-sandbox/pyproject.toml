@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 # order names this package: `equitysi.dnse-sandbox`.
 [project]
 name = "equitysi.dnse-sandbox"
-version = "2.0.0"
+version = "2.0.1"
 description = "DNSE OpenAPI sandbox for vth: Vietnamese stocks with test money only."
 license = "MIT"
 license-files = ["LICENSE", "pyproject.toml"]

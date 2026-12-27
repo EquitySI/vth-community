@@ -235,6 +235,9 @@ so mapping one of them to `MARKET` would promise semantics the venue does not gi
 connector therefore sends `orderType: "LO"` only and refuses another type locally with
 `ORDER_CONSTRAINT` before any write.
 
+`reduce_only=true` is refused locally as `ORDER_CONSTRAINT` before any request; DNSE has no
+reduce-only.
+
 Submit body (the document's `NORMAL - STOCK` example):
 
 ```json
