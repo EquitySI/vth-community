@@ -1,6 +1,6 @@
 .PHONY: install install-core install-js install-legacy install-connectors install-iceberg install-data \
 	check check-all check-catalog check-entries check-legacy check-connectors check-iceberg check-data \
-	build new test
+	build new test vendor
 
 PYTHON ?= python
 
@@ -55,12 +55,14 @@ ifeq ($(filter-out 0000000000000000000000000000000000000000,$(strip $(BASE))),)
 override BASE := $(shell git rev-parse -q --verify origin/main >/dev/null 2>&1 && echo origin/main || echo main)
 endif
 
+# Every copy of the shared code equals its source (scripts/vendor.py); then
 # index.json and every entry folder (scripts/validate_catalog.py): the catalog as the core parses
 # it, every release commit and the manifest there, the names, the edits since BASE (index.json only
 # flips `yanked`) and, with AUTHOR=<login>, that the author owns every changed path. Then the
 # generator's check (scripts/build_catalog.py --check): every version released at BASE has its line.
 # Then the scripts' own tests. Needs main's history.
 check-catalog:
+	$(PYTHON) scripts/vendor.py --check
 	$(PYTHON) scripts/validate_catalog.py --base "$(BASE)" $(if $(AUTHOR),--author "$(AUTHOR)")
 	$(PYTHON) scripts/build_catalog.py --check --ref "$(BASE)"
 	$(PYTHON) -m pytest tests scripts/tests -q -p no:cacheprovider
@@ -94,6 +96,11 @@ endif
 # profile, connector, dataset, execution, page.
 new:
 	$(PYTHON) scripts/new_entry.py --type "$(TYPE)" --owner "$(OWNER)" --slug "$(SLUG)"
+
+# Write each folder shared/<name>/ into the entries that hold a copy of it, the private folders
+# _<name> below their src/ and tests/. Run it after a change in shared/; `make check` compares them.
+vendor:
+	$(PYTHON) scripts/vendor.py
 
 # The seven legacy packages' own gates: lint, format, types, then the network-free suite.
 check-legacy: check-connectors check-iceberg check-data

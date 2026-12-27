@@ -12,6 +12,10 @@
 /dataset/equitysi/         @EquitySI/maintainers
 /execution/equitysi/       @EquitySI/maintainers
 /page/equitysi/            @EquitySI/maintainers
+# The code several entries hold a copy of (make vendor), and the copies.
+/shared/                   @EquitySI/maintainers
+/connector/equitysi/*/src/vth/community_equitysi/*/_*/ @EquitySI/maintainers
+/connector/equitysi/*/tests/_kit/ @EquitySI/maintainers
 
 # Community owners: each owner's paths to that login (add a block when an owner's first entry lands).
 /profile/kimnt93/          @kimnt93

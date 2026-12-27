@@ -23,6 +23,9 @@ break is a mark in `scripts/logic_known.json`, a file only the maintainers chang
 version, the rule, the link of the issue and the git tree hash of the entry's `src/`. It counts for
 a broken rule only, never for one that is not proved, and only while that hash is the same.
 
+A private folder `_<name>` of an entry that is a copy of `shared/<name>` must equal it byte for byte
+(`scripts/vendor.py`); a file that differs, is missing or is extra fails the entry and is named.
+
 A version is a release: when `index.json` lists the version the manifest states, the code must equal
 the listed commit, which is read from this clone (it needs the full history). With `--repository
 DIR` the entry is the root of a plugin's own repository, `DIR`: its releases are the tags
@@ -32,8 +35,10 @@ The legacy packages (vector_trading_connectors, equitysi.iceberg, vth_data_*) ar
 checker like any entry; their tests run in their own gate (`make check-legacy`, which `make
 check-all` runs).
 What the core still finds in them and no change of theirs can fix is a named exception in
-`KNOWN`, with its reason. Every entry is checked as git publishes it: a copy of the files git
-tracks or would track (caches and `*.egg-info` are ignored files).
+`KNOWN`, with its reason. An exception of a moved demo connector names the exact host, link or line
+(`KNOWN_EXACT`), and one whose finding is gone fails the entry. Every entry is checked as git
+publishes it: a copy of the files git tracks or would track (caches and `*.egg-info` are ignored
+files).
 
 Exit 0 when every check passed, 1 when one did not, 2 on a usage error.
 """
@@ -67,6 +72,8 @@ from entries import (
     stage,
     version_of,
 )
+from vendor import SHARED, copies, copies_in
+
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import check
 from vector_trading.extensions.contracts import CATALOG_PATH, FORMER_KINDS
@@ -78,6 +85,8 @@ HOST: Final = ROOT / "scripts" / "js-host" / "host.mjs"
 #: The rule id of a mock-host finding: the core's CON-PLUGIN, whose static part (the setStatus
 #: calls in the code) the core checker runs; the mock host runs the page.
 HOST_RULE: Final = "CON-PLUGIN"
+#: The start of a finding about a copy of the shared code (scripts/vendor.py).
+SHARED_RULE: Final = "SHARED"
 #: Paths whose change re-checks every template: the templates are the checker's own fixtures.
 CHECKER_PATHS: Final = ("_template/", "scripts/", "mk/", "CORE_REVISION", "Makefile")
 #: The named exceptions: findings of the core checker that no change of the entry may fix now,
@@ -232,6 +241,103 @@ KNOWN: Final = {
         ),
     ),
 }
+
+
+@dataclass(frozen=True)
+class Exact:
+    """One finding that is a named exception: the rule, the file, and the whole of ``what`` it is
+    about, a host or a link as the finding names it, or for a ``SEC-*`` rule the line of the file.
+    It covers one finding; a second one, another host or another line is a failure, and so is an
+    exception whose finding is gone."""
+
+    rule: str
+    path: str
+    what: str
+    why: str
+
+    def covers(self, found: Finding, folder: Path) -> bool:
+        if (found.rule, found.path) != (self.rule, self.path):
+            return False
+        if self.rule.startswith("SEC-"):
+            lines = (folder / found.path).read_text(encoding="utf-8").splitlines()
+            return 0 < found.line <= len(lines) and lines[found.line - 1].strip() == self.what
+        return found.message == f"names {self.what}, a host the manifest does not declare."
+
+
+#: The four demo connectors (FINAL-5503): text that moved from the core with only its imports changed.
+_MOVED: Final = "money-path code moved from the core, where only imports may change"
+_HOST_TABLE: Final = (
+    f"{_MOVED}; the venue's complete host table (Spec 34 C14), which the class reads to refuse the "
+    "LIVE hosts: its base URL and the core's client both allow the demo host only"
+)
+_HELP_LINK: Final = f"{_MOVED}; a link or a host name in a text for the person; never requested"
+_DOC_LINK: Final = f"{_MOVED}; a link to the venue's documentation; never requested"
+
+
+def _exact(package: str, *items: tuple[str, str, str, str]) -> tuple[Exact, ...]:
+    home = f"src/vth/community_equitysi/{package}/"
+    return tuple(Exact(rule_id, home + path, what, why) for rule_id, path, what, why in items)
+
+
+KNOWN_EXACT: Final = {
+    "connector/equitysi/binance-demo": _exact(
+        "binance_demo",
+        ("HC-URL", "_binance/wire.py", "api.binance.com", _HOST_TABLE),
+        ("HC-URL", "_binance/wire.py", "api-gcp.binance.com", _HOST_TABLE),
+        ("HC-URL", "_binance/wire.py", "api1.binance.com", _HOST_TABLE),
+        ("HC-URL", "_binance/wire.py", "api2.binance.com", _HOST_TABLE),
+        ("HC-URL", "_binance/wire.py", "api3.binance.com", _HOST_TABLE),
+        ("HC-URL", "_binance/wire.py", "api4.binance.com", _HOST_TABLE),
+        ("HC-URL", "_binance/wire.py", "https://demo.binance.com", _HELP_LINK),
+        ("HC-URL", "_binance/wire.py", "https://testnet.binance.vision.", _HELP_LINK),
+        (
+            "SEC-URL",
+            "_binance/base.py",
+            'query = f"{query}&signature={sign(self._secret, query)}"',
+            f"{_MOVED}; the code that puts the signature on a request, which holds no value",
+        ),
+    ),
+    "connector/equitysi/bybit-sandbox": _exact(
+        "bybit_sandbox",
+        ("HC-URL", "_bybit/wire.py", "api.bybit.com", _HOST_TABLE),
+        ("HC-URL", "__init__.py", "https://api-demo.bybit.com.", _HELP_LINK),
+        ("HC-URL", "__init__.py", "https://www.bybit.com", _HELP_LINK),
+        ("HC-URL", "__init__.py", "https://api.bybit.com", _HELP_LINK),
+        *(
+            ("HC-URL", f"_bybit/fixtures/{name}.json", "https://bybit-exchange.github.io", _DOC_LINK)
+            for name in (
+                "cancel_order", "errors", "executions", "instruments", "open_orders",
+                "place_order", "tickers", "time", "wallet_balance",
+            )
+        ),
+        (
+            "SEC-ENTROPY",
+            "_bybit/NOTES.md",
+            "`bybit-sandbox-main-1796774400-BTCUSDT-1` (39) goes as `_main-1796774400-BTCUSDT-1` (26);",
+            f"{_MOVED}; an example of an order id in the notes, not a credential",
+        ),
+    ),
+    "connector/equitysi/dnse-sandbox": _exact(
+        "dnse_sandbox",
+        ("HC-URL", "_dnse/wire.py", "openapi.dnse.com.vn", _HOST_TABLE),
+        (
+            "SEC-ASSIGN",
+            "_dnse/testing.py",
+            'TOKEN = "TOKEN-PLACEHOLDER-NOT-A-SECRET"',
+            f"{_MOVED}; the made-up token of the stand-in venue",
+        ),
+        (
+            "SEC-ASSIGN",
+            "_dnse/wire.py",
+            'TRADING_TOKEN = "trading_token"  # noqa: S105 - a context name',
+            f"{_MOVED}; the name of a kind of request, not a token",
+        ),
+    ),
+    "connector/equitysi/okx-sandbox": _exact(
+        "okx_sandbox",
+        ("HC-URL", "_okx/wire.py", "https://www.okx.com", _DOC_LINK),
+    ),
+}  # fmt: skip
 _TEST_TIMEOUT: Final = 600
 
 #: The marks of the known broken rules (see ``Mark``).
@@ -321,6 +427,15 @@ def _known(entry: Entry, found: Finding) -> str | None:
     return None
 
 
+def _known_exact(found: Finding, folder: Path, left: list[Exact]) -> str | None:
+    """Why ``found`` is an exact exception, which is taken off ``left``: it covers one finding."""
+    for line in left:
+        if line.covers(found, folder):
+            left.remove(line)
+            return line.why
+    return None
+
+
 def _core(
     entry: Entry, folder: Path, static: bool, result: Result, catalog: Path | None, clone: Clone
 ) -> bool:
@@ -334,14 +449,21 @@ def _core(
     except ConfigError as exc:
         result.failed.append(f"error: {exc}")
         return False
+    exact = list(KNOWN_EXACT.get(entry.path, ()))
     for found in report.findings:
-        why = _known(entry, found)
+        why = _known_exact(found, folder, exact) or _known(entry, found)
         if why is not None:
             result.notes.append(f"known ({why}): {found.text()}")
         elif rule(found.rule).level == "fail":
             result.failed.append(found.text())
         else:
             result.notes.append(f"warning: {found.text()}")
+    if not report.skipped:
+        result.failed += [
+            f"KNOWN {line.rule} {line.path} {line.what}: nothing is found there any more; remove "
+            "the line from KNOWN_EXACT."
+            for line in exact
+        ]
     if report.skipped:
         result.notes.append(
             f"yanked, only the secret scan read it, not run: {', '.join(report.skipped)}."
@@ -497,6 +619,11 @@ def check_one(
     listed = repository is None and (root / CATALOG_PATH).is_file()
     catalog = root / CATALOG_PATH if listed else None
     folder = stage(entry, root, scratch)
+    result.failed += [
+        f"{SHARED_RULE} {line}; change {SHARED}/, then run `make vendor`."
+        for copy in copies_in(folder, root, entry.path)
+        for line in copy.differences()
+    ]
     runs = _core(entry, folder, static, result, catalog, _clone(entry, root, repository))
     market = built_in(entry)
     if market is not None:
@@ -536,7 +663,8 @@ def check_one(
 
 def changed(root: Path, base: str) -> list[Entry]:
     """The entries a path changed since the merge base with ``base`` sits in (committed, staged,
-    unstaged and untracked), and every template when a checker path changed."""
+    unstaged and untracked), those that hold a copy of a shared folder that changed, and every
+    template when a checker path changed."""
     head = git(root, "merge-base", base, "HEAD").stdout.decode().strip()
     paths = git(root, "diff", "--name-only", "--no-renames", "-z", head).stdout.decode().split("\0")
     others = (
@@ -544,10 +672,17 @@ def changed(root: Path, base: str) -> list[Entry]:
     )
     found: dict[str, Entry] = {}
     templates = False
+    shared: set[str] = set()
     for path in filter(None, [*paths, *others]):
+        if path.startswith(f"{SHARED}/"):
+            shared.add(path.split("/")[1])
         templates = templates or path.startswith(CHECKER_PATHS)
         entry = locate(path)
         if entry is not None and (root / entry.path).is_dir():
+            found[entry.path] = entry
+    for copy in copies(root) if shared else ():
+        entry = locate(copy.place)
+        if entry is not None and copy.source.name in shared:
             found[entry.path] = entry
     if templates:
         for entry in every_entry(root):
