@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 18,
-  "generated_at": "2026-12-27T21:12:24Z",
+  "revision": 19,
+  "generated_at": "2026-12-27T21:42:56Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -11,7 +11,7 @@
       "package": "vector-trading-connectors",
       "title": "Venue connectors",
       "tier": "official",
-      "latest": "0.2.0",
+      "latest": "0.2.1",
       "versions": [
         {
           "version": "0.1.0",
@@ -32,6 +32,11 @@
         {
           "version": "0.2.0",
           "commit": "fd4f874e2eba875446eb61a35fd7c98268e57b1d",
+          "yanked": false
+        },
+        {
+          "version": "0.2.1",
+          "commit": "1a7beaf0854e250c1b0e9ebd97f52f432b71e88e",
           "yanked": false
         }
       ],
@@ -1691,11 +1696,16 @@
       "package": "equitysi.dnse-sandbox",
       "title": "DNSE sandbox",
       "tier": "official",
-      "latest": "2.0.0",
+      "latest": "2.0.1",
       "versions": [
         {
           "version": "2.0.0",
           "commit": "effd4b284edb5ffa1bf4111c0af71c97a664c4d0",
+          "yanked": false
+        },
+        {
+          "version": "2.0.1",
+          "commit": "1a7beaf0854e250c1b0e9ebd97f52f432b71e88e",
           "yanked": false
         }
       ],
