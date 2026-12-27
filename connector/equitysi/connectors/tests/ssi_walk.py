@@ -119,7 +119,8 @@ def lost(request: httpx.Request) -> httpx.Response | None:
 
 
 def _named(text: str, tokens: dict[str, str]) -> str:
-    known = {CONSUMER_ID: "{consumer_id}", CONSUMER_SECRET: "{consumer_secret}", **tokens}
+    hidden = {"consumer_id": CONSUMER_ID, "consumer_secret": CONSUMER_SECRET}
+    known = {**{value: f"{{{name}}}" for name, value in hidden.items()}, **tokens}
     for value, name in known.items():
         text = text.replace(value, name)
     return text

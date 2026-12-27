@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vector-trading-connectors"
-version = "0.1.2"
+version = "0.2.0"
 description = "Live-trading venue connectors for vector-trading, one subpackage per venue."
 readme = "README.md"
 license = "MIT"
@@ -55,7 +55,9 @@ include = ["vector_trading_connectors*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["*.md", "docs/venue-template"]
+# The copies of `shared/` are linted where they are written: `make vendor` makes them, and `make check`
+# of the repository compares them byte for byte.
+extend-exclude = ["*.md", "docs/venue-template", "src/vector_trading_connectors/_*", "tests/_kit", "tests/fixtures"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "DTZ", "T20", "PT", "S"]

@@ -1,8 +1,9 @@
-"""The OKX LIVE half's contract case over core's mock and fixtures.
+"""The OKX LIVE half's contract case over the mock and fixtures of ``_okx``.
 
-The flow, mapping, fixtures and mock are core's (Spec 34, section 6); this module only points the
-contract suite at :class:`OkxLive` with a ``LIVE`` config. Every behaviour runs
-unmodified from core; ``make_connector`` gives behaviour 22d a second connector on a mock.
+The flow, mapping, fixtures and mock are in ``_okx``, a copy of ``shared/okx`` of the repository
+that ``make vendor`` writes (Spec 34, section 6); this module only points the contract suite at
+:class:`OkxLive` with a ``LIVE`` config. Every behaviour runs unmodified from core;
+``make_connector`` gives behaviour 22d a second connector on a mock.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ import httpx
 import pytest
 from vector_trading.connectors.base import Connector
 from vector_trading.connectors.models import ConnectorConfig, Environment
-from vector_trading.connectors.venues.okx.testing import (
+
+from .._okx.testing import (
     API_KEY,
     API_SECRET,
     MARKER,
@@ -23,8 +25,7 @@ from vector_trading.connectors.venues.okx.testing import (
     OkxMock,
     fixture,
 )
-from vector_trading.connectors.venues.okx.testing import ContractCase as CoreOkxContract
-
+from .._okx.testing import ContractCase as CoreOkxContract
 from .live import OkxLive
 
 __all__ = [

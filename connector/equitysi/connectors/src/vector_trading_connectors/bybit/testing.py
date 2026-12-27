@@ -1,9 +1,10 @@
-"""The Bybit LIVE half's contract case over core's mock and fixtures.
+"""The Bybit LIVE half's contract case over the mock and fixtures of ``_bybit``.
 
-The flow, mapping, fixtures and mock are core's (Spec 34, section 6); this module only points the
-contract suite at :class:`BybitLive` with a ``LIVE`` config and a mock that answers only on the
-LIVE host. Every behaviour runs unmodified from core; ``make_connector`` gives behaviour 22d a
-second connector on such a mock, which has no route for a path with ``//``.
+The flow, mapping, fixtures and mock are in ``_bybit``, a copy of ``shared/bybit`` of the repository
+that ``make vendor`` writes (Spec 34, section 6); this module only points the contract suite at
+:class:`BybitLive` with a ``LIVE`` config and a mock that answers only on the LIVE host. Every
+behaviour runs unmodified from core; ``make_connector`` gives behaviour 22d a second connector on
+such a mock, which has no route for a path with ``//``.
 """
 
 from __future__ import annotations
@@ -16,17 +17,17 @@ import httpx
 import pytest
 from vector_trading.connectors.base import Connector
 from vector_trading.connectors.models import ConnectorConfig, Environment
-from vector_trading.connectors.venues.bybit.testing import (
+
+from .._bybit.testing import (
     API_KEY,
     API_SECRET,
     MARKER,
     BybitMock,
     fixture,
 )
-from vector_trading.connectors.venues.bybit.testing import (
+from .._bybit.testing import (
     ContractCase as CoreBybitContract,
 )
-
 from .live import BybitLive
 
 __all__ = [

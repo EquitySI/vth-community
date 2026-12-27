@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from vector_trading.extensions.rules import Finding
 
 import vector_trading_connectors
 
 ROOT = Path(vector_trading_connectors.__file__).parent
+PACKAGE = Path(__file__).resolve().parents[1]
+#: The checker of the repository that this package lies in.
+CHECKER = PACKAGE.parents[2] / "scripts" / "check_entry.py"
 FORBIDDEN = {"requests", "pandas", "numpy"}
+#: The copies of the venues' wire code that `make vendor` writes from `shared/`.
+COPIES = {"_binance", "_bybit", "_dnse", "_okx"}
 
 
 def test_imports_without_venue() -> None:
@@ -55,19 +66,41 @@ def test_connectors_returns_a_list_of_classes() -> None:
     assert all(isinstance(item, type) for item in result)
 
 
+def _imported(path: Path) -> list[str]:
+    """Every name that the module at ``path`` imports, with the module it comes from."""
+    names: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names += [f"{node.module or ''}.{alias.name}" for alias in node.names]
+    return names
+
+
 def test_no_connector_module_takes_anything_from_a_core_sandbox_class() -> None:
-    """A live connector is its own: base and wire come from core, the descriptor does not."""
+    """A live connector is its own: base and wire come from the package's copy of the venue's code
+    (``_<venue>/``, whose host table names both environments), the descriptor from nowhere else."""
     for path in sorted(ROOT.rglob("*.py")):
-        if path.name.startswith("test_"):
+        if path.name.startswith("test_") or path.parent.name in COPIES:
             continue
-        for node in ast.walk(ast.parse(path.read_text())):
-            names: list[str] = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [f"{node.module}.{alias.name}" for alias in node.names]
-            for name in names:
-                assert "sandbox" not in name.lower(), f"{name} imported in {path}"
+        for name in _imported(path):
+            assert "sandbox" not in name.lower(), f"{name} imported in {path}"
+
+
+def test_no_module_takes_venue_code_from_the_core() -> None:
+    """The package holds the wire code of its venues, so it works with a core that has none."""
+    core = re.compile(r"vector_trading\.connectors\.venues\.(binance|bybit|dnse|okx)\b")
+    paths = sorted(ROOT.rglob("*.py"))
+    assert {path.parent.name for path in paths} >= COPIES
+    for path in paths:
+        for name in _imported(path):
+            assert not core.match(name), f"{name} imported in {path}"
+
+
+def test_a_copy_of_the_wire_code_is_no_connector() -> None:
+    assert {path.name for path in ROOT.glob("_*") if (path / "__init__.py").is_file()} == COPIES
+    ids = [cls.id for cls in vector_trading_connectors.connectors()]
+    assert ids == ["binance", "bybit", "dnse", "okx", "ssi"]
 
 
 def test_vth_lists_each_live_connector_beside_the_core_sandbox_ones(tmp_path: Path) -> None:
@@ -122,3 +155,37 @@ def test_vth_lists_each_live_connector_beside_the_core_sandbox_ones(tmp_path: Pa
         assert [(half["environment"], half["side"]) for half in row["halves"]] == [
             ("SANDBOX", "core")
         ]
+
+
+@pytest.mark.skipif(not CHECKER.is_file(), reason="the package is not in its repository here")
+def test_each_exception_of_the_checker_is_for_one_text_of_one_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The named exceptions of this entry: each fits its own host or line, and another host or
+    another secret in the same file is still a finding that fails the entry."""
+    monkeypatch.syspath_prepend(str(CHECKER.parent))
+    check_entry = importlib.import_module("check_entry")
+    lines = check_entry.KNOWN_EXACT["connector/equitysi/connectors"]
+    entry = SimpleNamespace(path="connector/equitysi/connectors")
+    assert lines
+    for line in set(lines):
+        assert (PACKAGE / line.path).is_file(), line.path
+
+        def found(rule: str, path: str, what: str) -> Finding:
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text(f"{what}\n")
+            message = f"names {what}, a host the manifest does not declare."
+            return Finding(path, 1, rule, message if rule == "HC-URL" else "a secret")
+
+        assert line.covers(found(line.rule, line.path, line.what), tmp_path)
+        others = (
+            (line.rule, line.path, "another-" + line.what.removeprefix("https://")),
+            (line.rule, line.path, f"{line.what}.example"),
+            (line.rule, "src/other.py", line.what),
+            ("SEC-KEY", line.path, line.what),
+        )
+        for other in others:
+            finding = found(*other)
+            assert not line.covers(finding, tmp_path), other
+            assert check_entry._known_exact(finding, tmp_path, list(lines)) is None
+            assert check_entry._known(entry, finding) is None

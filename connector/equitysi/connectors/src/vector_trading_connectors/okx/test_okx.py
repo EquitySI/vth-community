@@ -1,9 +1,9 @@
 # ruff: noqa: S101, S105  # a pytest module shipped inside the package: asserts and placeholders
 """The OKX LIVE half's tests: signing, host, filters, statuses, ids, errors and redaction.
 
-Everything replays core's ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket
-and no test is marked ``network``. The demo marker, mapping and flow are core's (Spec 34,
-section 6); these tests prove the live half adds no marker and imports no other venue.
+Everything replays the ``fixtures/`` of ``_okx`` through ``httpx.MockTransport``; nothing opens a
+socket and no test is marked ``network``. The demo marker, mapping and flow are the shared ones
+(Spec 34, section 6); these tests prove the live half adds no marker and imports no other venue.
 """
 
 from __future__ import annotations
@@ -48,8 +48,9 @@ from vector_trading.connectors.models import (
     Side,
     TimeInForce,
 )
-from vector_trading.connectors.venues.okx.base import OkxBase
-from vector_trading.connectors.venues.okx.wire import (
+
+from .._okx.base import OkxBase
+from .._okx.wire import (
     STATUS_MAP,
     Context,
     auth_payload,
@@ -60,7 +61,6 @@ from vector_trading.connectors.venues.okx.wire import (
     sign,
     venue_client_order_id,
 )
-
 from . import CONNECTOR
 from .live import OkxLive
 from .testing import API_KEY, API_SECRET, MARKER, PASSPHRASE, OkxMock, fixture

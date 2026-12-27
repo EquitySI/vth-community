@@ -1,10 +1,10 @@
 # ruff: noqa: S101  # a pytest module shipped inside the package: its checks are asserts
 """The Bybit LIVE half's tests: the descriptor, the host fence, orders, the touch and redaction.
 
-Everything replays core's ``fixtures/`` through core's ``BybitMock`` on ``httpx.MockTransport``;
-nothing opens a socket and no test is marked ``network``. The flow and the mapping are core's;
-these tests prove the live half customises neither (Spec 34, section 6) and that a LIVE account
-reaches ``api.bybit.com`` and nothing else.
+Everything replays the ``fixtures/`` of ``_bybit`` through its ``BybitMock`` on
+``httpx.MockTransport``; nothing opens a socket and no test is marked ``network``. The flow and the
+mapping are the shared ones; these tests prove the live half customises neither (Spec 34, section 6)
+and that a LIVE account reaches ``api.bybit.com`` and nothing else.
 """
 
 from __future__ import annotations
@@ -40,9 +40,8 @@ from vector_trading.connectors.models import (
     TimeInForce,
 )
 from vector_trading.connectors.venues import SEALED, SEALED_PREFIXES
-from vector_trading.connectors.venues.bybit.base import BybitBase
-from vector_trading.connectors.venues.bybit.sandbox import BybitSandbox
 
+from .._bybit.base import BybitBase
 from . import CONNECTOR
 from .live import BybitLive
 from .testing import API_KEY, API_SECRET, MARKER, BybitMock, fixture, live_mock
@@ -175,10 +174,19 @@ def test_the_module_defines_no_sealed_name_and_no_function() -> None:
     assert_single_source(BybitLive)
 
 
+def _sandbox() -> type[Any]:
+    """The connector ``bybit-sandbox``: the core's, or a plugin's of its own."""
+    found = registry.discover().get(("bybit-sandbox", Environment.SANDBOX))
+    if found is None:
+        pytest.skip("no connector serves bybit-sandbox here")
+    return found
+
+
 def test_the_descriptor_is_its_own_and_names_no_test_environment_in_its_name() -> None:
+    sandbox = _sandbox()
     assert BybitLive.name == "Bybit"
-    assert BybitLive.name != BybitSandbox.name
-    assert BybitLive.description != BybitSandbox.description
+    assert BybitLive.name != sandbox.name
+    assert BybitLive.description != sandbox.description
     assert BybitLive.capabilities.environments == (Environment.LIVE,)
     assert [(f.name, f.kind.value, f.secret) for f in BybitLive.fields] == [
         ("api_key", "text", False),
@@ -190,7 +198,7 @@ def test_the_descriptor_is_its_own_and_names_no_test_environment_in_its_name() -
 
 def test_the_registry_lists_the_live_id_apart_from_the_sandbox_id() -> None:
     assert registry.resolve("bybit", Environment.LIVE) is BybitLive
-    assert registry.resolve("bybit-sandbox", Environment.SANDBOX) is BybitSandbox
+    assert not issubclass(_sandbox(), BybitLive)
     rows = {row["id"]: row for row in registry.describe_all()}
     row = rows["bybit"]
     assert (row["kind"], row["venue"], row["installed"]) == ("live", "bybit", True)
@@ -329,7 +337,7 @@ def test_every_live_request_reaches_only_the_live_host_with_no_marker() -> None:
     assert set(venue.hosts) == {"api.bybit.com"}
     for headers in venue.headers:
         assert not [name for name in headers if "demo" in name or "simulated" in name]
-        for name in BybitSandbox.sandbox_headers:
+        for name in BybitBase.sandbox_headers:
             assert name.lower() not in headers
 
 

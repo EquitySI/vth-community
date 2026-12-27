@@ -1,9 +1,9 @@
 # ruff: noqa: PT018, S101, S105  # a pytest module: asserts and placeholders
 """The DNSE LIVE half's tests: signing, the two-step OTP auth, the token, bands and doctor.
 
-Everything replays core's ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket
-and no test is marked ``network``. The signing, auth plan, mapping and mock are core's (Spec 34,
-section 6); these tests prove the live half adds no behaviour of its own.
+Everything replays the ``fixtures/`` of ``_dnse`` through ``httpx.MockTransport``; nothing opens a
+socket and no test is marked ``network``. The signing, auth plan, mapping and mock are the shared
+ones (Spec 34, section 6); these tests prove the live half adds no behaviour of its own.
 """
 
 from __future__ import annotations
@@ -48,8 +48,9 @@ from vector_trading.connectors.models import (  # type: ignore[import-untyped, u
     Side,
     TimeInForce,
 )
-from vector_trading.connectors.venues.dnse.base import API_VERSION, TOKEN_TTL, DnseBase
-from vector_trading.connectors.venues.dnse.wire import (
+
+from .._dnse.base import API_VERSION, TOKEN_TTL, DnseBase
+from .._dnse.wire import (
     PRODUCTION_HOST,
     Band,
     dec,
@@ -59,7 +60,6 @@ from vector_trading.connectors.venues.dnse.wire import (
     position,
     sign,
 )
-
 from . import CONNECTOR
 from .live import DnseLive
 from .testing import (
