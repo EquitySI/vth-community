@@ -1,0 +1,496 @@
+"""The rules of FINAL-5504 on the five live connectors, each with its allowed and refused case.
+
+LIV-R1 the requests are those of 0.1.2, LIV-R2 ``enable`` and the cap, LIV-R3 live hosts and no demo
+mark, LIV-R4 one order request for one ``submit``, LIV-R6 only the client that the core passes.
+LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
+fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
+"""
+
+from __future__ import annotations
+
+import ast
+import asyncio
+import json
+import random
+from collections import Counter
+from collections.abc import Callable
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import ssi_walk
+from _kit.desk import fields_of
+from _kit.record import document, record
+from _kit.rules import Rules
+from bench import BENCHES, SAVED, Bench, SsiWithOptions, watched
+from vector_trading.connectors import demo_guard
+from vector_trading.connectors.demo_guard import ClientRule
+from vector_trading.connectors.errors import ConnectorError, UnknownOrderState
+from vector_trading.connectors.models import ConnectorConfig, Environment
+
+import vector_trading_connectors
+from vector_trading_connectors._okx.wire import MARKERS as OKX_MARK
+
+CASES = 1000
+SEED = 5504
+
+
+@pytest.fixture(params=sorted(BENCHES))
+def venue(request: pytest.FixtureRequest) -> str:
+    return str(request.param)
+
+
+@pytest.fixture
+def bench(venue: str) -> Bench:
+    return BENCHES[venue]
+
+
+# ---------------------------------------------------------------------- LIV-R1
+
+
+def _saved(venue: str) -> dict[str, Any]:
+    walks: dict[str, Any] = json.loads((SAVED / f"{venue}.json").read_text())["connectors"]
+    return walks[venue]
+
+
+def test_r1_every_request_equals_that_of_0_1_2(bench: Bench) -> None:
+    """The walk step by step, then the digests of the requests of 1,000 drawn orders."""
+    if bench.testing is None:
+        ours = ssi_walk.record()
+    else:
+        ours = record(bench.desk, bench.cls, bench.testing, Environment.LIVE)
+    saved = _saved(bench.venue)
+    assert [step["step"] for step in ours["steps"]] == [step["step"] for step in saved["steps"]]
+    for mine, theirs in zip(ours["steps"], saved["steps"], strict=True):
+        assert mine == theirs, mine["step"]
+    assert ours["drawn"]["orders"] == CASES
+    assert ours["drawn"] == saved["drawn"]
+
+
+#: What 0.1.2 sent for BUY 0.005 BTCUSDT at 60000.10 with the stand-in's key and clock.
+SENT_BY_0_1_2 = [
+    "symbol=BTCUSDT",
+    "side=BUY",
+    "type=LIMIT",
+    "quantity=0.005",
+    "newClientOrderId=b-7",
+    "newOrderRespType=FULL",
+    "price=60000.1",
+    "timeInForce=GTC",
+    "recvWindow=5000",
+    "timestamp=1767225600000",
+    "signature=38c48e9742c5dec2f473f95b4a756665e2550a2bcf6504a35a7d65bbe9a3a5ce",
+]
+
+
+def test_r1_one_order_by_its_text_and_another_text_is_another_request() -> None:
+    bench = BENCHES["binance"]
+
+    async def work() -> httpx.Request:
+        seat = await bench.signed_in()
+        await seat.connector.submit(bench.desk.order("b-7", limit_price=Decimal("60000.10")))
+        (request,) = seat.orders
+        return request  # type: ignore[no-any-return]
+
+    request = asyncio.run(work())
+    assert bench.testing is not None
+    fields = fields_of(bench.desk, bench.testing)
+    sent = document(request, fields)
+    assert sent["query"] == SENT_BY_0_1_2
+    assert [name for name, _ in sent["headers"]] == ["Content-Length", "X-MBX-APIKEY"]
+    # The refused case: the quantity as 0.0050, or one header more.
+    other = str(request.url).replace("quantity=0.005&", "quantity=0.0050&")
+    for changed in (
+        httpx.Request("POST", other, headers=request.headers),
+        httpx.Request("POST", request.url, headers={**request.headers, "X-More": "1"}),
+    ):
+        assert document(changed, fields) != sent
+
+
+# ---------------------------------------------------------------------- LIV-R2
+
+
+@pytest.mark.parametrize(
+    ("enabled", "above", "sent"),
+    [(False, False, 0), (True, False, 1), (True, True, 0)],
+    ids=["not enabled", "worth the cap", "above the cap"],
+)
+def test_r2_an_order_needs_enable_and_fits_the_cap(
+    bench: Bench, tmp_path: Path, enabled: bool, above: bool, sent: int
+) -> None:
+    """The cap is the worth of the good order, for USDT 100; the dearer one is worth 100.01 at
+    Binance and one tick more elsewhere."""
+    desk, mock, tape = bench.desk, bench.mock(), []
+    cap = desk.price * desk.qty
+    tick = max(desk.tick, Decimal("2")) if bench.venue == "binance" else desk.tick
+    order = desk.order("capped", limit_price=desk.price + (tick if above else 0))
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        tape.append(request)
+        response: httpx.Response = mock.handler(request)
+        return response
+
+    async def work() -> None:
+        caps = {"max_order_value": cap, "caps_currency": desk.currency}
+        async with bench.serve(tmp_path, mock, answer) as service:
+            service.add_account(bench.target, environment="LIVE", **caps)
+            await bench.sign_in(service)
+            if enabled:
+                service.enable_live(bench.target, **caps)
+            if sent:
+                said = await service.submit(bench.target, order, dry_run=False)
+                assert said["ack"]["duplicate"] is False
+                return
+            with pytest.raises(ConnectorError) as refused:
+                await service.submit(bench.target, order, dry_run=False)
+            assert refused.value.details["guard"] == ("order_value" if above else "live_enabled")
+
+    asyncio.run(work())
+    assert len([request for request in tape if bench.is_order(request)]) == sent
+    if bench.venue == "binance":
+        assert cap == 100
+        assert not above or order.qty * order.limit_price == Decimal("100.01")
+
+
+# ---------------------------------------------------------------------- LIV-R3 and LIV-R4
+
+
+def not_live(bench: Bench, requests: list[httpx.Request]) -> list[httpx.Request]:
+    """The requests that go anywhere but to the live host over https, or carry a demo mark."""
+    marks = {name.lower() for name in (*bench.cls.sandbox_headers, *OKX_MARK)}
+    return [
+        request
+        for request in requests
+        if (request.url.scheme, request.url.host) != ("https", bench.host)
+        or request.url.port is not None
+        or marks & {name.lower() for name in request.headers}
+    ]
+
+
+class Answered:
+    """1,000 drawn orders of one connector, each answered by a drawn answer or by none."""
+
+    def __init__(self, bench: Bench) -> None:
+        self.tape: list[httpx.Request] = []
+        self.sent: list[int] = []
+        self.ended: Counter[str] = Counter()
+        asyncio.run(self._work(bench))
+
+    async def _work(self, bench: Bench) -> None:
+        rng, rules = random.Random(SEED), Rules()  # noqa: S311 - drawn cases, not a key
+        seat = await bench.signed_in()
+        for number in range(CASES):
+            drawn = rules._drawn_answer(rng)
+            before = len(seat.orders)
+            seat.answer = lambda request, drawn=drawn: self._reply(bench, drawn, request)
+            try:
+                await seat.connector.submit(bench.desk.draw(rng, f"case{number}"))
+                self.ended["ok"] += 1
+            except Exception as exc:  # the service reads any other error as an unknown order
+                self.ended[getattr(exc, "code", type(exc).__name__)] += 1
+            self.sent.append(len(seat.orders) - before)
+            if not seat.connector.authenticated:  # a refused key ends the session
+                self.tape += seat.tape
+                seat = await bench.signed_in()
+        self.tape += seat.tape
+
+    @staticmethod
+    def _reply(bench: Bench, drawn: Any, request: httpx.Request) -> httpx.Response | None:
+        if not bench.is_order(request):
+            return None
+        response: httpx.Response = drawn(request)
+        if response.is_redirect:  # the answer names the venue's test host
+            demo = (*bench.demo_hosts, "venue.invalid")[0]
+            response.headers["location"] = f"https://{demo}{request.url.path}"
+        return response
+
+
+_ANSWERED: dict[str, Answered] = {}
+
+
+@pytest.fixture
+def answered(bench: Bench) -> Answered:
+    if bench.venue not in _ANSWERED:
+        _ANSWERED[bench.venue] = Answered(bench)
+    return _ANSWERED[bench.venue]
+
+
+def test_r3_no_order_leaves_the_live_host_and_none_has_a_demo_mark(
+    bench: Bench, answered: Answered
+) -> None:
+    assert bench.cls.capabilities.environments == (Environment.LIVE,)
+    assert len([request for request in answered.tape if bench.is_order(request)]) > CASES * 0.9
+    assert not_live(bench, answered.tape) == []
+
+
+def test_r3_no_call_of_the_walk_leaves_the_live_host_or_has_a_demo_mark(bench: Bench) -> None:
+    async def work() -> list[httpx.Request]:
+        seat = await bench.signed_in()
+        connector = seat.connector
+        await connector.doctor()
+        await connector.account()
+        await connector.instruments()
+        for number in range(20):
+            await connector.submit(bench.desk.order(f"walk{number}"))
+        for call in (
+            connector.open_orders(),
+            connector.fills_since(None),
+            connector.cancel("walk0"),
+        ):
+            try:
+                await call
+            except UnknownOrderState:  # SSI cannot tell twenty equal orders apart
+                assert bench.venue == "ssi"
+        return seat.tape  # type: ignore[no-any-return]
+
+    tape = asyncio.run(work())
+    assert len(tape) > 20
+    assert not_live(bench, tape) == []
+
+
+def test_r3_a_marked_request_or_a_demo_host_is_noticed(bench: Bench) -> None:
+    """The refused case of the check itself: 1 of 20 has the mark, or goes to a test host."""
+    url = f"https://{bench.host}/order"
+    good = [httpx.Request("POST", url) for _ in range(19)]
+    assert not_live(bench, good) == []
+    for wrong in (
+        httpx.Request("POST", url, headers={"x-simulated-trading": "1"}),
+        httpx.Request("POST", f"https://{BENCHES['bybit'].demo_hosts[0]}/v5/order/create"),
+        httpx.Request("POST", f"http://{bench.host}/order"),
+    ):
+        assert not_live(bench, [*good, wrong]) == [wrong]
+
+
+#: Names a person or a program may write an address or an environment under.
+SETTINGS = ("base_url", "base_urls", "host", "hosts", "api_host", "url", "endpoint", "environment")
+
+
+def test_r3_no_account_and_no_setting_sends_a_live_request_elsewhere(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """1,000 drawn accounts, each with a test host of the venue, or another host, in its address, a
+    field, an option or a variable of the environment, and the demo mark beside it. The account
+    is refused or it signs in at the live host; the client is the one that the core makes."""
+    cls, rng = bench.cls, random.Random(SEED)  # noqa: S311 - drawn cases, not a key
+    hosts = (*bench.demo_hosts, f"{bench.host}.invalid", f"demo.{bench.host}", "venue.invalid")
+    prefix = f"VT_CONNECTORS_{cls.id.upper()}_"
+    options = dict(ssi_walk.make_connector()[0].config.options) if bench.testing is None else {}
+    refused, places = Counter[str](), Counter[str]()
+
+    def pick(items: tuple[str, ...]) -> str:
+        return items[int(rng.random() * len(items))]
+
+    async def one() -> None:
+        url, name = f"https://{pick(hosts)}", pick(SETTINGS)
+        place = pick(("address", "field", "option", "variable"))
+        extra = {name: url, **OKX_MARK}
+        seat = bench.seat()
+        with monkeypatch.context() as patch:
+            if place == "variable":
+                for variable in (prefix + name.upper(), name.upper()):
+                    patch.setenv(variable, url)
+            try:
+                config = ConnectorConfig(
+                    connector_id=cls.id,
+                    account="main",
+                    environment=Environment.LIVE,
+                    fields={**bench.fields(), **(extra if place == "field" else {})},
+                    options={**options, **(extra if place == "option" else {})},
+                    base_url=url if place == "address" else None,
+                )
+                rule = ClientRule(cls.hosts[Environment.LIVE], writes=True)
+                http = demo_guard.account_client(
+                    cls.id, rule, cls.base_urls[Environment.LIVE], httpx.MockTransport(seat._handle)
+                )
+                seat.connector = cls(config, http=http, clock=bench.clock_of(seat.mock))
+                await seat.sign_in()
+                await seat.connector.account()
+            except ConnectorError:
+                refused[place] += 1
+                assert seat.tape == []
+            else:
+                assert seat.tape
+        places[place] += 1
+        assert not_live(bench, seat.tape) == []
+
+    async def work() -> None:
+        for _ in range(CASES):
+            await one()
+
+    asyncio.run(work())
+    assert places.total() == CASES
+    assert len(places) == 4
+    assert refused["address"] == places["address"]
+    assert refused["variable"] == 0
+
+
+def test_r4_one_submit_makes_at_most_one_order_request(bench: Bench, answered: Answered) -> None:
+    assert len(answered.sent) == CASES
+    assert max(answered.sent) == 1
+    assert {bench.desk.lost.code, "CONNECTOR_RATE_LIMITED"} <= answered.ended.keys()
+
+
+def test_r4_an_order_without_an_answer_is_unknown_and_never_sent_again(
+    bench: Bench, tmp_path: Path
+) -> None:
+    """Through the core's service: the order left, the time limit came, and the same id again is
+    ``ORDER_UNKNOWN`` with no second order request, in a new process too."""
+    desk, mock, orders = bench.desk, bench.mock(), []
+    order = desk.order("lost")
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        response: httpx.Response = mock.handler(request)
+        if bench.is_order(request):
+            orders.append(request)
+            raise httpx.ReadTimeout("no answer", request=request)
+        return response
+
+    async def work() -> None:
+        caps = {"max_order_value": desk.price * desk.qty, "caps_currency": desk.currency}
+        async with bench.serve(tmp_path, mock, answer) as service:
+            service.add_account(bench.target, environment="LIVE", **caps)
+            await bench.sign_in(service)
+            service.enable_live(bench.target, **caps)
+            with pytest.raises(desk.lost):
+                await service.submit(bench.target, order, dry_run=False)
+            assert len(orders) == 1
+            with pytest.raises(UnknownOrderState):
+                await service.submit(bench.target, order, dry_run=False)
+        async with bench.serve(tmp_path, mock, answer) as service:
+            await bench.sign_in(service)
+            with pytest.raises(UnknownOrderState) as unknown:
+                await service.submit(bench.target, order, dry_run=False)
+            assert unknown.value.code == "ORDER_UNKNOWN"
+
+    asyncio.run(work())
+    assert len(orders) == 1
+
+
+# ---------------------------------------------------------------------- LIV-R6
+
+
+async def _calls(bench: Bench, seat: Any, rng: random.Random, count: int) -> None:
+    """``count`` drawn calls of a signed-in connector: reads, orders, cancels."""
+    connector, desk, sent = seat.connector, bench.desk, ["never"]
+    reads: tuple[Callable[[], Any], ...] = (
+        connector.account,
+        connector.instruments,
+        connector.open_orders,
+        connector.doctor,
+        lambda: connector.constraints(desk.symbol),
+        lambda: connector.fills_since(None),
+    )
+    for number in range(count):
+        drawn = rng.random()
+        if drawn < 0.3:
+            sent.append(f"call{number}")
+            call = connector.submit(desk.draw(rng, sent[-1]))
+        elif drawn < 0.5:
+            call = connector.cancel(sent[int(rng.random() * len(sent))])
+        else:
+            call = reads[int(rng.random() * len(reads))]()
+        try:
+            await call
+        except UnknownOrderState:  # a cancel of an order that is not there, or of equal ones
+            continue
+
+
+def test_r6_every_request_goes_through_the_client_that_was_passed(bench: Bench) -> None:
+    """1,000 drawn calls: no HTTP client is made, and the passed one sees every request."""
+
+    async def work() -> None:
+        rng = random.Random(SEED)  # noqa: S311 - drawn cases, not a key
+        for _ in range(CASES // 100):
+            seat = bench.seat()
+            with watched() as traffic:
+                await seat.sign_in()
+                await _calls(bench, seat, rng, 100)
+                await seat.connector.close()
+            assert traffic.made == []
+            assert len(seat.tape) > 50
+            assert [id(r) for r in traffic.asked] == [id(r) for r in seat.tape]
+
+    asyncio.run(work())
+
+
+def test_r6_the_core_sees_every_request_of_a_round_and_one_beside_it_is_noticed(
+    bench: Bench, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through the core's service: each client is one that the core made, and its transport sees
+    every request. The refused case is a class that sends one request over a client of its own."""
+    passed: list[httpx.AsyncClient] = []
+    make = demo_guard.account_client
+
+    def account_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        client = make(*args, **kwargs)
+        passed.append(client)
+        return client
+
+    monkeypatch.setattr(demo_guard, "account_client", account_client)
+    tape: list[httpx.Request] = []
+
+    async def work(home: Path, used: Bench) -> tuple[int, int]:
+        tape.clear()
+        passed.clear()
+        mock, desk = used.mock(), used.desk
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            tape.append(request)
+            response: httpx.Response = mock.handler(request)
+            return response
+
+        caps = {"max_order_value": desk.price * desk.qty, "caps_currency": desk.currency}
+        with watched() as traffic:
+            async with used.serve(home, mock, answer) as service:
+                service.add_account(used.target, environment="LIVE", **caps)
+                await used.sign_in(service)
+                service.enable_live(used.target, **caps)
+                await service.account_snapshot(used.target)
+                await service.instruments(used.target)
+                await service.submit(used.target, desk.order("round"), dry_run=False)
+                assert len(await service.open_orders(used.target)) == 1
+                await service.cancel(used.target, "round")
+        beside = [client for client in traffic.made if client not in passed]
+        return len(traffic.asked) - len(tape), len(beside)
+
+    assert asyncio.run(work(tmp_path / "good", bench)) == (0, 0)
+    assert len(tape) >= 8
+
+    base = SsiWithOptions if bench.testing is None else bench.cls
+
+    class Beside(base):  # type: ignore[misc, valid-type]
+        async def account(self) -> Any:
+            async with httpx.AsyncClient(
+                transport=httpx.MockTransport(lambda _request: httpx.Response(200))
+            ) as own:
+                await own.get(f"https://{bench.host}/beside")
+            return await super().account()
+
+    monkeypatch.setattr("bench.SsiWithOptions", Beside)
+    other = Bench(bench.venue, Beside, bench.desk, bench.testing, bench.steps)
+    asked, clients = asyncio.run(work(tmp_path / "beside", other))
+    assert asked >= 1
+    assert clients >= 1
+
+
+def test_r6_no_module_makes_a_client_or_opens_a_connection(venue: str) -> None:
+    """In the code itself: no call of an HTTP client, a transport, ``urlopen`` or a socket."""
+    root = Path(vector_trading_connectors.__file__).parent
+    paths = [
+        path
+        for folder in (venue, f"_{venue}")
+        for path in (root / folder).glob("*.py")
+        if path.name != "testing.py" and not path.name.startswith("test_")
+    ]
+    assert paths
+    makers = {"AsyncClient", "Client", "AsyncHTTPTransport", "HTTPTransport", "urlopen"}
+    for path in paths:
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Call):
+                name = getattr(node.func, "attr", getattr(node.func, "id", None))
+                assert name not in makers, f"{path.name}:{node.lineno}"
+            elif isinstance(node, ast.Import | ast.ImportFrom):
+                names = [getattr(node, "module", None), *(alias.name for alias in node.names)]
+                assert not {"socket", "urllib.request", "http.client", "requests"} & {*names}

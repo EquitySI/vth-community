@@ -269,6 +269,7 @@ _HELP_LINK: Final = f"{_MOVED}; a link or a host name in a text for the person; 
 _DOC_LINK: Final = f"{_MOVED}; a link to the venue's documentation; never requested"
 
 _LIVE: Final = "src/vector_trading_connectors/"
+_BEFORE: Final = f"tests/fixtures/connectors-0.1.2/{_LIVE}"
 _DEMO_HOST: Final = (
     f"{_MOVED}; the venue's complete host table (Spec 34 C14): a live connector serves LIVE only, and "
     "the core's client allows its LIVE hosts only"
@@ -277,6 +278,7 @@ _SAVED: Final = (
     f"{_MOVED}; a saved request of the test-money connector, which only the tests of `shared/` read; "
     "never requested"
 )
+_RELEASED: Final = "a file of release 0.1.2, kept for the update test; never requested"
 
 
 def _exact(package: str, *items: tuple[str, str, str, str]) -> tuple[Exact, ...]:
@@ -342,8 +344,8 @@ KNOWN_EXACT: Final = {
         "okx_sandbox",
         ("HC-URL", "_okx/wire.py", "https://www.okx.com", _DOC_LINK),
     ),
-    # The live connectors (FINAL-5504): the copies of `shared/` below `src/`.
-    # `requests.json` names its host once for each saved request.
+    # The live connectors (FINAL-5504): the copies of `shared/` below `src/`, and the 0.1.2 release
+    # that the update test starts from. `requests.json` names its host once for each saved request.
     "connector/equitysi/connectors": tuple(
         Exact(rule_id, path, what, why)
         for home, count, rule_id, name, what, why in (
@@ -384,6 +386,9 @@ KNOWN_EXACT: Final = {
                 'TRADING_TOKEN = "trading_token"  # noqa: S105 - a context name',
                 f"{_MOVED}; the name of a kind of request, not a token",
             ),
+            (_BEFORE, 1, "HC-URL", "bybit/live.py", "https://www.bybit.com", _RELEASED),
+            (_BEFORE, 1, "HC-URL", "ssi/transport.py", "wss://fc-tradehub.ssi.com.vn", _RELEASED),
+            (_BEFORE, 1, "HC-URL", "ssi/transport.py", "https://guide.ssi.com.vn", _RELEASED),
         )
         for path in [home + name] * count
     ),
