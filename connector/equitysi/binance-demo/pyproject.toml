@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug> (Spec 41 section 5). The core's table of the connectors that may place an
+# order names this package: `equitysi.binance-demo`.
+[project]
+name = "equitysi.binance-demo"
+version = "0.1.0"
+description = "Binance spot with test money for vth: Demo Trading (binance-demo) and the Spot Testnet (binance-sandbox)."
+license = "MIT"
+license-files = ["LICENSE", "pyproject.toml"]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.entry-points."vector_trading.connectors"]
+binance-demo = "vth.community_equitysi.binance_demo:connectors"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "connector"
+contract_revision = 2
+hosts = ["demo-api.binance.com", "testnet.binance.vision"]
+sends = "Signed order, cancel, balance, fill and quote requests with the account's API key (symbols, sizes, prices, order ids) to Binance Demo Trading or the Binance Spot Testnet."
+credentials = ["API_KEY", "API_SECRET"]
+
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_equitysi.binance_demo*"]
+
+[tool.setuptools.package-data]
+"*" = ["fixtures/*.json", "NOTES.md"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+markers = [
+    "network: talks to the venue's sandbox; only a person runs it",
+    "live: sends one order with test money to the sandbox; only a person runs it",
+]

@@ -26,6 +26,9 @@ you change that entry.
     The reference is `page/kimnt93/system-glance` (its `docs/DEVELOPING.md` is for AI
     contributors).
 - A dataset and an execution algorithm are Python only; the core refuses compiled code.
+- The demo connectors (`connector/equitysi/{binance-demo,okx-sandbox,bybit-sandbox,dnse-sandbox}`) hold
+  copies of `shared/`: `_<venue>` below `src/` and `_kit` below `tests/`. Never edit a copy: change
+  `shared/<name>/` and run `make vendor`. `make check` compares them byte for byte.
 - Install the tools once: `make install` installs the core from the public EquitySI/vth at
   `CORE_REVISION`, pytest, and jsdom. No credential is needed or allowed.
   It builds in `~/.cache/vth-community/install-tmp`, not `/tmp`; `VTH_INSTALL_TMPDIR` moves it.
@@ -33,7 +36,7 @@ you change that entry.
 ## Rules
 
 - One entry per pull request, only in the folder of the pull request author's login. `equitysi`
-  folders and everything outside the entry folders (`_template/`, `scripts/`, `mk/`, `.github/`,
+  folders and everything outside the entry folders (`shared/`, `_template/`, `scripts/`, `mk/`, `.github/`,
   `CORE_REVISION`, this file) are the maintainers' (`.github/MAINTAINERS`).
 - Never edit `index.json` except to flip `yanked`; the catalog workflow writes it on `main`.
 - Never change `src/` of a released version: raise the version in the manifest. Never make a folder
@@ -50,7 +53,9 @@ you change that entry.
   the maintainers', needs the link of an open issue, and is never for a new or changed entry nor for
   a check that did not run.
 - Do not change the money path of a legacy package (`connector/equitysi/connectors`,
-  `execution/equitysi/iceberg`) without its own replay tests and a maintainer's review.
+  `execution/equitysi/iceberg`) without its own replay tests and a maintainer's review. The same holds for
+  `shared/` and the demo connectors: their requests equal `shared/<venue>/fixtures/requests.json`, which
+  is never written again to make a test pass.
 
 ## Checks
 
@@ -59,6 +64,8 @@ you change that entry.
 | `make check TYPE=<kind> ENTRY=<folder>` | one entry: the core checker, the core's logic check for a kind that has rules, its tests, a page in its mock host (an iframe page in jsdom, a worker page in the core's worker mock host) |
 | `make check` | the catalog checks and every entry changed since `BASE` (default `origin/main`) |
 | `make build TYPE=<kind> ENTRY=<folder>` | the entry built and loaded as `vth plugins install` does |
+| `make vendor` | every copy of `shared/` written again from its source |
+| `python scripts/save_requests.py --check` | the saved requests against the core at `CORE_REVISION` |
 | `make check-all` | everything, the legacy packages' gates included (`make install-legacy` first) |
 
 A finding names its rule (`ENT-*`, `MAN-*`, `SYN-*`, `CON-*`, `HC-*`, `SEC-*`), file and line.
