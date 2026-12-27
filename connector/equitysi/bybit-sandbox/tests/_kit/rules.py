@@ -1,4 +1,5 @@
-"""The rules SPL-R1 to SPL-R8 on one connector class, each with its allowed and its refused case.
+"""The rules SPL-R1 to SPL-R8 and RED-R1 on one connector class, each with its allowed and its
+refused case.
 
 A plugin's ``tests/test_rules.py`` subclasses ``Rules`` once for each connector it has. A property runs
 ``CASES`` drawn cases from a fixed seed; a failure names the case. SPL-R9, the copies, is
@@ -11,9 +12,11 @@ import importlib
 import json
 import random
 import re
+from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Final
 
 import httpx
 import pytest
@@ -24,12 +27,89 @@ from vector_trading.connectors.errors import (
     RateLimited,
     UnknownOrderState,
 )
-from vector_trading.connectors.models import Environment, OrderStatus
+from vector_trading.connectors.models import Environment, OrderRequest, OrderStatus
 from vector_trading.connectors.service import ConnectorService
 
 from .demo_only import DemoOnly
-from .desk import CASES, SEED, Seat, fields_of, outcome, run, stand_in
+from .desk import CASES, SEED, Desk, Seat, fields_of, outcome, run, stand_in
 from .record import counted_nonces, document, drawn, fails, lost, record
+
+#: A symbol of the venue's other kind of instrument, a future, beside the desk's own.
+FUTURES: Final = {"dnse": "VN30F1M"}
+
+
+def as_it_was_saved(desk: Desk, connector_class: type[Any]) -> type[Any]:
+    """``connector_class`` for the comparison with the saved requests; DNSE's is wrapped, no other.
+
+    The saved walk of DNSE holds its reduce-only order as a plain order. That order is refused now,
+    and without its three requests every later nonce and order number of the walk would differ. So
+    here, and in no product code, an order with the mark is given twice: with it, which must be
+    refused with no request (RED-R1), and only then without it, as it is in the saved walk. Every
+    other order goes through as it is, so the whole walk can equal the saved file, which is never
+    written again.
+    """
+    if desk.venue != "dnse":
+        return connector_class
+
+    class Wrapped(connector_class):  # type: ignore[misc]
+        def __init__(self, config: Any, http: httpx.AsyncClient, clock: Any) -> None:
+            super().__init__(config, http=http, clock=clock)
+            self.asked = 0
+            http.event_hooks = {"request": [self._count]}
+
+        async def _count(self, _request: httpx.Request) -> None:
+            self.asked += 1
+
+        async def submit(self, order: OrderRequest) -> Any:
+            if order.reduce_only:
+                before = self.asked
+                with pytest.raises(ConstraintViolation) as refused:
+                    await super().submit(order)
+                assert [p["field"] for p in refused.value.problems] == ["reduce_only"]
+                assert self.asked == before
+                order = replace(order, reduce_only=False)
+            return await super().submit(order)
+
+    return Wrapped
+
+
+async def reduce_only_is_refused(desk: Desk, seat: Seat) -> None:
+    """RED-R1: 1,000 drawn orders, each with the mark and then without it. With it, for each kind of
+    instrument: refused, naming the field, and no request of any sort. Without it, on the desk's own
+    symbol: one order request.
+    """
+    rng, symbols = random.Random(SEED), [desk.symbol, *filter(None, [FUTURES.get(desk.venue)])]
+    for number in range(CASES):
+        good, before = desk.draw(rng, f"case{number}"), len(seat.tape)
+        marked = replace(good, reduce_only=True, symbol=symbols[number % len(symbols)])
+        with pytest.raises(ConstraintViolation) as refused:
+            await seat.connector.submit(marked)
+        assert refused.value.code == "ORDER_CONSTRAINT", marked
+        assert [p["field"] for p in refused.value.problems] == ["reduce_only"], marked
+        assert len(seat.tape) == before, marked
+        sent = len(seat.orders)
+        await seat.connector.submit(good)
+        assert len(seat.orders) == sent + 1, good
+
+
+async def reduce_only_is_journaled(
+    desk: Desk, service: ConnectorService, target: str, orders: Callable[[], int]
+) -> None:
+    """RED-R1 through the service that every vth command uses, on an account that may order: the
+    marked order is refused and the account's journals hold it and its refusal; the next is sent."""
+    marked = desk.order("marked", reduce_only=True)
+    with pytest.raises(ConstraintViolation) as refused:
+        await service.submit(target, marked, dry_run=False)
+    assert refused.value.code == "ORDER_CONSTRAINT"
+    assert orders() == 0
+    assert service.send_journal(target).read()["marked"].request["reduce_only"] is True
+    (row,) = (row for row in service.audit(target).read() if row["client_order_id"] == "marked")
+    assert (row["action"], row["dry_run"], "result" in row) == ("submit", False, False)
+    assert row["error"]["code"] == "ORDER_CONSTRAINT"
+    assert row["error"]["message"].startswith("reduce_only is not available on ")
+    said = await service.submit(target, desk.order("plain"), dry_run=False)
+    assert said["ack"]["duplicate"] is False
+    assert orders() == 1
 
 
 class Rules(DemoOnly):
@@ -47,7 +127,8 @@ class Rules(DemoOnly):
     # ------------------------------------------------------------------ SPL-R1
 
     def test_r1_every_request_equals_the_one_the_core_sent(self) -> None:
-        ours, core = record(self.desk, self.connector_class, self.testing), self.saved()
+        cls = as_it_was_saved(self.desk, self.connector_class)
+        ours, core = record(self.desk, cls, self.testing), self.saved()
         assert [step["step"] for step in ours["steps"]] == [s["step"] for s in core["steps"]]
         for mine, saved in zip(ours["steps"], core["steps"], strict=True):
             assert mine == saved, mine["step"]
@@ -198,11 +279,41 @@ class Rules(DemoOnly):
 
         run(work())
 
+    @property
+    def _target(self) -> str:
+        return f"{self.connector_class.id}:main"
+
+    def _service(
+        self, home: Path, mock: Any, handle: Callable[[httpx.Request], httpx.Response]
+    ) -> ConnectorService:
+        """The core's service with this connector alone; ``handle`` stands for the network."""
+        desk, connector_id = self.desk, self.connector_class.id
+        return ConnectorService(
+            home, clock=mock.clock if desk.venue == "dnse" else mock.client_clock,
+            overrides={connector_id: fields_of(desk, self.testing)},
+            connectors={connector_id: self.connector_class},
+            demo_transport=httpx.MockTransport(handle), order_proof=lambda _id, _cls: None,
+        )  # fmt: skip
+
+    async def _sign_in(self, vth: ConnectorService) -> None:
+        if (await vth.auth(self._target))["step"] is not None:
+            await vth.auth(self._target, {"otp_type": "email_otp"})
+            code = {"otp_type": "email_otp", "passcode": self.testing.OTP_CODE}
+            await vth.auth(self._target, code)
+
+    async def _add_account(self, vth: ConnectorService) -> None:
+        """An account that may order, signed in, whose cap is the worth of the desk's good order."""
+        desk = self.desk
+        caps = {"max_order_value": desk.price * desk.qty, "caps_currency": desk.currency}
+        vth.add_account(self._target, environment="SANDBOX", **caps)
+        await self._sign_in(vth)
+        if ORDER_ROWS[self.connector_class.id].right is Right.AFTER_ENABLE:
+            vth.enable_live(self._target, **caps)
+
     def test_r3_vth_never_sends_an_order_without_an_answer_again(self, tmp_path: Path) -> None:
         """Through the connector service: the venue took the order, the answer was lost, and the
         same id again is ``ORDER_UNKNOWN`` with no second order request, in a new process too."""
-        desk, connector_id = self.desk, self.connector_class.id
-        target, order = f"{connector_id}:main", desk.order("lost")
+        desk, target, order = self.desk, self._target, self.desk.order("lost")
         mock, orders = stand_in(desk, self.testing, Environment.SANDBOX), []
 
         def handle(request: httpx.Request) -> httpx.Response:
@@ -212,34 +323,16 @@ class Rules(DemoOnly):
                 return lost(request)
             return response
 
-        def service() -> ConnectorService:
-            return ConnectorService(
-                tmp_path, clock=mock.clock if desk.venue == "dnse" else mock.client_clock,
-                overrides={connector_id: fields_of(desk, self.testing)},
-                connectors={connector_id: self.connector_class},
-                demo_transport=httpx.MockTransport(handle), order_proof=lambda _id, _cls: None,
-            )  # fmt: skip
-
-        async def sign_in(vth: ConnectorService) -> None:
-            if (await vth.auth(target))["step"] is not None:
-                await vth.auth(target, {"otp_type": "email_otp"})
-                code = {"otp_type": "email_otp", "passcode": self.testing.OTP_CODE}
-                await vth.auth(target, code)
-
         async def work() -> None:
-            caps = {"max_order_value": desk.price * desk.qty, "caps_currency": desk.currency}
-            async with service() as vth:
-                vth.add_account(target, environment="SANDBOX", **caps)
-                await sign_in(vth)
-                if ORDER_ROWS[connector_id].right is Right.AFTER_ENABLE:
-                    vth.enable_live(target, **caps)
+            async with self._service(tmp_path, mock, handle) as vth:
+                await self._add_account(vth)
                 with pytest.raises(desk.lost):
                     await vth.submit(target, order, dry_run=False)
                 assert len(orders) == 1
                 with pytest.raises(UnknownOrderState):
                     await vth.submit(target, order, dry_run=False)
-            async with service() as vth:
-                await sign_in(vth)
+            async with self._service(tmp_path, mock, handle) as vth:
+                await self._sign_in(vth)
                 with pytest.raises(UnknownOrderState):
                     await vth.submit(target, order, dry_run=False)
             assert len(orders) == 1
@@ -413,5 +506,29 @@ class Rules(DemoOnly):
             assert len(seat.cancels) <= 1
             page = await seat.connector.fills_since(None)
             assert [(f.client_order_id, f.qty) for f in page.fills] == [("filled", self.desk.qty)]
+
+        run(work())
+
+    # ------------------------------------------------------------------ RED-R1
+
+    def test_red_r1_a_reduce_only_order_is_refused_before_a_request(self) -> None:
+        async def work() -> None:
+            await reduce_only_is_refused(self.desk, await self.signed_in())
+
+        run(work())
+
+    def test_red_r1_through_the_service_the_journal_shows_the_refusal(self, tmp_path: Path) -> None:
+        mock, orders = stand_in(self.desk, self.testing, Environment.SANDBOX), []
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            if self.desk.matches(self.desk.create, request):
+                orders.append(request)
+            response: httpx.Response = mock.handler(request)
+            return response
+
+        async def work() -> None:
+            async with self._service(tmp_path, mock, handle) as vth:
+                await self._add_account(vth)
+                await reduce_only_is_journaled(self.desk, vth, self._target, lambda: len(orders))
 
         run(work())
