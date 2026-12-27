@@ -19,6 +19,7 @@ dataset/<owner>/<name>/        a data source, Python only          pyproject.tom
 execution/<owner>/<name>/      an execution algorithm, Python      pyproject.toml src/ tests/
 page/<owner>/<name>/           a page in a frame or a worker       src/vth-plugin.json src/index.html ...
 profile/<owner>/<name>/        a market profile                    src/profile.yaml
+shared/<venue>/                venue code that several packages hold a copy of
 _template/<kind>/              the template of each kind: `make new` copies it
 mk/entry.mk                    the commands of one entry; each entry's Makefile includes it
 scripts/                       the generator, the checks, `make new` and `make build`
@@ -52,6 +53,28 @@ One example per kind, tied to no person, owned by `equitysi`. Read one before yo
 | `dataset/equitysi/demo-dataset` | a data source whose bars are computed on the machine |
 | `execution/equitysi/demo-execution` | an algorithm: half of the parent at the start, the rest at the midpoint |
 | `page/equitysi/demo-page` | a page that reads the host's datasets and draws a line |
+
+### The demo connectors and `shared/`
+
+Four connectors of `equitysi` trade with test money. Each reaches its demo environment only:
+
+| Entry | Connectors | Host |
+|---|---|---|
+| `connector/equitysi/binance-demo` | `binance-demo`, `binance-sandbox` | `demo-api.binance.com`, `testnet.binance.vision` |
+| `connector/equitysi/okx-sandbox` | `okx-sandbox` | `openapi.okx.com`, each request marked `x-simulated-trading: 1` |
+| `connector/equitysi/bybit-sandbox` | `bybit-sandbox` | `api-demo.bybit.com` |
+| `connector/equitysi/dnse-sandbox` | `dnse-sandbox` | `sb-openapi.dnse.com.vn` |
+
+What signs, sizes, sends, cancels and reads an order of a venue is in `shared/<venue>/`, once. A package
+cannot import from another package, so it holds a copy: a folder `_<venue>` below its `src/`. The tests that
+the four share are in `shared/kit/`, with a copy `tests/_kit` in each entry; no package contains it.
+
+* Change `shared/`, never a copy, then run `make vendor` (`scripts/vendor.py`): it writes every copy again.
+* `make check` compares each copy byte for byte and names a file that differs, is missing or is extra. A change
+  of `shared/<name>/` checks every entry that holds a copy of it.
+* `shared/<venue>/fixtures/requests.json` holds every request that the core's class made, with a made-up key and
+  a fixed clock. `python scripts/save_requests.py --check` compares it with the core at `CORE_REVISION`, and each
+  connector's tests compare their own requests with it.
 
 ### The legacy packages
 
@@ -149,6 +172,7 @@ make check TYPE=dataset ENTRY=dataset/<login>/<name> # one entry (STATIC=1: run 
 make check                                           # the catalog, and every entry changed since BASE
 make build TYPE=dataset ENTRY=dataset/<login>/<name> # build it as `vth plugins install` does
 make new TYPE=dataset OWNER=<login> SLUG=<name>      # a new entry from its template
+make vendor                                          # write the copies of shared/ again
 make install-legacy && make check-all                # everything, the legacy packages' gates included
 ```
 
@@ -186,7 +210,9 @@ where the placeholder rule does not apply, and the logic check does not judge it
 checker like any entry; their lint, types and tests run in their own gates (`make check-legacy`).
 A finding that no change of the entry may fix now (the money-path packages, a core rule that needs a
 change) is a named exception in `KNOWN` of
-`scripts/check_entry.py`, with its reason; `make check` prints it as a note. A logic rule that a
+`scripts/check_entry.py`, with its reason; `make check` prints it as a note. One of a demo connector
+(`KNOWN_EXACT`) names the exact host, link or line and covers one finding: another one in the same file
+fails, and so does an exception whose finding is gone. A logic rule that a
 released entry is known to break is a mark of the maintainers in `scripts/logic_known.json`: `entry`,
 `version`, `rule`, `issue` (its link) and `tree`, the git tree hash of the entry's code
 (`git rev-parse <commit>:<entry>/src`). `make check` shows it with its link. It counts for a broken
@@ -201,6 +227,7 @@ the repository.
 
 `make check-catalog` runs:
 
+* `python scripts/vendor.py --check`: every copy of `shared/` equals its source;
 * `python scripts/validate_catalog.py --base <BASE> [--author <AUTHOR>]`: `index.json` as the
   core parses it; each version's commit exists, is reachable from `main` and holds the manifest with
   that name, version and kind; every line has its entry; every entry is `<kind>/<owner>/<name>` with

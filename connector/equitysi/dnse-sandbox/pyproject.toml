@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug> (Spec 41 section 5). The core's table of the connectors that may place an
+# order names this package: `equitysi.dnse-sandbox`.
+[project]
+name = "equitysi.dnse-sandbox"
+version = "2.0.0"
+description = "DNSE OpenAPI sandbox for vth: Vietnamese stocks with test money only."
+license = "MIT"
+license-files = ["LICENSE", "pyproject.toml"]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.entry-points."vector_trading.connectors"]
+dnse-sandbox = "vth.community_equitysi.dnse_sandbox:DnseSandbox"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "connector"
+contract_revision = 2
+hosts = ["sb-openapi.dnse.com.vn"]
+sends = "Signed order, cancel, balance, position, fill and quote requests with the account's API key, the one-time code of the sign-in and the trading token it gives, to DNSE's sandbox."
+credentials = ["API_KEY", "API_SECRET"]
+
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_equitysi.dnse_sandbox*"]
+
+[tool.setuptools.package-data]
+"*" = ["fixtures/*.json", "NOTES.md"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+markers = [
+    "network: talks to the venue's sandbox; only a person runs it",
+    "live: sends one order with test money to the sandbox; only a person runs it",
+]

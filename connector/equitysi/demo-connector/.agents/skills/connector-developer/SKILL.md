@@ -70,9 +70,10 @@ the plugin, with pictures from `assets/` where they belong (no HTML, links only 
 
 ## Prefer built-ins
 
-- The core ships the `binance`, `bybit`, `okx` and `dnse` venues
-  (`vector_trading.connectors.venues`) and the legacy package `vth_connectors`
-  (`connector/equitysi/connectors`). Do not write a connector for a venue the core already trades.
+- The core has no venue code: every venue is a package, such as `connector/equitysi/okx-sandbox` and
+  the legacy package `connector/equitysi/connectors`. A connector that places orders needs a row in
+  the core's table first (`ORDER_ROWS` in `vector_trading/connectors/demo_guard.py`, EquitySI/vth#1189);
+  one that only reads needs none.
 - Use the core's models (`vector_trading.connectors.models`: `Environment`, `Fill`, ...), its
   credential handling (`vector_trading.connectors.auth`) and its `Http`. Do not reimplement retries,
   rate limits or the fill journal.
