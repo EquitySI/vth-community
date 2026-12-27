@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 16,
-  "generated_at": "2026-12-27T18:41:27Z",
+  "revision": 17,
+  "generated_at": "2026-12-27T19:58:47Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1615,6 +1615,131 @@
       "former_names": [
         "vn30f-profile",
         "kimnt93-vn30f-profile"
+      ]
+    },
+    {
+      "id": "equitysi.binance-demo",
+      "kind": "connector",
+      "owner": "equitysi",
+      "name": "binance-demo",
+      "package": "equitysi.binance-demo",
+      "title": "Binance demo",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "effd4b284edb5ffa1bf4111c0af71c97a664c4d0",
+          "yanked": false
+        }
+      ],
+      "summary": "Binance spot with test money: Demo Trading (binance-demo) and the Spot Testnet (binance-sandbox).",
+      "tags": [
+        "vth-community",
+        "broker",
+        "demo",
+        "crypto",
+        "binance"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://demo-api.binance.com",
+        "https://testnet.binance.vision"
+      ]
+    },
+    {
+      "id": "equitysi.bybit-sandbox",
+      "kind": "connector",
+      "owner": "equitysi",
+      "name": "bybit-sandbox",
+      "package": "equitysi.bybit-sandbox",
+      "title": "Bybit sandbox",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "effd4b284edb5ffa1bf4111c0af71c97a664c4d0",
+          "yanked": false
+        }
+      ],
+      "summary": "Bybit spot demo trading with test money, on Bybit's own demo host.",
+      "tags": [
+        "vth-community",
+        "broker",
+        "demo",
+        "crypto",
+        "bybit"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://api-demo.bybit.com"
+      ]
+    },
+    {
+      "id": "equitysi.dnse-sandbox",
+      "kind": "connector",
+      "owner": "equitysi",
+      "name": "dnse-sandbox",
+      "package": "equitysi.dnse-sandbox",
+      "title": "DNSE sandbox",
+      "tier": "official",
+      "latest": "2.0.0",
+      "versions": [
+        {
+          "version": "2.0.0",
+          "commit": "effd4b284edb5ffa1bf4111c0af71c97a664c4d0",
+          "yanked": false
+        }
+      ],
+      "summary": "Vietnamese shares (HOSE, HNX, UPCoM) in DNSE's sandbox, with test money and a one-time code.",
+      "tags": [
+        "vth-community",
+        "broker",
+        "demo",
+        "vietnam",
+        "dnse"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://sb-openapi.dnse.com.vn"
+      ],
+      "former_names": [
+        "dnse",
+        "equitysi-dnse"
+      ]
+    },
+    {
+      "id": "equitysi.okx-sandbox",
+      "kind": "connector",
+      "owner": "equitysi",
+      "name": "okx-sandbox",
+      "package": "equitysi.okx-sandbox",
+      "title": "OKX sandbox",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "effd4b284edb5ffa1bf4111c0af71c97a664c4d0",
+          "yanked": false
+        }
+      ],
+      "summary": "OKX spot demo trading with test money. Every request is marked as demo trading.",
+      "tags": [
+        "vth-community",
+        "broker",
+        "demo",
+        "crypto",
+        "okx"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://openapi.okx.com"
       ]
     }
   ]
