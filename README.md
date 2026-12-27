@@ -160,10 +160,17 @@ make install-legacy && make check-all                # everything, the legacy pa
   (ENT-VERSION-FOLDER). With `--repository DIR` the script checks a plugin's own repository: the
   entry is its root and its releases are its tags;
 * the core's logic check, `python -m vector_trading.extensions.logic`, for a kind that has rules
-  (today `execution`: PKG-EXE-R1 to R3, Spec 43 section 5). The entry's code answers 1,000 drawn
-  orders in a process of its own, and the core judges the answers. A broken rule fails the entry and
-  is named with the order that broke it; so does a rule that is not proved because the check could
-  not run. The last line has the seed that repeats the run. You write no proof. `STATIC=1` runs no
+  (Spec 43 section 5). You write no proof:
+
+  | Kind | Rules | What the core does |
+  |---|---|---|
+  | `connector` | PKG-CON-R1, PKG-CON-R2 | it runs every behaviour of its contract on the connector, with the package's own contract class and mock venue and without a network, and counts the writes of 1,000 submits. A suite may define only the members in the core's `CONTRACT_HOOKS`, such as `make_connector`; it overrides and skips no behaviour, and an order is sent at most once |
+  | `execution` | PKG-EXE-R1 to R3 | the code answers 1,000 drawn orders in a process of its own, and the core judges the answers |
+  | `profile` | PKG-PRO-R1 | it compares lot, tick, minimums, fees and leverage with the ranges that its money rules are proved over; no code runs |
+
+  A broken rule fails the entry and is named with what broke it; so does a rule that is not proved
+  because the check could not run. A profile's number that no rule covers yet is shown as `not
+  claimed` and fails nothing. The last line has the seed that repeats the run. `STATIC=1` runs no
   code, so it prints `not proved: --static runs no code` and says nothing about the rules;
 * the entry's own tests: `pytest` for a package, `node --test` for a page;
 * for a page, the page in the mock host (`scripts/js-host/host.mjs`): jsdom, offline, the

@@ -69,9 +69,16 @@ mock host when it runs a worker page (it must draw within 2 s and answer its fir
 worker page also has `HC-WORKER-BUNDLE`, `HC-WORKER-DOM`, `HC-WORKER-BROKER` (`broker.read` in a
 worker of an owner other than `equitysi`) and `HC-VIEW`.
 
-`PKG-*` rules (`PKG-EXE-R1` to `R3` for an execution algorithm) come from the core's logic check,
-`vector_trading/extensions/logic/`, Spec 43. It asks the entry's code about drawn orders: a finding
-gives the order that broke the rule, the last line the seed that repeats the run. "Not proved" is a
+`PKG-*` rules come from the core's logic check, `vector_trading/extensions/logic/`, Spec 43:
+
+- `PKG-CON-R1` and `R2`, a connector: the core's contract runs on it, and an order is sent at most
+  once. Its suite defines only the members in `CONTRACT_HOOKS`
+  (`vector_trading/connectors/contract.py`), such as `make_connector`, and overrides no behaviour.
+- `PKG-EXE-R1` to `R3`, an execution algorithm: its answers to drawn orders.
+- `PKG-PRO-R1`, a profile: its numbers are in the ranges that the money rules are proved over. A
+  number that no rule covers yet is shown as `not claimed` and fails nothing.
+
+A finding gives what broke the rule, the last line the seed that repeats the run. "Not proved" is a
 failure too. `STATIC=1` runs no code and proves nothing; a template is not judged. An author writes
 no Lean and no TLA+.
 
