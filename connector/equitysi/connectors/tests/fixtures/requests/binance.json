@@ -1,0 +1,1995 @@
+{
+ "schema": "vth.connector.requests.v1",
+ "venue": "binance",
+ "connectors": {
+  "binance": {
+   "steps": [
+    {
+     "step": "sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/time",
+       "query": [],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "doctor",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/time",
+       "query": [],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/ticker/price",
+       "query": [],
+       "headers": []
+      }
+     ]
+    },
+    {
+     "step": "account",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/ticker/price",
+       "query": [],
+       "headers": []
+      }
+     ]
+    },
+    {
+     "step": "instruments",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      }
+     ]
+    },
+    {
+     "step": "instrument",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "constraints",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "quote",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/ticker/bookTicker",
+       "query": [
+        "symbol=BTCUSDT"
+       ],
+       "headers": []
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT GTC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=BUYGTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=42540ab3290f9079c599597bb999595a2eb388c9c482b703c80bee1eead3795c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=BUYGTC",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=338ac7ada74775074bed74d291b9a5ce4099a0fe635ee0d9c68be050856633ec"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT GTC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=SELLGTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=77c7c5a08845ad3e84c4beaef861598d1e7283ebef22e784b5da2e3cad94d725"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=SELL",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=SELLGTC",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=8ce85010f33364aaa3f8ce145b30ee24b8982765fc361f8c181a7cbf367a09b1"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT IOC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=BUYIOC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=9b3ab9d2866e90fa920de53cb3a031a5d7f38fe3fa2b738d5efea9909a06da7c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=BUYIOC",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=IOC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=e3773c4c47d1e9456c927f3799707242d028ccaa3972db875a70225c31c0faec"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT IOC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=SELLIOC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=120433f5109bbbe1a3d516d7c2f0ac1b443566528129dc5bcadbea5b64df84b6"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=SELL",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=SELLIOC",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=IOC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=70431c8b5073cb1d974ca48c82895f7ef255532e7ad0283365f16461b5a27e05"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT FOK",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=BUYFOK",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c6f46000098bfd946ecc680852ff4fafd172836b6e027f76e5010ddd938a8dfb"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=BUYFOK",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=FOK",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=e0b36cded342c98c602e7f71b50991c4137434294f48313869eb587a207ddc27"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT FOK",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=SELLFOK",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=94d3a6512243efcd40b70d800ae6f53b0ad68f87fdf378b692c3360719b1a365"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=SELL",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=SELLFOK",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=FOK",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=ec74e3d2982af74c8b7772cf6e1dec7027788bd154e3c604bdff24eb1bf5c20a"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "BUY MARKET",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=BUYMARKET",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=ec4c1248320fb8ebdd184254df9b087ea312c38edaf44158dbe7b1cd2c905d9c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=MARKET",
+        "quantity=0.005",
+        "newClientOrderId=BUYMARKET",
+        "newOrderRespType=FULL",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=b91b0f3bfc4dbb223ba270b33a28f26f5bc3fec01d248e8d3ab2ad335a89218f"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "SELL MARKET",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=SELLMARKET",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=3af7e2ba952fc0f29ccbbf5d969141b04c5f73d81f5fc1f24314a55c44f5bff0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=SELL",
+        "type=MARKET",
+        "quantity=0.005",
+        "newClientOrderId=SELLMARKET",
+        "newOrderRespType=FULL",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=98cc0fcc4cebc83ad5ccc98999bb6bc143332673a8de8a2fe91694c3ef26bb3e"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "the same order again",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "the same id with other content",
+     "ended": "ORDER_DUPLICATE",
+     "requests": []
+    },
+    {
+     "step": "an id with a dash",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=bot-1-order-2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=1924bea062a3a4aaef1b3b4116a50604092b4d5973594cbeacd4ab9780892561"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=bot-1-order-2",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=b789d81164a38eaea11d8d4545428c281e39d3ae816ab6e7e915f73c6ec1a3d9"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "a quantity between two steps",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "a price between two ticks",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "reduce only",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "DELETE",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=BUYGTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=42540ab3290f9079c599597bb999595a2eb388c9c482b703c80bee1eead3795c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel again",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "DELETE",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=BUYGTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=42540ab3290f9079c599597bb999595a2eb388c9c482b703c80bee1eead3795c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel an id that was never sent",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=fill0",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=f0ec79b5383dff7126767b38871f15a84c8a6bfb35fcf411b0edd35243ce004c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=fill0",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=425c62057db4ba453c398d6062802833a6eb8caa50fa16e34d26b1e1c09cacd5"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=fill1",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=1b0644b62e6f16577bd2785739f42f87783857e9b5a852a3f50e6cbc574cd301"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.01",
+        "newClientOrderId=fill1",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=d1aab207e1f46f49deadfeda88597657030c58c10de7cc1a5029e6360d0668e3"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=fill2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=7e8bc52c5251f8d7e0ad5f4757930f5dc99e26598e260a341024eb29267a2ddc"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.015",
+        "newClientOrderId=fill2",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=0e1c12e949197d4c99f6bc2258de59a1589746b6e0b5b11d335cc61e1898b2b0"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=BTCUSDT",
+        "fromId=0",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=612de9b8f3d3d750a17c737503c2b63c8e0d61bc0f691edc5d1431e1bafbf35c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=ETHUSDT",
+        "fromId=0",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=5dcabbe35da436795ccb9230f6b7b8e14fe340a3d202515f82151f8eb3462f38"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=BTCUSDT",
+        "fromId=502",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=173d7a57c22c86a9aaf4fc16102a1250ba164d002888dd2709494ddb84661bb8"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=ETHUSDT",
+        "fromId=0",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=5dcabbe35da436795ccb9230f6b7b8e14fe340a3d202515f82151f8eb3462f38"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=BTCUSDT",
+        "fromId=504",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=293d4227748a5c971adea7f5b75898999875ac17e7466e3a3af5a4c1f8d44e19"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=ETHUSDT",
+        "fromId=0",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=5dcabbe35da436795ccb9230f6b7b8e14fe340a3d202515f82151f8eb3462f38"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=BTCUSDT",
+        "fromId=505",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=9a3b27dc9b112604a7afe02781cfa06e80d776ec80bc5973755db4c72b288c69"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=ETHUSDT",
+        "fromId=0",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=5dcabbe35da436795ccb9230f6b7b8e14fe340a3d202515f82151f8eb3462f38"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel a filled order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "DELETE",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=fill0",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=f0ec79b5383dff7126767b38871f15a84c8a6bfb35fcf411b0edd35243ce004c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "find an order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=fill0",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=f0ec79b5383dff7126767b38871f15a84c8a6bfb35fcf411b0edd35243ce004c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/time",
+       "query": [],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "DELETE",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=open1",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=cc8402f52f285667cc196e3723f7e8212036342ca0360cbf38cb76ac6f8dd787"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: cancel a filled order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=79374d960ce806cd4eac8add04c4d8b1b593a8f90f00c4b026486466cfede7c1"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=BTCUSDT",
+        "fromId=0",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=612de9b8f3d3d750a17c737503c2b63c8e0d61bc0f691edc5d1431e1bafbf35c"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/myTrades",
+       "query": [
+        "symbol=ETHUSDT",
+        "fromId=0",
+        "limit=2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=5dcabbe35da436795ccb9230f6b7b8e14fe340a3d202515f82151f8eb3462f38"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "orderId=1002",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=86c1a52d5ca821c56080c18098c6b8a9893ea8ff5a0afcf4189c610f5cbe161b"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=open2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=ea31350be241274888706d81f5990b2454765b100998632d98393a46630d42b0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "find an order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=open2",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=ea31350be241274888706d81f5990b2454765b100998632d98393a46630d42b0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: order",
+     "ended": "CONNECTOR_RATE_LIMITED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "unavailable: order",
+     "ended": "VENUE_UNAVAILABLE",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      }
+     ]
+    },
+    {
+     "step": "unavailable: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "unavailable: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rejected: order",
+     "ended": "ORDER_REJECTED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rejected: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rejected: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "halted: order",
+     "ended": "CONNECTOR_HALTED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "halted: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "halted: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "lost: order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/exchangeInfo",
+       "query": [
+        "permissions=SPOT"
+       ],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "lost: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/openOrders",
+       "query": [
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=904fa403892976c3c5e73714b48960accd4e6dc6246ba8a52a873fcf4161aab0"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "lost: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "origClientOrderId=failing",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=c93676390087b158b01d21ba31c4791e2ee097a007fdaaf3fab7d4685c872a2a"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://api.binance.com/api/v3/order",
+       "query": [
+        "symbol=BTCUSDT",
+        "side=BUY",
+        "type=LIMIT",
+        "quantity=0.005",
+        "newClientOrderId=failing",
+        "newOrderRespType=FULL",
+        "price=20000",
+        "timeInForce=GTC",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=233197741b3194a2a90c414c7cef7f9e4bbe104ec87c84ba811952f0b4b48f56"
+       ],
+       "headers": [
+        [
+         "Content-Length",
+         "0"
+        ],
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "a wrong secret: sign in",
+     "ended": "CONNECTOR_AUTH_FAILED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/time",
+       "query": [],
+       "headers": []
+      },
+      {
+       "method": "GET",
+       "url": "https://api.binance.com/api/v3/account",
+       "query": [
+        "omitZeroBalances=true",
+        "recvWindow=5000",
+        "timestamp=1767225600000",
+        "signature=0bd7de09141d20f76acc141d7fdd48433fab82d124ad85a7607bef456775b72e"
+       ],
+       "headers": [
+        [
+         "X-MBX-APIKEY",
+         "{api_key}"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "drawn": {
+    "seed": 5503,
+    "orders": 1000,
+    "sha256_per_100": [
+     "ab9dabc24042e4c3f769ecffa8c447645aa3e0718a5050c63c4a31744ca37ef6",
+     "f08c7c8bb2cf4245d97092a9f95de73d4088f8a882dbdd5dd6bb983e0c5691c5",
+     "62cd63b0a69d961dffeaf72d9e817d57386399356e9cb1c40c54e649ba2f33af",
+     "d26a3580b33d1e493350f34bd866663dd4b5f2a710e33737bf924c508ae4417e",
+     "12d87aa45ade8c891ea6fd94a066d1358a0295507d91a8af7f7c819a87717dd8",
+     "3d747927a1014f5fc37264cffdf2eb1a858cbe6d580f0f82ee0de7926f3c49dd",
+     "33f3b434ab75641c9a11f91abdaa9b7f66b366c79df7071c1fa84fd23e43e4b8",
+     "1a7eb29e028c5ec5d87d2e885000e944d3c30fb7482477ba56629e58657b08e5",
+     "4434d04d2a133bdbe658fcc0fd47c8f85a6b07a502208720b7b8dfd4d0faa611",
+     "9ba088e14080c431de046b790a50ffbdc20c3a410f671c2ab84e603530737215"
+    ]
+   }
+  }
+ }
+}
