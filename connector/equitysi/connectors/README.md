@@ -10,6 +10,10 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Plugins page: the Connectors package installed from git with its five live connectors"}
   - {file: assets/shot-2.webp, alt: "Add account with the live Binance connector chosen: real money, API key and secret"}
 changelog:
+  "0.1.2": |-
+    SSI uses the HTTP client that vth passes and makes none, as the other four connectors do. It
+    needs a vth of 2026-12-26 or later: update vth first if you use SSI. The test suites of
+    Binance, Bybit, OKX and SSI changed too. Every request is the same as in 0.1.1.
   "0.1.1": |-
     The code moved to `src/`; it works as before.
   "0.1.0": |-

@@ -18,6 +18,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 from vector_trading.connectors.errors import (
+    AuthFailed,
     AuthRequired,
     ChallengeExpired,
     ConnectorConfigError,
@@ -41,6 +42,7 @@ from .testing import (
     AUTH_CODE,
     CONSUMER_ID,
     CONSUMER_SECRET,
+    KEY_MARKER,
     KEY_TEXT,
     MARKER,
     PUBLIC_KEY,
@@ -381,9 +383,37 @@ def test_the_private_key_never_appears_in_outputs(caplog: pytest.LogCaptureFixtu
         ]
         for text in outputs:
             assert MARKER not in text
+            assert KEY_MARKER not in text
             assert KEY_TEXT not in text
             assert CONSUMER_SECRET not in text
 
     run(body())
     assert MARKER not in caplog.text
+    assert KEY_MARKER not in caplog.text
     assert KEY_TEXT not in caplog.text
+
+
+def test_a_refused_sign_in_and_doctor_show_no_part_of_the_key(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    connector, _ = make_connector()
+
+    async def body() -> None:
+        await connector.connect()
+        with pytest.raises(AuthFailed) as caught:
+            await connector.auth(
+                {
+                    "consumer_id": CONSUMER_ID,
+                    "consumer_secret": f"wrong-{MARKER}",
+                    "private_key": KEY_TEXT,
+                }
+            )
+        checks = [check.to_dict() for check in await connector.doctor()]
+        for text in (str(caught.value), json.dumps(caught.value.to_dict()), json.dumps(checks)):
+            assert MARKER not in text
+            assert KEY_MARKER not in text
+
+    run(body())
+    assert MARKER not in caplog.text
+    assert KEY_MARKER not in caplog.text

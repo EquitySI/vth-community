@@ -487,4 +487,4 @@ def test_a_built_in_profile_is_checked_against_the_core_profile(repo: Path) -> N
     (folder / "src").mkdir()
     (folder / "src" / "profile.yaml").write_text("market_id: binance_spot\n")
     failed = check_entry.check_one(entry, repo, repo / "scratch", static=True).failed
-    assert any("a built-in profile has no profile.yaml" in line for line in failed), failed
+    assert any("src/profile.yaml must state its version" in line for line in failed), failed

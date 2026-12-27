@@ -3,8 +3,8 @@
 SSI's sample client keeps two tokens from ``AccessToken``: a read token obtained without an
 authentication code (queries) and a trading token obtained with one (signed place/cancel calls).
 The same ``isSave`` flag tells SSI to keep the authentication code, which is what makes a silent
-8-hour renewal possible. This class owns the HTTP client, the token pair and the error decoding;
-the connector owns the auth plan and the pending step.
+8-hour renewal possible. This class uses the HTTP client that the core passes and owns the token
+pair and the error decoding; the connector owns the auth plan and the pending step.
 """
 
 from __future__ import annotations
@@ -57,6 +57,19 @@ def _retry_after(response: httpx.Response) -> float | None:
         return None
 
 
+def _no_client() -> ConnectorConfigError:
+    """The core's error ``no_client``. It is imported here, not above: a core without it must still
+    load this package and its other connectors."""
+    try:
+        from vector_trading.connectors.base import no_client
+    except ImportError:
+        return ConnectorConfigError(
+            "connector 'ssi' uses the HTTP client that vth passes, and this vth passes none. "
+            "Update vth, then connect the account again."
+        )
+    return no_client("ssi")
+
+
 class SsiTransport:
     """One SSI HTTP session: the client, the read/trade token pair and response decoding."""
 
@@ -80,7 +93,6 @@ class SsiTransport:
         self._clock = clock
         self._request_headers = request_headers
         self._client = http
-        self._owns_client = False
         self._tokens: dict[str, str] = {}
         self._expires: dict[str, datetime] = {}
         self._saved_code = False
@@ -88,17 +100,12 @@ class SsiTransport:
     # ------------------------------------------------------------------ lifecycle
 
     async def open(self) -> None:
-        """Create an owned client when nobody injected one; never opens a socket."""
+        """Take the HTTP client that the core passed; it makes none and sends nothing."""
         if self._client is None or self._client.is_closed:
-            self._client = httpx.AsyncClient(timeout=httpx.Timeout(30.0))
-            self._owns_client = True
+            raise _no_client()
 
     async def close(self) -> None:
-        """Close only a client this transport created, then forget every token."""
-        if self._owns_client and self._client is not None:
-            await self._client.aclose()
-        self._client = None
-        self._owns_client = False
+        """Forget every token; the core closes its client."""
         self._tokens.clear()
         self._expires.clear()
         self._saved_code = False

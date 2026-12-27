@@ -7,8 +7,9 @@ body, the eight-digit ``requestID``, the order book and the ticket state. It nev
 and never stores a real credential. It implements the ``ContractTransport`` surface (``writes``,
 ``hosts``, ``venue_statuses``, ``inject``, ``expire_challenge``, ``force_venue_status``).
 
-The RSA key pair is generated per test session and is not a credential: the marker used by the
-redaction tests is a substring of the generated key text, so a leaked private key would fail them.
+The RSA key pair is generated per test session and is not a credential. The ConsumerID and the
+secret hold the core's marker; ``KEY_MARKER`` is a part of the generated key text, so the redaction
+tests notice a leaked private key too.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ __all__ = [
     "AUTH_CODE",
     "CONSUMER_ID",
     "CONSUMER_SECRET",
+    "KEY_MARKER",
     "KEY_TEXT",
     "MARKER",
     "ContractCase",
@@ -103,7 +105,10 @@ def _generate_key() -> tuple[str, rsa.RSAPrivateKey]:
 
 
 KEY_TEXT, PUBLIC_KEY = _generate_key()
-MARKER = KEY_TEXT[100:124]
+#: The core's marker, in the ConsumerID and the secret.
+MARKER = ConnectorContract.secret_marker
+#: A part of the generated key: no output may hold it.
+KEY_MARKER = KEY_TEXT[100:124]
 CONSUMER_ID = f"cid-{MARKER}"
 CONSUMER_SECRET = f"secret-{MARKER}"
 
@@ -531,7 +536,6 @@ class ContractCase(ConnectorContract):
     """The core contract suite over ``SsiConnector`` and ``SsiMock`` (LIVE-only venue)."""
 
     connector_class: ClassVar[type[SsiConnector]] = SsiConnector
-    secret_marker: ClassVar[str] = MARKER
 
     def sample_order(
         self,
@@ -598,36 +602,8 @@ class ContractCase(ConnectorContract):
             order: OrderRequest = self.sample_order(instrument, f"fill-{index}")
             await connector.submit(replace(order, limit_price=price))
 
-    async def _probe_service_fence(self, cls: type[Connector], tmp_path: Path) -> None:
-        """Core's 28(c) with a base URL for the synthetic sandbox half it fabricates.
-
-        SSI is LIVE-only, so its ``base_urls`` has no SANDBOX entry; the core probe builds a
-        sandbox-only subclass of the class under test and constructs it. The probe's subject is
-        the service's resolution, not the URL, so supply one for that test-only class.
-        """
-        sandbox_urls = {**cls.base_urls, Environment.SANDBOX: "https://sandbox.fence.invalid"}
-        probe = type(f"{cls.__name__}FenceBase", (cls,), {"base_urls": sandbox_urls})
-        await super()._probe_service_fence(probe, tmp_path)
-
-    def test_22d_base_url_is_normalized(
-        self,
-        connector: Connector,
-        config: ConnectorConfig,
-    ) -> None:
-        """C9 with the mock transport: the core probe must never open a socket."""
-        canonical = connector.resolve_base_url(config.environment)
-        if canonical is None:
-            pytest.skip("the connector resolves no base URL")
-        assert not canonical.endswith("/")
-        for suffix in ("/", "//"):
-            dirty = replace(config, base_url=f"{canonical}{suffix}")
-            probe = SsiMock()
-            http = httpx.AsyncClient(
-                base_url=canonical, transport=httpx.MockTransport(probe.handler)
-            )
-            variant = self.connector_class(dirty, http=http, clock=probe.clock)
-            try:
-                assert variant.resolve_base_url(config.environment) == canonical
-                asyncio.run(self._exercise_every_request(variant))
-            finally:
-                asyncio.run(http.aclose())
+    def make_connector(self, config: ConnectorConfig) -> Connector:
+        """Behaviour 22d's second connector, on a mock of its own: no request leaves the process."""
+        mock = SsiMock()
+        http = httpx.AsyncClient(transport=httpx.MockTransport(mock.handler))
+        return self.connector_class(config, http=http, clock=mock.clock)

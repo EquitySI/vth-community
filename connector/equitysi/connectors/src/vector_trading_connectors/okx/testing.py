@@ -1,17 +1,15 @@
-# ruff: noqa: S101  # a pytest helper module: its checks are asserts
 """The OKX LIVE half's contract case over core's mock and fixtures.
 
 The flow, mapping, fixtures and mock are core's (Spec 34, section 6); this module only points the
-contract suite at :class:`OkxLive` with a ``LIVE`` config. Behaviours 1, 22, 27 and 28 run
-unmodified from core; only the base-URL probe is overridden to keep a mock transport.
+contract suite at :class:`OkxLive` with a ``LIVE`` config. Every behaviour runs
+unmodified from core; ``make_connector`` gives behaviour 22d a second connector on a mock.
 """
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
-from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -66,25 +64,8 @@ class ContractCase(CoreOkxContract):
         yield OkxLive(config, http=http, clock=mock.client_clock)
         asyncio.run(http.aclose())
 
-    def test_22d_base_url_is_normalized(  # type: ignore[override]
-        self,
-        connector: Connector,
-        config: ConnectorConfig,
-    ) -> None:
-        """C9 with a live mock; the probe never opens a socket."""
-        canonical = connector.resolve_base_url(config.environment)
-        if canonical is None:
-            pytest.skip("the connector resolves no base URL")
-        assert not canonical.endswith("/")
-        for suffix in ("/", "//"):
-            dirty = replace(config, base_url=f"{canonical}{suffix}")
-            probe = OkxMock(environment=Environment.LIVE)
-            http = httpx.AsyncClient(
-                base_url=canonical, transport=httpx.MockTransport(probe.handler)
-            )
-            variant = self.connector_class(dirty, http=http, clock=probe.client_clock)
-            try:
-                assert variant.resolve_base_url(config.environment) == canonical
-                asyncio.run(self._exercise_every_request(variant))
-            finally:
-                asyncio.run(http.aclose())
+    def make_connector(self, config: ConnectorConfig) -> Connector:
+        """Behaviour 22d's second connector, on a mock of its own: no request leaves the process."""
+        mock = OkxMock(environment=Environment.LIVE)
+        http = httpx.AsyncClient(transport=httpx.MockTransport(mock.handler))
+        return cast("Connector", self.connector_class(config, http=http, clock=mock.client_clock))
