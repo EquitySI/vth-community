@@ -2,9 +2,10 @@
 
 `vector-trading-connectors` holds the **live connectors** of `vector-trading`: real money, one
 subpackage per venue, built on the core `Connector` contract (Spec 33) and the sandbox/live split
-(Spec 34, section 12). Core ships each venue's sandbox connector (`<venue>-sandbox`, test money),
-its `wire.py` mapping, its fixtures and its mock; this repository ships only the connector that
-serves `LIVE`, under the venue id. A connector signs, maps and translates; it never decides whether
+(Spec 34, section 12). The package ships only the connector that serves `LIVE`, under
+the venue id, and its own wire code: `src/vector_trading_connectors/_<venue>/` is a copy of
+`shared/<venue>/` at the root of the repository (change it there, then run `make vendor`). The
+test-money connectors (`<venue>-sandbox`) are not in it. A connector signs, maps and translates; it never decides whether
 an order is allowed: rounding, constraint checks, caps, halts, dry-run and idempotency live in
 core (decision C7).
 
@@ -21,10 +22,10 @@ no test host and no sandbox connector.
 
 | Connector | Live environment | Test money (core) | Authentication | Proven |
 |---|---|---|---|---|
-| **OKX Spot** (`okx`) | `https://openapi.okx.com`, no demo marker | `okx-sandbox`: same host with `x-simulated-trading: 1` | API key + secret + passphrase (HMAC-SHA256, ISO-8601 millisecond timestamp) | Fixture-tested contract and venue suites over core's mock. No live account has been used. |
-| **Binance Spot** (`binance`) | `https://api.binance.com` and its documented mirrors | `binance-sandbox`: the spot testnet host | API key + secret (HMAC-SHA256) | Fixture-tested contract and venue suites over core's mock. No live account has been used. |
-| **DNSE OpenAPI** (`dnse`) | `https://openapi.dnse.com.vn` | `dnse-sandbox`: the UAT host | API key + secret (HMAC-SHA256 `X-Signature`), then an email or Smart OTP that mints the 8-hour trading token required for order writes | Fixture-tested contract and venue suites over core's mock. No live account has been used. |
-| **Bybit** (`bybit`) | `https://api.bybit.com` only, no marker; needs a mainnet API key (see Safety) | `bybit-sandbox`: demo trading on `https://api-demo.bybit.com` | API key + secret (HMAC-SHA256 `X-BAPI-SIGN`), UNIFIED account | Fixture-tested contract and venue suites over core's mock. No live account has been used and nothing was tried against Bybit. |
+| **OKX Spot** (`okx`) | `https://openapi.okx.com`, no demo marker | `okx-sandbox`: same host with `x-simulated-trading: 1` | API key + secret + passphrase (HMAC-SHA256, ISO-8601 millisecond timestamp) | Fixture-tested contract and venue suites over the shared mock. No live account has been used. |
+| **Binance Spot** (`binance`) | `https://api.binance.com` and its documented mirrors | `binance-sandbox`: the spot testnet host | API key + secret (HMAC-SHA256) | Fixture-tested contract and venue suites over the shared mock. No live account has been used. |
+| **DNSE OpenAPI** (`dnse`) | `https://openapi.dnse.com.vn` | `dnse-sandbox`: the UAT host | API key + secret (HMAC-SHA256 `X-Signature`), then an email or Smart OTP that mints the 8-hour trading token required for order writes | Fixture-tested contract and venue suites over the shared mock. No live account has been used. |
+| **Bybit** (`bybit`) | `https://api.bybit.com` only, no marker; needs a mainnet API key (see Safety) | `bybit-sandbox`: demo trading on `https://api-demo.bybit.com` | API key + secret (HMAC-SHA256 `X-BAPI-SIGN`), UNIFIED account | Fixture-tested contract and venue suites over the shared mock. No live account has been used and nothing was tried against Bybit. |
 | **SSI FastConnect** (`ssi`) | `https://fc-tradeapi.ssi.com.vn`; SSI publishes no public test host for FastConnect Trading | None | ConsumerID + ConsumerSecret + RSA private key (SSI's base64 XML `RSAKeyValue` form), then a PIN, SMS, email or Smart OTP second factor that issues the 8-hour access token | Fixture-tested contract and venue suite; no account has been used. |
 
 **No venue has been run against a real account yet.** All five suites replay sanitized fixtures
