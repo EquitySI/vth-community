@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,18 +24,26 @@ import entries  # noqa: E402
 import new_entry  # noqa: E402
 from vector_trading.extensions import logic  # noqa: E402
 
-FIXTURES = Path(logic.__file__).parent / "fixtures" / "execution"
+FIXTURES = Path(logic.__file__).parent / "fixtures"
 ENTRY = "execution/kimnt93/first"
+#: One broken fixture of the core for each rule of the kinds `connector` and `profile`.
+BROKEN = [
+    ("connector", "override", "PKG-CON-R1"),
+    ("connector", "double-write", "PKG-CON-R2"),
+    ("profile", "thirteen-places", "PKG-PRO-R1"),
+]
 ISSUE = "https://github.com/EquitySI/vth-community/issues/39"
 VERDICT = "holds: {}; broken: {}; not proved: {} (1000 cases, seed 1)"
 
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """The scripts and the execution template in a git repository of its own, with no entry."""
+    """The scripts and the templates of the judged kinds in a git repository of its own, with no
+    entry."""
     root = tmp_path / "repo"
     leave = shutil.ignore_patterns("node_modules", "__pycache__", "*.egg-info", "build")
-    for name in ("_template/execution", "mk", "scripts"):
+    templates = (f"_template/{kind}" for kind in ("connector", "execution", "profile"))
+    for name in (*templates, "mk", "scripts"):
         shutil.copytree(ROOT / name, root / name, ignore=leave)
     shutil.copy(ROOT / "Makefile", root)
     shutil.copy(ROOT / "CORE_REVISION", root)
@@ -57,21 +66,29 @@ def git(root: Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def add(repo: Path, fixture: str) -> Path:
-    """``execution/kimnt93/first``: the template's files around the algorithm of a core fixture."""
-    folder = new_entry.create(repo, "execution", "kimnt93", "first")
+def add(repo: Path, fixture: str, kind: str = "execution") -> Path:
+    """``<kind>/kimnt93/first``: the template's files around the code of a core fixture."""
+    folder = new_entry.create(repo, kind, "kimnt93", "first")
     listing = folder / "README.md"
     listing.write_text(listing.read_text().replace("vth-template-placeholder", "An example"))
     picture = folder / "assets" / "example.webp"
     picture.write_bytes(picture.read_bytes().replace(b"vth-template-placeholder", b"x" * 24))
+    if kind == "profile":
+        text = (FIXTURES / kind / fixture / "src" / "profile.yaml").read_text()
+        market = f"equitysi_fixture_{fixture.replace('-', '_')}"
+        text = text.replace(market, "kimnt93_first").replace('version: "0.1.0"', 'version: "1.0.0"')
+        (folder / "src" / "profile.yaml").write_text(text)
+        return folder
     shutil.rmtree(folder / "tests")
-    package = f"fixture_{fixture.replace('-', '_')}"
-    (code,) = FIXTURES.glob(f"{fixture}/*/src/vth/community_equitysi/{package}/__init__.py")
-    text = code.read_text().replace(f'"fixture-{fixture}"', '"kimnt93-first"')
-    name = text.split('__all__ = ["')[1].split('"')[0]
-    (folder / "src/vth/community_kimnt93/first/__init__.py").write_text(text)
+    (code,) = FIXTURES.glob(f"{kind}/{fixture}/*/src/vth/community_equitysi/*/__init__.py")
+    for path in code.parent.glob("*.py"):
+        text = path.read_text().replace(f'"fixture-{fixture}"', '"kimnt93-first"')
+        text = text.replace(f'"equitysi-fixture-{fixture}"', '"kimnt93-first"')
+        (folder / "src/vth/community_kimnt93/first" / path.name).write_text(text)
+    name = code.read_text().split('__all__ = ["')[1].split('"')[0]
     project = folder / "pyproject.toml"
-    project.write_text(project.read_text().replace(":HalfAndRest", f":{name}"))
+    old = {"connector": ":VenueConnector", "execution": ":HalfAndRest"}[kind]
+    project.write_text(project.read_text().replace(old, f":{name}"))
     return folder
 
 
@@ -125,6 +142,53 @@ def test_a_broken_entry_fails_and_names_its_rule(repo: Path, fixture: str, rule:
     found, verdict = judge(repo).failed
     assert found.startswith(f"{rule} src/vth/community_kimnt93/first/__init__.py:")
     assert f"; broken: {rule}; not proved: none (" in verdict
+
+
+@pytest.mark.parametrize(("kind", "fixture", "rule"), BROKEN)
+def test_a_broken_connector_or_profile_fails_and_names_its_rule(
+    repo: Path, kind: str, fixture: str, rule: str
+) -> None:
+    add(repo, fixture, kind)
+    failed = judge(repo, path=f"{kind}/kimnt93/first").failed
+    # The core's two broken connectors serve both environments, which the core checker reports too.
+    *found, verdict = [line for line in failed if not line.startswith("CON-CONNECTOR ")]
+    assert found and all(line.startswith(f"{rule} ") for line in found)
+    assert f"; broken: {rule}; not proved: none (" in verdict
+
+
+@pytest.mark.parametrize(
+    ("kind", "fixture", "rules"),
+    [
+        ("connector", "live-only", "PKG-CON-R1, PKG-CON-R2"),
+        ("profile", "good", "PKG-PRO-R1"),
+    ],
+)
+def test_a_connector_and_a_profile_that_keep_every_rule_pass(
+    repo: Path, kind: str, fixture: str, rules: str
+) -> None:
+    add(repo, fixture, kind)
+    result = judge(repo, path=f"{kind}/kimnt93/first")
+    assert result.failed == []
+    verdict = f"logic holds: {rules}; broken: none; not proved: none ("
+    assert any(line.startswith(verdict) for line in result.notes), result.notes
+
+
+def test_a_number_that_no_rule_covers_is_told_and_fails_nothing(repo: Path) -> None:
+    """Also beside a broken number: it is told as a note, not among the failures."""
+    path = "profile/kimnt93/first"
+    profile = add(repo, "good", "profile") / "src" / "profile.yaml"
+    text = profile.read_text().replace("kind: spot", "kind: stock")
+    text += "  sell_tax_bps: 7.5\n  settlement_days: 2\n"
+    profile.write_text(text)
+    told = "sell_tax_bps is 7.5: no rule covers it yet"
+    result = judge(repo, path=path)
+    assert result.failed == []
+    assert [n for n in result.notes if n.endswith(f" not claimed: {told}")], result.notes
+
+    profile.write_text(re.sub(r"lot_size: \S+", "lot_size: 0.0000000000001", text))
+    result = judge(repo, path=path)
+    assert result.failed and not [line for line in result.failed if told in line]
+    assert [n for n in result.notes if n.endswith(f" not claimed: {told}")], result.notes
 
 
 def test_a_check_that_could_not_run_fails(repo: Path) -> None:
@@ -270,13 +334,13 @@ def test_a_list_of_marks_that_is_not_complete_is_refused(tmp_path: Path, text: s
 # --------------------------------------------------------------------- the real `make check`
 
 
-def make_check(repo: Path) -> tuple[int, str]:
+def make_check(repo: Path, kind: str = "execution") -> tuple[int, str]:
     if shutil.which("node") is None:
         if os.environ.get("CI"):
             pytest.fail("CI must run `make check`: install node.")
         pytest.skip("node is missing")
     done = subprocess.run(
-        ["make", "-C", str(repo), "check", "TYPE=execution", f"ENTRY={ENTRY}",
+        ["make", "-C", str(repo), "check", f"TYPE={kind}", f"ENTRY={kind}/kimnt93/first",
          f"PYTHON={sys.executable}"],
         capture_output=True, text=True, check=False, timeout=300,
     )  # fmt: skip
@@ -288,6 +352,16 @@ def test_make_check_refuses_a_broken_entry(repo: Path) -> None:
     code, out = make_check(repo)
     assert code == 2 and f"FAIL {ENTRY} (execution)\n" in out
     assert "     PKG-EXE-R2 src/" in out and "1 checked, 1 failed." in out
+
+
+@pytest.mark.parametrize(("kind", "fixture", "rule"), BROKEN)
+def test_make_check_refuses_a_broken_connector_and_profile(
+    repo: Path, kind: str, fixture: str, rule: str
+) -> None:
+    add(repo, fixture, kind)
+    code, out = make_check(repo, kind)
+    assert code == 2 and f"FAIL {kind}/kimnt93/first ({kind})\n" in out
+    assert f"     {rule} " in out and "1 checked, 1 failed." in out
 
 
 def test_make_check_passes_a_marked_entry_until_its_code_changes(repo: Path) -> None:
