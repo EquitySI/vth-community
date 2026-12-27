@@ -1,9 +1,9 @@
 # ruff: noqa: S101, S105  # a pytest module shipped inside the package: asserts and test values
 """The Binance LIVE half's tests: signing, filters, statuses, ids, errors and redaction.
 
-Everything replays core's ``fixtures/`` through ``httpx.MockTransport``; nothing opens a socket
-and no test is marked ``network``. The flow and the mapping are core's; these tests prove the
-live half customises neither (Spec 34, section 6).
+Everything replays the ``fixtures/`` of ``_binance`` through ``httpx.MockTransport``; nothing opens
+a socket and no test is marked ``network``. The flow and the mapping are the shared ones; these
+tests prove the live half customises neither (Spec 34, section 6).
 """
 
 from __future__ import annotations
@@ -40,8 +40,9 @@ from vector_trading.connectors.models import (
     Side,
     TimeInForce,
 )
-from vector_trading.connectors.venues.binance.base import BinanceBase
-from vector_trading.connectors.venues.binance.wire import (
+
+from .._binance.base import BinanceBase
+from .._binance.wire import (
     STATUS_MAP,
     Context,
     dec,
@@ -52,7 +53,6 @@ from vector_trading.connectors.venues.binance.wire import (
     plain,
     venue_client_order_id,
 )
-
 from . import CONNECTOR
 from .live import BinanceLive
 from .testing import API_KEY, API_SECRET, MARKER, BinanceMock, fixture

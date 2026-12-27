@@ -1,15 +1,15 @@
 """The Bybit v5 spot LIVE connector ``bybit``: mainnet, real money, and nothing else.
 
-It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it
-and the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is core's
-own connector, ``bybit-sandbox``. The wire mapping, the flow and the complete host table are
-core's (section 6): :class:`BybitBase` and :mod:`vector_trading.connectors.venues.bybit.wire` are
-imported, never copied. Bybit demo trading has its own host (``api-demo.bybit.com``), so a live
-request carries no marker (C13).
+It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it and
+the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is a connector of
+its own, ``bybit-sandbox``. The wire mapping, the flow and the complete host table are in the
+private folder ``_bybit`` (:class:`BybitBase` and its ``wire``), a copy of ``shared/bybit`` of the
+repository: change it there, then run ``make vendor``. Bybit demo trading has its own host
+(``api-demo.bybit.com``), so a live request carries no marker (C13).
 
 The descriptor below is this connector's own. It shares a base with ``bybit-sandbox``, so the
-credential fields, the auth plan and every capability but ``environments`` and ``notes`` match
-core's, and ``tests/test_contract.py`` holds them to it.
+credential fields, the auth plan and every capability but ``environments`` and ``notes`` match those
+of ``bybit-sandbox``, and ``tests/test_contract.py`` holds them to it.
 """
 
 from __future__ import annotations
@@ -26,7 +26,8 @@ from vector_trading.connectors.models import (
     OrderType,
     TimeInForce,
 )
-from vector_trading.connectors.venues.bybit.base import BybitBase
+
+from .._bybit.base import BybitBase
 
 __all__ = ["BybitLive"]
 

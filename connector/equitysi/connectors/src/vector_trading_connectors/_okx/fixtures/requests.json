@@ -1,0 +1,2952 @@
+{
+ "schema": "vth.connector.requests.v1",
+ "venue": "okx",
+ "connectors": {
+  "okx-sandbox": {
+   "steps": [
+    {
+     "step": "sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/account/balance",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of e751bfa3bbe7d1580d76a607c75bfe83f87f640d56f1e1494aff84ca3146244d"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "doctor",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/account/config",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of a7092acee0882d621a7988119aa2ffddbe99450b6eefd846d9c062da7322fd96"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "account",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/account/balance",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of e751bfa3bbe7d1580d76a607c75bfe83f87f640d56f1e1494aff84ca3146244d"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "instruments",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/instruments",
+       "query": [
+        "instType=SPOT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "instrument",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "constraints",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "quote",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/market/ticker",
+       "query": [
+        "instId=BTC-USDT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT GTC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=BUYGTC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of b88b6304bc9c88ec010f7781e81c7ff4c3218b1ef128ceab1d6962ad2aa483ac"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of c1bbebeb917cebbd91e96e81b3209307e0d66b86a66d1bcbeb029f0105aa59ca"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "113"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"BUYGTC\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT GTC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=SELLGTC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 6a3c3d435a47a067e097cc5380fabe93ebce5cd1dd6dd34efd156cc632608426"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 5ce35b3a7bf0283796d6d17f948107115e094ddf33b9cf3404ff901823d7ea04"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "115"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"SELLGTC\",\"side\":\"sell\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT IOC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=BUYIOC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of c9d6a00040bfbf38a6eddb33ed0b77bda6d5de69d95ce9aa273bcba7fc09d3c6"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 37e7864c6301b5a541dfbde51634cbc295b9edb6849e7c194b123e18351a7f15"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "111"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"BUYIOC\",\"side\":\"buy\",\"ordType\":\"ioc\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT IOC",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=SELLIOC"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of dfe320c33d4ac0f84becfc1047ede8d5adf39df3aa93cd2fff8c56afff079b23"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 748459f10516c2dcb594f3f0ef3821199f137b12e0505770bed2589d7c65387f"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "113"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"SELLIOC\",\"side\":\"sell\",\"ordType\":\"ioc\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "BUY LIMIT FOK",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=BUYFOK"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 2acfcfe8a40388945e0d3fcf022287d282b140a72fdf9a33044fffcc7ba4ae6b"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 71c5dd9a226f619d7f1c98b33b8c7b46a4ee891a878e1d1079deab7ff5e3786a"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "111"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"BUYFOK\",\"side\":\"buy\",\"ordType\":\"fok\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "SELL LIMIT FOK",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=SELLFOK"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 9f6af0e9ef4f5f3f4f3bc92b5130c36efd8d1ab2cbec0d22919b77fe3ed3bf54"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 01327546bd759b7209f6429db4becd00d29be754f3b585412ebb916073698014"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "113"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"SELLFOK\",\"side\":\"sell\",\"ordType\":\"fok\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "BUY MARKET",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=BUYMARKET"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ab368f42a4d94c944a7895f0fe87269cfe444615ea3c5d3de66dc56748945522"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of bb6c54c726ac6f3332cb36173f80ea4d13b04f957793686e4790f5b3c7823602"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "140"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"BUYMARKET\",\"side\":\"buy\",\"ordType\":\"market\",\"sz\":\"0.005\",\"tgtCcy\":\"base_ccy\",\"banAmend\":true}"
+      }
+     ]
+    },
+    {
+     "step": "SELL MARKET",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=SELLMARKET"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 6fe2d21bb705a34432ebe289ba5443e9fd051b35afa57bb2622a902837786364"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 699d41750064907c5a2d6324f4e97399792e37e8e77e765fdd5de1da09f51d81"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "142"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"SELLMARKET\",\"side\":\"sell\",\"ordType\":\"market\",\"sz\":\"0.005\",\"tgtCcy\":\"base_ccy\",\"banAmend\":true}"
+      }
+     ]
+    },
+    {
+     "step": "the same order again",
+     "ended": "ok",
+     "requests": []
+    },
+    {
+     "step": "the same id with other content",
+     "ended": "ORDER_DUPLICATE",
+     "requests": []
+    },
+    {
+     "step": "an id with a dash",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=425PRPDFUDJVHKGS4AK6XZGC4I75XJTE"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 8b473ab468e93ace423f8793d72a0c2dd62a3f34ed934617037afffde96139c6"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of dfe6bf1be15df2a1a7f0c7a895144c49f92cf29eca50aa6dc886256f45802b17"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "139"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"425PRPDFUDJVHKGS4AK6XZGC4I75XJTE\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "a quantity between two steps",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "a price between two ticks",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "reduce only",
+     "ended": "ORDER_CONSTRAINT",
+     "requests": []
+    },
+    {
+     "step": "open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/cancel-order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 6a6966d15201a8d275c3b253e45ec6cf0ce6a7233a442b247dffa4d7149baf25"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "40"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"clOrdId\":\"BUYGTC\"}"
+      }
+     ]
+    },
+    {
+     "step": "cancel again",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/cancel-order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 6a6966d15201a8d275c3b253e45ec6cf0ce6a7233a442b247dffa4d7149baf25"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "40"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"clOrdId\":\"BUYGTC\"}"
+      }
+     ]
+    },
+    {
+     "step": "cancel an id that was never sent",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=fill0"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 5327f78d1aae0fe85162328ed0bd4a0ddeb64beef27f4ac0bc773adb1eaf9fcc"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 8a5bfb9e99e37dc2431fc1760d79c16614f3b2719bdc80e2be7ac6cf60904044"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "112"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"fill0\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=fill1"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of f6b3531b40134ae68c11c68cf089a716fd63a62e6aa9ef2fb026a801e73cba55"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of b758e48454f2c57e13d909b60902112b98954bb78c4456860bc5847fd5d2e9b7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "111"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"fill1\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.01\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "an order to fill",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=fill2"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 10019c3eb146790c1c7e0d7bcf0fb45c69519008b81e726fb377748c4c9859d6"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 3d39b8a3c5bffffc75fafc57f81d7bf172a063a8ae9ad791e813a95239497a63"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "112"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"fill2\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.015\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/fills-history",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 32e1036beefaa04e78a7f0b65e64417b7b535ac335659e0811f6d60cde9e1242"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/fills-history",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 32e1036beefaa04e78a7f0b65e64417b7b535ac335659e0811f6d60cde9e1242"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/fills-history",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 32e1036beefaa04e78a7f0b65e64417b7b535ac335659e0811f6d60cde9e1242"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/fills-history",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 32e1036beefaa04e78a7f0b65e64417b7b535ac335659e0811f6d60cde9e1242"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "cancel a filled order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/cancel-order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 1066efdfc82acd6e2e348d3d78315aa62345964e2f131ae3d6fbd7c6f26e997d"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "39"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"clOrdId\":\"fill0\"}"
+      }
+     ]
+    },
+    {
+     "step": "next process: sign in",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/account/balance",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of e751bfa3bbe7d1580d76a607c75bfe83f87f640d56f1e1494aff84ca3146244d"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: cancel",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/cancel-order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of d01b82f7d1b97995fdbf2be36e447fdc3f33d8395436d0b771e6f290a5fc9ce5"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "39"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"clOrdId\":\"open1\"}"
+      }
+     ]
+    },
+    {
+     "step": "next process: cancel a filled order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: fills",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/fills-history",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 32e1036beefaa04e78a7f0b65e64417b7b535ac335659e0811f6d60cde9e1242"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "next process: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/instruments",
+       "query": [
+        "instType=SPOT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=open2"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 442687579102ba2df16bbc418e136cf17adb308918e988fa816788f9dea9021f"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: order",
+     "ended": "CONNECTOR_RATE_LIMITED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/instruments",
+       "query": [
+        "instType=SPOT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rate_limited: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "unavailable: order",
+     "ended": "VENUE_UNAVAILABLE",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/instruments",
+       "query": [
+        "instType=SPOT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "unavailable: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "unavailable: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "rejected: order",
+     "ended": "ORDER_REJECTED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/instruments",
+       "query": [
+        "instType=SPOT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "rejected: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "rejected: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "halted: order",
+     "ended": "CONNECTOR_HALTED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/instruments",
+       "query": [
+        "instType=SPOT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "halted: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "halted: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "lost: order",
+     "ended": "ORDER_UNKNOWN",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/instruments",
+       "query": [
+        "instType=SPOT"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "lost: open orders",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/orders-pending",
+       "query": [
+        "instType=SPOT",
+        "limit=100"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 73dd7517b9fb26211ebe5c6ac4cb47296afb3258570a04368cfbb98c44208ed0"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "step": "lost: the same order",
+     "ended": "ok",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [
+        "instId=BTC-USDT",
+        "clOrdId=failing"
+       ],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of ce70b43a3218dad74dfb0f2657fd71eb9259e243d0a27396ce2594bf3ad8bff8"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "POST",
+       "url": "https://openapi.okx.com/api/v5/trade/order",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of 11024f0d5f4d24b199ee2e88bd39ffbb94141ae4630eae62a89c3999010904e7"
+        ],
+        [
+         "Content-Type",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ],
+        [
+         "Content-Length",
+         "114"
+        ]
+       ],
+       "body": "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"clOrdId\":\"failing\",\"side\":\"buy\",\"ordType\":\"limit\",\"sz\":\"0.005\",\"px\":\"20000\"}"
+      }
+     ]
+    },
+    {
+     "step": "a wrong secret: sign in",
+     "ended": "CONNECTOR_AUTH_FAILED",
+     "requests": [
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/public/time",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      },
+      {
+       "method": "GET",
+       "url": "https://openapi.okx.com/api/v5/account/balance",
+       "query": [],
+       "headers": [
+        [
+         "Accept",
+         "application/json"
+        ],
+        [
+         "OK-ACCESS-KEY",
+         "{api_key}"
+        ],
+        [
+         "OK-ACCESS-PASSPHRASE",
+         "{passphrase}"
+        ],
+        [
+         "OK-ACCESS-TIMESTAMP",
+         "2026-01-01T00:00:00.000Z"
+        ],
+        [
+         "OK-ACCESS-SIGN",
+         "base64 of deb47a464eaf86864a0a49e866d7a4f15bc8f5f914b210129f65abf1cf1eab31"
+        ],
+        [
+         "x-simulated-trading",
+         "1"
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "drawn": {
+    "seed": 5503,
+    "orders": 1000,
+    "sha256_per_100": [
+     "6cf9f528bd6fa44d970991fe6abd877414b13ec3aa3204e3893c8c6a7fdf3cb4",
+     "2687e4987e3b50a23244d64dfdbea8369f9643f31b2cccd7af2c568fe2d53fa7",
+     "5923907b872772c2208026ea4245ef3898e980de9abde918f66fbc24dc0cd849",
+     "0cd388b2493711bc1621eb9d50d5dcb3ee26d00dc35c669b45b53ad4cc3fe5f2",
+     "ef4d5685d4b486ca44772fdb27cd7af3ee0b11bdfc12526cbe1a7785178305a3",
+     "cec86a2a2f1ca650ebfb463a7420944f71791f962d986753210c1ae3187c5fc8",
+     "802f59c4ab1d6f968afcb462c15d5a8797ce0c1f736de9183f93166ac0b0f3ee",
+     "a00ede6c07118066d3238db586557e163dda90248ef10e50e8dfe6491f7533aa",
+     "fd956a3f0091a2b049fbd30cff9d14f98748761172fbfd3063319f0ac983da83",
+     "84db9a10628a420d5dbf887039aacbf6e078800b9f0fc9a0803694bb5991fbad"
+    ]
+   }
+  }
+ }
+}

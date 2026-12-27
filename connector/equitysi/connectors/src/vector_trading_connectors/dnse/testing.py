@@ -1,8 +1,9 @@
-"""The DNSE LIVE half's contract case over core's mock and fixtures.
+"""The DNSE LIVE half's contract case over the mock and fixtures of ``_dnse``.
 
-The flow, mapping, fixtures and mock are core's (Spec 34, section 6); this module only points the
-contract suite at :class:`DnseLive` with a ``LIVE`` config. Behaviours 1, 22, 27 and 28 run
-unmodified from core, including its offline base-URL probe.
+The flow, mapping, fixtures and mock are in ``_dnse``, a copy of ``shared/dnse`` of the repository
+that ``make vendor`` writes (Spec 34, section 6); this module only points the contract suite at
+:class:`DnseLive` with a ``LIVE`` config. Behaviours 1, 22, 27 and 28 run unmodified from core,
+including its offline base-URL probe.
 """
 
 from __future__ import annotations
@@ -14,7 +15,8 @@ from typing import Any
 import httpx
 import pytest
 from vector_trading.connectors.models import ConnectorConfig, Environment
-from vector_trading.connectors.venues.dnse.testing import (
+
+from .._dnse.testing import (
     ACCOUNT_NO,
     API_KEY,
     API_SECRET,
@@ -25,10 +27,9 @@ from vector_trading.connectors.venues.dnse.testing import (
     MockClock,
     fixture,
 )
-from vector_trading.connectors.venues.dnse.testing import (
+from .._dnse.testing import (
     ContractCase as CoreDnseContract,
 )
-
 from .live import DnseLive
 
 __all__ = [

@@ -20,20 +20,19 @@ from vector_trading.connectors.errors import ConnectorEnvironmentUnavailable
 from vector_trading.connectors.models import Environment, FieldSpec
 from vector_trading.connectors.service import ConnectorService
 from vector_trading.connectors.venues import KNOWN_LIVE, split
-from vector_trading.connectors.venues.binance.sandbox import BinanceSandbox
-from vector_trading.connectors.venues.bybit.sandbox import BybitSandbox
-from vector_trading.connectors.venues.dnse.sandbox import DnseSandbox
-from vector_trading.connectors.venues.okx.sandbox import OkxSandbox
 
 GROUP = "vector_trading.connectors"
 
-#: Each venue that has a test environment, and core's connector for it (test money only).
-CORE_SANDBOX: dict[str, type[Any]] = {
-    "binance": BinanceSandbox,
-    "bybit": BybitSandbox,
-    "dnse": DnseSandbox,
-    "okx": OkxSandbox,
-}
+#: Each venue that has a test environment.
+WITH_SANDBOX = ("binance", "bybit", "dnse", "okx")
+
+
+def sandbox_of(venue: str) -> type[Any]:
+    """The connector ``<venue>-sandbox`` (test money only): the core's, or a plugin's of its own."""
+    found = registry.discover().get((f"{venue}-sandbox", Environment.SANDBOX))
+    if found is None:
+        pytest.skip(f"no connector serves {venue}-sandbox here")
+    return found
 
 
 def discover_classes() -> list[type[Any]]:
@@ -125,7 +124,7 @@ def test_a_new_sandbox_account_never_gets_a_live_connector(venue: str, tmp_path:
     with pytest.raises(ConnectorEnvironmentUnavailable) as caught:
         registry.resolve(venue, Environment.SANDBOX)
     assert caught.value.details["served"] == ["LIVE"]
-    if venue in CORE_SANDBOX:
+    if venue in WITH_SANDBOX:
         assert f"{venue}-sandbox" in str(caught.value)
 
     service = ConnectorService(tmp_path)
@@ -134,21 +133,27 @@ def test_a_new_sandbox_account_never_gets_a_live_connector(venue: str, tmp_path:
     assert service.store.load(venue, "test") is None
 
 
-@pytest.mark.parametrize("venue", sorted(CORE_SANDBOX))
+@pytest.mark.parametrize("venue", WITH_SANDBOX)
 def test_an_account_made_before_the_split_stays_on_core_sandbox(venue: str) -> None:
     """A stored ``(venue, SANDBOX)`` document must never reach the live class (Spec 34, 12.4)."""
+    sandbox = sandbox_of(venue)
     resolved = registry.resolve_account(venue, Environment.SANDBOX)
-    assert issubclass(resolved, CORE_SANDBOX[venue])
+    assert issubclass(resolved, sandbox)
     assert not issubclass(resolved, _by_id()[venue])
     assert resolved.capabilities.environments == (Environment.SANDBOX,)
 
 
-@pytest.mark.parametrize("venue", sorted(CORE_SANDBOX))
+@pytest.mark.parametrize("venue", WITH_SANDBOX)
 def test_the_live_id_and_the_sandbox_id_do_not_cross(venue: str) -> None:
-    sandbox = f"{venue}-sandbox"
-    assert registry.resolve(sandbox, Environment.SANDBOX) is CORE_SANDBOX[venue]
+    sandbox = sandbox_of(venue)
+    assert (sandbox.id, sandbox.capabilities.environments) == (
+        f"{venue}-sandbox",
+        (Environment.SANDBOX,),
+    )
+    assert not issubclass(sandbox, _by_id()[venue])
+    assert not issubclass(_by_id()[venue], sandbox)
     with pytest.raises(ConnectorEnvironmentUnavailable):
-        registry.resolve(sandbox, Environment.LIVE)
+        registry.resolve(sandbox.id, Environment.LIVE)
 
 
 def _field_shape(spec: FieldSpec) -> dict[str, Any]:
@@ -158,15 +163,15 @@ def _field_shape(spec: FieldSpec) -> dict[str, Any]:
     return shape
 
 
-@pytest.mark.parametrize("venue", sorted(CORE_SANDBOX))
+@pytest.mark.parametrize("venue", WITH_SANDBOX)
 def test_a_live_descriptor_asks_and_offers_what_core_does(venue: str) -> None:
     """The live connector writes its own words, not its own rules.
 
-    It shares a base with core's sandbox connector, so the credential fields, the auth plan and
-    every capability but the environment and the notes stay equal.
+    Its base is the same code as that of the sandbox connector, so the credential fields, the auth
+    plan and every capability but the environment and the notes stay equal.
     """
     live = _by_id()[venue]
-    core = CORE_SANDBOX[venue]
+    core = sandbox_of(venue)
     assert [_field_shape(item) for item in live.fields] == [
         _field_shape(item) for item in core.fields
     ]

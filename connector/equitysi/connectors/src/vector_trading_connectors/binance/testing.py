@@ -1,8 +1,9 @@
-"""The Binance LIVE half's contract case over core's mock and fixtures.
+"""The Binance LIVE half's contract case over the mock and fixtures of ``_binance``.
 
-The flow, mapping, fixtures and mock are core's (Spec 34, section 6); this module only points the
-contract suite at :class:`BinanceLive` with a ``LIVE`` config. Every behaviour runs
-unmodified from core; ``make_connector`` gives behaviour 22d a second connector on a mock.
+The flow, mapping, fixtures and mock are in ``_binance``, a copy of ``shared/binance`` of the
+repository that ``make vendor`` writes (Spec 34, section 6); this module only points the contract
+suite at :class:`BinanceLive` with a ``LIVE`` config. Every behaviour runs unmodified from core;
+``make_connector`` gives behaviour 22d a second connector on a mock.
 """
 
 from __future__ import annotations
@@ -15,17 +16,17 @@ import httpx
 import pytest
 from vector_trading.connectors.base import Connector
 from vector_trading.connectors.models import ConnectorConfig, Environment
-from vector_trading.connectors.venues.binance.testing import (
+
+from .._binance.testing import (
     API_KEY,
     API_SECRET,
     MARKER,
     BinanceMock,
     fixture,
 )
-from vector_trading.connectors.venues.binance.testing import (
+from .._binance.testing import (
     ContractCase as CoreBinanceContract,
 )
-
 from .live import BinanceLive
 
 __all__ = [

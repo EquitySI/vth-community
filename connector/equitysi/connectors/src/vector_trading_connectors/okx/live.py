@@ -1,16 +1,16 @@
 """The OKX v5 spot LIVE connector ``okx``: production, real money, on the shared REST host.
 
-It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it
-and the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is core's
-own connector, ``okx-sandbox``. The wire mapping, the flow and the complete host table are core's
-(section 6): :class:`OkxBase` and :mod:`vector_trading.connectors.venues.okx.wire` are imported,
-never copied. OKX runs demo trading and production on ``openapi.okx.com``; the marker belongs to
-``okx-sandbox`` and a live request must not carry it (C13), which the base's ``_markers_for``
-enforces.
+It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it and
+the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is a connector of
+its own, ``okx-sandbox``. The wire mapping, the flow and the complete host table are in the private
+folder ``_okx`` (:class:`OkxBase` and its ``wire``), a copy of ``shared/okx`` of the repository:
+change it there, then run ``make vendor``. OKX runs demo trading and production on
+``openapi.okx.com``; the marker belongs to ``okx-sandbox`` and a live request must not carry it
+(C13), which the base's ``_markers_for`` enforces.
 
 The descriptor below is this connector's own. It shares a base with ``okx-sandbox``, so the
-credential fields, the auth plan and every capability but ``environments`` and ``notes`` match
-core's, and ``tests/test_contract.py`` holds them to it.
+credential fields, the auth plan and every capability but ``environments`` and ``notes`` match those
+of ``okx-sandbox``, and ``tests/test_contract.py`` holds them to it.
 """
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ from vector_trading.connectors.models import (
     OrderType,
     TimeInForce,
 )
-from vector_trading.connectors.venues.okx.base import OkxBase
+
+from .._okx.base import OkxBase
 
 __all__ = ["OkxLive"]
 

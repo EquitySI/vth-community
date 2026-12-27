@@ -1,15 +1,15 @@
 """The Binance spot LIVE connector ``binance``: production, real money, and nothing else.
 
-It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it
-and the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is core's
-own connector, ``binance-sandbox``. The wire mapping, the flow and the complete host table are
-core's (section 6): :class:`BinanceBase` and
-:mod:`vector_trading.connectors.venues.binance.wire` are imported, never copied. Binance separates
-the two environments by host, so a live request carries no marker (C13).
+It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it and
+the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is a connector of
+its own, ``binance-sandbox``. The wire mapping, the flow and the complete host table are in the
+private folder ``_binance`` (:class:`BinanceBase` and its ``wire``), a copy of ``shared/binance`` of
+the repository: change it there, then run ``make vendor``. Binance separates the two environments by
+host, so a live request carries no marker (C13).
 
 The descriptor below is this connector's own. It shares a base with ``binance-sandbox``, so the
-credential fields, the auth plan and every capability but ``environments`` and ``notes`` match
-core's, and ``tests/test_contract.py`` holds them to it.
+credential fields, the auth plan and every capability but ``environments`` and ``notes`` match those
+of ``binance-sandbox``, and ``tests/test_contract.py`` holds them to it.
 """
 
 from __future__ import annotations
@@ -26,7 +26,8 @@ from vector_trading.connectors.models import (
     OrderType,
     TimeInForce,
 )
-from vector_trading.connectors.venues.binance.base import BinanceBase
+
+from .._binance.base import BinanceBase
 
 __all__ = ["BinanceLive"]
 

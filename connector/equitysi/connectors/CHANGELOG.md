@@ -3,6 +3,14 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.2.0
+
+### Changed
+
+- The package holds its own wire code. Nothing you see changes. It needs a vth with FINAL-5501
+  (EquitySI/vth#1189); the next vth needs this version.
+- Every request of the five connectors is the same as in 0.1.2.
+
 ## 0.1.2
 
 ### Changed

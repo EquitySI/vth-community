@@ -199,14 +199,14 @@ class SsiConnector(Connector):
     # ------------------------------------------------------------------ lifecycle
 
     async def connect(self) -> None:
-        """Create the HTTP client if needed; no venue call, so it stays cheap and idempotent."""
+        """Take the HTTP client that the core passed; idempotent, and it makes no venue call."""
         if self.connected:
             return
         await self._transport.open()
         self._mark_connected()
 
     async def close(self) -> None:
-        """Close an owned HTTP client and drop every token; idempotent."""
+        """Drop every token; idempotent. The core closes the HTTP client that it passed."""
         if not self.connected:
             return
         await self._transport.close()

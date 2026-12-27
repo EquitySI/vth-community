@@ -139,11 +139,6 @@ KNOWN: Final = {
             ),
             (
                 "HC-URL",
-                "src/vector_trading_connectors/ssi/testing.py",
-                "names https://sandbox.fence.invalid,",
-            ),
-            (
-                "HC-URL",
                 "src/vector_trading_connectors/bybit/test_bybit.py",
                 "names api-demo.bybit.com,",
             ),
@@ -273,6 +268,16 @@ _HOST_TABLE: Final = (
 _HELP_LINK: Final = f"{_MOVED}; a link or a host name in a text for the person; never requested"
 _DOC_LINK: Final = f"{_MOVED}; a link to the venue's documentation; never requested"
 
+_LIVE: Final = "src/vector_trading_connectors/"
+_DEMO_HOST: Final = (
+    f"{_MOVED}; the venue's complete host table (Spec 34 C14): a live connector serves LIVE only, and "
+    "the core's client allows its LIVE hosts only"
+)
+_SAVED: Final = (
+    f"{_MOVED}; a saved request of the test-money connector, which only the tests of `shared/` read; "
+    "never requested"
+)
+
 
 def _exact(package: str, *items: tuple[str, str, str, str]) -> tuple[Exact, ...]:
     home = f"src/vth/community_equitysi/{package}/"
@@ -336,6 +341,51 @@ KNOWN_EXACT: Final = {
     "connector/equitysi/okx-sandbox": _exact(
         "okx_sandbox",
         ("HC-URL", "_okx/wire.py", "https://www.okx.com", _DOC_LINK),
+    ),
+    # The live connectors (FINAL-5504): the copies of `shared/` below `src/`.
+    # `requests.json` names its host once for each saved request.
+    "connector/equitysi/connectors": tuple(
+        Exact(rule_id, path, what, why)
+        for home, count, rule_id, name, what, why in (
+            (_LIVE, 1, "HC-URL", "_binance/wire.py", "demo-api.binance.com", _DEMO_HOST),
+            (_LIVE, 1, "HC-URL", "_binance/wire.py", "https://demo.binance.com", _HELP_LINK),
+            (_LIVE, 1, "HC-URL", "_binance/wire.py", "https://testnet.binance.vision.", _HELP_LINK),
+            (_LIVE, 95, "HC-URL", "_binance/fixtures/requests.json", "https://demo-api.binance.com", _SAVED),
+            (_LIVE, 95, "HC-URL", "_binance/fixtures/requests.json", "https://testnet.binance.vision", _SAVED),
+            (_LIVE, 1, "HC-URL", "_bybit/wire.py", "api-demo.bybit.com", _DEMO_HOST),
+            (_LIVE, 77, "HC-URL", "_bybit/fixtures/requests.json", "https://api-demo.bybit.com", _SAVED),
+            *(
+                (_LIVE, 1, "HC-URL", f"_bybit/fixtures/{name}.json", "https://bybit-exchange.github.io", _DOC_LINK)
+                for name in (
+                    "cancel_order", "errors", "executions", "instruments", "open_orders",
+                    "place_order", "tickers", "time", "wallet_balance",
+                )
+            ),
+            (_LIVE, 1, "HC-URL", "_dnse/wire.py", "sb-openapi.dnse.com.vn", _DEMO_HOST),
+            (_LIVE, 114, "HC-URL", "_dnse/fixtures/requests.json", "https://sb-openapi.dnse.com.vn", _SAVED),
+            (_LIVE, 1, "HC-URL", "_okx/wire.py", "https://www.okx.com", _DOC_LINK),
+            (
+                _LIVE, 1, "SEC-URL", "_binance/base.py",
+                'query = f"{query}&signature={sign(self._secret, query)}"',
+                f"{_MOVED}; the code that puts the signature on a request, which holds no value",
+            ),
+            (
+                _LIVE, 1, "SEC-ENTROPY", "_bybit/NOTES.md",
+                "`bybit-sandbox-main-1796774400-BTCUSDT-1` (39) goes as `_main-1796774400-BTCUSDT-1` (26);",
+                f"{_MOVED}; an example of an order id in the notes, not a credential",
+            ),
+            (
+                _LIVE, 1, "SEC-ASSIGN", "_dnse/testing.py",
+                'TOKEN = "TOKEN-PLACEHOLDER-NOT-A-SECRET"',
+                f"{_MOVED}; the made-up token of the stand-in venue",
+            ),
+            (
+                _LIVE, 1, "SEC-ASSIGN", "_dnse/wire.py",
+                'TRADING_TOKEN = "trading_token"  # noqa: S105 - a context name',
+                f"{_MOVED}; the name of a kind of request, not a token",
+            ),
+        )
+        for path in [home + name] * count
     ),
 }  # fmt: skip
 _TEST_TIMEOUT: Final = 600

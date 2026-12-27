@@ -1,14 +1,14 @@
 """The DNSE OpenAPI LIVE connector ``dnse``: the production host, real money, and nothing else.
 
-It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it
-and the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is core's
-own connector, ``dnse-sandbox``. The signing, parsing, error table and the auth plan are core's
-(section 6): :class:`DnseBase`, its auth steps and
-:mod:`vector_trading.connectors.venues.dnse.wire` are imported, never copied. UAT and production
-are distinct hosts, so a live request carries no marker (C13).
+It serves exactly ``(LIVE,)`` (Spec 34, section 12); a ``SANDBOX`` account never resolves to it and
+the constructor refuses one with ``CONNECTOR_ENVIRONMENT_UNAVAILABLE``. Test money is a connector of
+its own, ``dnse-sandbox``. The signing, parsing, error table and the auth plan are in the private
+folder ``_dnse`` (:class:`DnseBase`, its auth steps and its ``wire``), a copy of ``shared/dnse`` of
+the repository: change it there, then run ``make vendor``. UAT and production are distinct hosts, so
+a live request carries no marker (C13).
 
 The name, description and capabilities below are this connector's own. It shares a base with
-``dnse-sandbox``, so every capability but ``environments`` and ``notes`` matches core's, and
+``dnse-sandbox``, so every capability but ``environments`` and ``notes`` matches its own, and
 ``tests/test_contract.py`` holds them to it.
 """
 
@@ -24,13 +24,14 @@ from vector_trading.connectors.models import (
     OrderType,
     TimeInForce,
 )
-from vector_trading.connectors.venues.dnse.base import (
+
+from .._dnse.base import (
     COMPLETE_STEP,
     CREDENTIALS_STEP,
     OTP_STEP,
     DnseBase,
 )
-from vector_trading.connectors.venues.dnse.wire import PRODUCTION_HOST
+from .._dnse.wire import PRODUCTION_HOST
 
 __all__ = ["DnseLive"]
 
