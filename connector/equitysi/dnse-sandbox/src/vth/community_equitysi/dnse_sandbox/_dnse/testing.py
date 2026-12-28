@@ -997,7 +997,7 @@ async def through_the_service_without_an_answer(
 # ------------------------------------------------------------------ a cash figure DNSE does not send
 
 CASH_FIELDS = ("availableCash", "totalCash", "totalDebt")
-_MISSING, _NO_NUMBER, _NEGATIVE = "is missing", "is not a number", "is negative"
+_MISSING, _NO_NUMBER = "is missing", "is not a number"
 #: What DNSE could send in place of an amount, as the text of its JSON (``None``: the field is not
 #: there), and what the user is told about it.
 WRONG_AMOUNTS: dict[str | None, str] = {
@@ -1007,7 +1007,6 @@ WRONG_AMOUNTS: dict[str | None, str] = {
     **dict.fromkeys(("true", "false", "[]", "{}", "[5]", '{"value": 5}'), _NO_NUMBER),
     **dict.fromkeys(("NaN", "Infinity", "-Infinity"), _NO_NUMBER),
     **dict.fromkeys(('"NaN"', '"-nan"', '"sNaN"', '"Infinity"', '"-inf"'), _NO_NUMBER),
-    **dict.fromkeys(("-1", "-0.5", '"-1"', "-9007199254740993"), _NEGATIVE),
 }
 #: Amounts as DNSE could write them. A number in a text was read before, and it still is.
 AMOUNTS = {
@@ -1019,6 +1018,13 @@ AMOUNTS = {
     "9007199254740993": Decimal(9007199254740993),
     "1.5e6": Decimal(1_500_000),
     '"316341327"': Decimal(316341327),
+}
+#: Amounts below zero, which are shown as they were sent.
+NEGATIVE_AMOUNTS = {
+    "-1": Decimal(-1),
+    "-0.5": Decimal("-0.5"),
+    '"-1"': Decimal(-1),
+    "-9007199254740993": Decimal(-9007199254740993),
 }
 
 
@@ -1132,13 +1138,21 @@ class CashCase:
     @pytest.mark.parametrize("field", CASH_FIELDS)
     def test_an_amount_that_dnse_sends_is_read_as_it_is(self, field: str) -> None:
         """Zero stays zero, a fraction and a large number stay exact."""
+        self._are_read(field, AMOUNTS)
+
+    @pytest.mark.parametrize("field", CASH_FIELDS)
+    def test_a_negative_amount_is_shown_as_dnse_sent_it(self, field: str) -> None:
+        """No error, no zero and no lost sign; a debt below zero adds to the equity."""
+        self._are_read(field, NEGATIVE_AMOUNTS)
+
+    def _are_read(self, field: str, amounts: Mapping[str, Decimal]) -> None:
         for as_seen in self._modes:
-            bodies = [_balances({field: text}) for text in AMOUNTS]
+            bodies = [_balances({field: text}) for text in amounts]
             (_, saved, _), *read = self._read([_balances(), *bodies], as_seen=as_seen)
             stock = fixture("balances")["response"]["body"]["stock"]
             sent = {name: Decimal(stock[name]) for name in CASH_FIELDS}
             holdings = saved.equity - sent["totalCash"] + sent["totalDebt"]
-            for (text, amount), (code, result, _) in zip(AMOUNTS.items(), read, strict=True):
+            for (text, amount), (code, result, _) in zip(amounts.items(), read, strict=True):
                 assert code == "ok", (text, result)
                 now = {**sent, field: amount}
                 assert result.cash == now["availableCash"], text
@@ -1189,7 +1203,8 @@ def the_account_command_names_a_missing_field(
     process: Callable[[], Any],
     target: str,
 ) -> None:
-    """``vth connectors account <target>`` on the saved answer without one field, then on the whole one.
+    """``vth connectors account <target>`` on the saved answer without one field, on the whole one,
+    and with a cash below zero.
 
     ``process`` gives the service of a new vth process whose account ``target`` is signed in and whose
     requests go to ``line``.
@@ -1219,3 +1234,7 @@ def the_account_command_names_a_missing_field(
         exit_code, said = command()
         assert (exit_code, said["ok"]) == (0, True), said
         assert Decimal(said["data"]["cash"]) == Decimal(316_341_327)
+
+    line.body = _balances({"availableCash": "-250000"})
+    exit_code, said = command()
+    assert (exit_code, said["data"]["cash"]) == (0, "-250000"), said

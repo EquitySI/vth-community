@@ -169,17 +169,14 @@ def dec(value: Any, name: str) -> Decimal:
 
 
 def amount(row: dict[str, Any], name: str) -> Decimal:
-    """The amount ``name`` of ``row``: zero or more, and zero only when DNSE sent zero.
+    """The amount ``name`` of ``row`` as DNSE sent it: below zero stays so, zero is a sent zero.
 
-    A field that is missing, not a number or negative is a ``ValueError`` that names it.
+    A field that is missing or not a number is a ``ValueError`` that names it.
     """
     value = row.get(name)
     if value is None:
         raise ValueError(f"DNSE field '{name}' is missing.")
-    number = dec(value, name)
-    if number < 0:
-        raise ValueError(f"DNSE field '{name}' is negative.")
-    return number
+    return dec(value, name)
 
 
 def parse_time(value: Any) -> datetime:

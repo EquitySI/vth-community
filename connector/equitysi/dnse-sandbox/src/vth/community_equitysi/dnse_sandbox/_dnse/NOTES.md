@@ -316,11 +316,11 @@ The `/positions/{positionId}` STOCK example in the pinned document shows `costPr
 | `executions[].reports[].modifiedDate` | `Fill.at` (UTC) |
 | order detail `fillQuantity`, `averagePrice`, `feeRate`, `modifiedDate` (`SANDBOX`, no executions) | `Fill` with `source: "order"` |
 
-The three amounts of `stock` are zero only when DNSE sent zero. One that is missing, empty, not a number
-(`NaN` and infinite included) or negative is `VenueUnavailable`, and the message names the field: the
-core's account has no "unknown" cash or debt, so no part of the answer is shown. A number in a text
-(`"100"`) is read. The sandbox sends a second part, `derivative`, beside `stock`; it is not read, and
-its amounts never stand in for one that `stock` lacks.
+The three amounts of `stock` are zero only when DNSE sent zero, and an amount below zero is shown as DNSE
+sent it. One that is missing, empty or not a number (`NaN` and infinite included) is `VenueUnavailable`,
+and the message names the field: the core's account has no "unknown" cash or debt, so no part of the
+answer is shown. A number in a text (`"100"`) is read. The sandbox sends a second part, `derivative`,
+beside `stock`; it is not read, and its amounts never stand in for one that `stock` lacks.
 
 An unknown `orderType` is not silently treated as a member of the closed core vocabulary: it
 keeps `LIMIT` as the safe normalized value and the raw word is visible in `reject_reason`.
