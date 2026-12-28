@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 20,
-  "generated_at": "2026-12-28T08:08:07Z",
+  "revision": 21,
+  "generated_at": "2026-12-28T13:00:24Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1765,6 +1765,44 @@
       "support_url": "https://github.com/EquitySI/vth-community/issues",
       "hosts": [
         "https://openapi.okx.com"
+      ]
+    },
+    {
+      "id": "kimnt93.dnse-lightspeed-api-v2",
+      "kind": "connector",
+      "owner": "kimnt93",
+      "name": "dnse-lightspeed-api-v2",
+      "package": "kimnt93.dnse-lightspeed-api-v2",
+      "title": "DNSE Lightspeed API v2",
+      "tier": "community",
+      "latest": "2.1.0",
+      "versions": [
+        {
+          "version": "2.1.0",
+          "commit": "e123dc80cfc46c72abfacad700e3bf6c1b10b413",
+          "yanked": false
+        }
+      ],
+      "summary": "Reads a real DNSE account of Vietnamese shares and never orders there; places test orders in DNSE's sandbox. Follows account events.",
+      "tags": [
+        "vth-community",
+        "broker",
+        "dnse",
+        "vietnam",
+        "stream"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/kimnt93/dnse-lightspeed-api-v2/issues",
+      "hosts": [
+        "https://openapi.dnse.com.vn",
+        "https://sb-openapi.dnse.com.vn",
+        "https://ws-openapi.dnse.com.vn",
+        "https://ws-sb-openapi.dnse.com.vn"
+      ],
+      "former_names": [
+        "dnse",
+        "dnse-sandbox",
+        "kimnt93-dnse"
       ]
     }
   ]
