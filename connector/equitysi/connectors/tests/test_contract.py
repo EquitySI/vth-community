@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from collections.abc import Callable, Iterator
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -21,18 +22,20 @@ from vector_trading.connectors.models import Environment, FieldSpec
 from vector_trading.connectors.service import ConnectorService
 from vector_trading.connectors.venues import KNOWN_LIVE, split
 
+from vector_trading_connectors.bybit import test_bybit
+
 GROUP = "vector_trading.connectors"
 
 #: Each venue that has a test environment.
 WITH_SANDBOX = ("binance", "bybit", "dnse", "okx")
 
 
-def sandbox_of(venue: str) -> type[Any]:
-    """The connector ``<venue>-sandbox`` (test money only): the core's, or a plugin's of its own."""
-    found = registry.discover().get((f"{venue}-sandbox", Environment.SANDBOX))
-    if found is None:
-        pytest.skip(f"no connector serves {venue}-sandbox here")
-    return found
+@pytest.fixture
+def sandbox(venue: str, sandbox_site: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[type[Any]]:
+    """The connector ``<venue>-sandbox`` (test money only) of its plugin, installed for this test."""
+    monkeypatch.syspath_prepend(str(sandbox_site))
+    yield registry.discover()[f"{venue}-sandbox", Environment.SANDBOX]
+    registry.clear()
 
 
 def discover_classes() -> list[type[Any]]:
@@ -134,9 +137,10 @@ def test_a_new_sandbox_account_never_gets_a_live_connector(venue: str, tmp_path:
 
 
 @pytest.mark.parametrize("venue", WITH_SANDBOX)
-def test_an_account_made_before_the_split_stays_on_core_sandbox(venue: str) -> None:
+def test_an_account_made_before_the_split_stays_on_the_sandbox(
+    venue: str, sandbox: type[Any]
+) -> None:
     """A stored ``(venue, SANDBOX)`` document must never reach the live class (Spec 34, 12.4)."""
-    sandbox = sandbox_of(venue)
     resolved = registry.resolve_account(venue, Environment.SANDBOX)
     assert issubclass(resolved, sandbox)
     assert not issubclass(resolved, _by_id()[venue])
@@ -144,8 +148,7 @@ def test_an_account_made_before_the_split_stays_on_core_sandbox(venue: str) -> N
 
 
 @pytest.mark.parametrize("venue", WITH_SANDBOX)
-def test_the_live_id_and_the_sandbox_id_do_not_cross(venue: str) -> None:
-    sandbox = sandbox_of(venue)
+def test_the_live_id_and_the_sandbox_id_do_not_cross(venue: str, sandbox: type[Any]) -> None:
     assert (sandbox.id, sandbox.capabilities.environments) == (
         f"{venue}-sandbox",
         (Environment.SANDBOX,),
@@ -164,27 +167,54 @@ def _field_shape(spec: FieldSpec) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("venue", WITH_SANDBOX)
-def test_a_live_descriptor_asks_and_offers_what_core_does(venue: str) -> None:
+def test_a_live_descriptor_asks_and_offers_what_the_sandbox_does(
+    venue: str, sandbox: type[Any]
+) -> None:
     """The live connector writes its own words, not its own rules.
 
     Its base is the same code as that of the sandbox connector, so the credential fields, the auth
     plan and every capability but the environment and the notes stay equal.
     """
     live = _by_id()[venue]
-    core = sandbox_of(venue)
     assert [_field_shape(item) for item in live.fields] == [
-        _field_shape(item) for item in core.fields
+        _field_shape(item) for item in sandbox.fields
     ]
     assert [(step.id, step.kind) for step in live.auth_steps] == [
-        (step.id, step.kind) for step in core.auth_steps
+        (step.id, step.kind) for step in sandbox.auth_steps
     ]
-    for mine, theirs in zip(live.auth_steps, core.auth_steps, strict=True):
+    for mine, theirs in zip(live.auth_steps, sandbox.auth_steps, strict=True):
         assert [_field_shape(item) for item in mine.fields] == [
             _field_shape(item) for item in theirs.fields
         ]
     offered = live.capabilities.to_dict()
-    reference = core.capabilities.to_dict()
+    reference = sandbox.capabilities.to_dict()
     for key in ("environments", "notes"):
         offered.pop(key)
         reference.pop(key)
     assert offered == reference
+
+
+@pytest.mark.parametrize("venue", WITH_SANDBOX)
+def test_both_classes_of_a_venue_name_its_live_and_its_test_hosts(
+    venue: str, sandbox: type[Any]
+) -> None:
+    """The wire code of a venue has the whole host table (C14), in this package and in the plugin."""
+    live = _by_id()[venue]
+    for environment in (Environment.SANDBOX, Environment.LIVE):
+        assert live.hosts[environment]
+        assert live.hosts[environment] == sandbox.hosts[environment]
+
+
+@pytest.mark.parametrize("venue", ["bybit"])
+@pytest.mark.parametrize(
+    "check",
+    [
+        test_bybit.test_the_descriptor_is_its_own_and_names_no_test_environment_in_its_name,
+        test_bybit.test_the_registry_lists_the_live_id_apart_from_the_sandbox_id,
+    ],
+)
+def test_the_bybit_tests_that_need_the_sandbox_connector(
+    check: Callable[[], None], sandbox: type[Any]
+) -> None:
+    """In their own module they skip, because the core serves no ``bybit-sandbox``."""
+    check()

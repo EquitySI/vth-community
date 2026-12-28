@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from vector_trading.extensions.rules import Finding
@@ -103,8 +104,9 @@ def test_a_copy_of_the_wire_code_is_no_connector() -> None:
     assert ids == ["binance", "bybit", "dnse", "okx", "ssi"]
 
 
-def test_vth_lists_each_live_connector_beside_the_core_sandbox_ones(tmp_path: Path) -> None:
-    """``vth connectors list --json`` over the installed package, in a temporary home."""
+def _listed(home: Path, *site: Path) -> dict[str, dict[str, Any]]:
+    """The rows of ``vth connectors list --json`` by id, over the installed package and ``site``, in
+    a temporary home."""
     completed = subprocess.run(
         [
             str(Path(sys.executable).parent / "vth"),
@@ -112,19 +114,26 @@ def test_vth_lists_each_live_connector_beside_the_core_sandbox_ones(tmp_path: Pa
             "list",
             "--json",
             "--home",
-            str(tmp_path),
+            str(home),
         ],
         capture_output=True,
         text=True,
         check=False,
-        cwd=tmp_path,
+        cwd=home,
         # Nothing of the caller's shell: no real home, no VT_CONNECTORS, no credential.
-        env={"HOME": str(tmp_path), "VT_HOME": str(tmp_path), "PATH": ""},
+        env={
+            "HOME": str(home),
+            "VT_HOME": str(home),
+            "PATH": "",
+            "PYTHONPATH": ":".join(map(str, site)),
+        },
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
     document = json.loads(completed.stdout)
-    rows = {row["id"]: row for row in document["data"]["connectors"]}
+    return {row["id"]: row for row in document["data"]["connectors"]}
 
+
+def _check_the_live_rows(rows: dict[str, dict[str, Any]]) -> None:
     live = {cls.id: cls for cls in vector_trading_connectors.connectors()}
     assert sorted(live) == ["binance", "bybit", "dnse", "okx", "ssi"]
     for venue, cls in live.items():
@@ -138,6 +147,19 @@ def test_vth_lists_each_live_connector_beside_the_core_sandbox_ones(tmp_path: Pa
             ("LIVE", "external", cls.__module__)
         ]
 
+
+def test_vth_lists_each_live_connector_and_the_core_has_no_sandbox_one(tmp_path: Path) -> None:
+    rows = _listed(tmp_path)
+    _check_the_live_rows(rows)
+    assert [row["id"] for row in rows.values() if row["kind"] == "sandbox"] == []
+
+
+def test_vth_lists_each_live_connector_beside_those_of_the_sandbox_plugins(
+    tmp_path: Path, sandbox_site: Path
+) -> None:
+    rows = _listed(tmp_path, sandbox_site)
+    _check_the_live_rows(rows)
+    assert not [row for row in rows.values() if row.get("error")]
     sandboxes = sorted(row["id"] for row in rows.values() if row["kind"] == "sandbox")
     assert sandboxes == [
         "binance-demo",
@@ -153,7 +175,7 @@ def test_vth_lists_each_live_connector_beside_the_core_sandbox_ones(tmp_path: Pa
         assert row["name"] != rows[venue]["name"]
         assert row["capabilities"]["environments"] == ["SANDBOX"]
         assert [(half["environment"], half["side"]) for half in row["halves"]] == [
-            ("SANDBOX", "core")
+            ("SANDBOX", "external")
         ]
 
 
