@@ -52,6 +52,8 @@ jobs:
         run: make check
       - name: Check and build every entry and template
         run: make check-entries build
+      - name: Compare the requests of the demo connectors with the saved ones
+        run: python scripts/save_requests.py --check
 
   connectors:
     runs-on: ubuntu-24.04
@@ -61,9 +63,10 @@ jobs:
         with:
           persist-credentials: false
       # The core at CORE_REVISION. The next step proves it carries the contract these live
-      # connectors target: NEXT-12 (D-115, Spec 34 section 12), a venue connector serves one
-      # environment, core's are `<venue>-sandbox` and this package's are `<venue>`, `KNOWN_LIVE`
-      # names this distribution, and `Connector.instrument()` and the four venue bases exist.
+      # connectors target: a venue connector serves one environment (Spec 34 section 12),
+      # `KNOWN_LIVE` names this distribution, and `Connector.instrument()` exists. The core has no
+      # venue code: tests/test_contract.py checks the classes and hosts of this package and of the
+      # four sandbox plugins.
       - uses: ./.github/actions/install-core
       - name: Verify the core carries the connector split
         run: |
@@ -105,48 +108,26 @@ jobs:
                   "CORE_REVISION."
               )
 
-          from vector_trading.connectors.models import Environment
           from vector_trading.connectors.venues import KNOWN_LIVE
-          from vector_trading.connectors.venues.binance.base import BinanceBase
-          from vector_trading.connectors.venues.binance.sandbox import BinanceSandbox
-          from vector_trading.connectors.venues.bybit.base import BybitBase
-          from vector_trading.connectors.venues.bybit.sandbox import BybitSandbox
-          from vector_trading.connectors.venues.dnse.base import DnseBase
-          from vector_trading.connectors.venues.dnse.sandbox import DnseSandbox
-          from vector_trading.connectors.venues.okx.base import OkxBase
-          from vector_trading.connectors.venues.okx.sandbox import OkxSandbox
 
-          for cls, venue in (
-              (BinanceBase, "binance"),
-              (OkxBase, "okx"),
-              (DnseBase, "dnse"),
-              (BybitBase, "bybit"),
-          ):
-              for environment in (Environment.SANDBOX, Environment.LIVE):
-                  if not cls.hosts.get(environment):
-                      raise SystemExit(
-                          f"{venue}/{cls.__name__} has no hosts[{environment.value}]; C14 needs "
-                          "the complete venue host table on the base, and this repository's live "
-                          "connector inherits it."
-                      )
-          for sandbox, venue in (
-              (BinanceSandbox, "binance"),
-              (OkxSandbox, "okx"),
-              (DnseSandbox, "dnse"),
-              (BybitSandbox, "bybit"),
-          ):
-              served = sandbox.capabilities.environments
-              if sandbox.id != f"{venue}-sandbox" or served != (Environment.SANDBOX,):
-                  raise SystemExit(
-                      f"stale core pin: core's {venue} sandbox connector is "
-                      f"'{sandbox.id}' and does not serve SANDBOX alone as '{venue}-sandbox'; "
-                      "this repository's connector takes the venue id (Spec 34, section 12)."
-                  )
           for venue in ("binance", "okx", "dnse", "bybit", "ssi"):
               if KNOWN_LIVE.get(venue) != "vector-trading-connectors":
                   raise SystemExit(f"KNOWN_LIVE['{venue}'] does not name this distribution")
-          print("core contract ok: bases, complete hosts, revision 2 and the connector split")
+          print("core contract ok: revision 2 and the live ids of this distribution")
           PY
+      # Release 0.1.2 of the live connectors takes the venue code of the core. The tests of the update
+      # run it on the last core that has it (tests/beside.py checks the commit); only its Python code
+      # is read, so nothing is built.
+      - name: Fetch the last core with venue code (public repository, no secret)
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          REVISION: 1921e319256af62cad7bb2dcc6cd33c4b274be5b
+        run: |
+          folder="$RUNNER_TEMP/core-with-venues"
+          git init --quiet "$folder"
+          git -C "$folder" fetch --quiet --depth 1 https://github.com/EquitySI/vth "$REVISION"
+          git -C "$folder" checkout --quiet --detach FETCH_HEAD
+          echo "VTH_CORE_WITH_VENUES=$folder" >> "$GITHUB_ENV"
       - run: make install-connectors
       - run: make check-connectors
 

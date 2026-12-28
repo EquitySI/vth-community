@@ -1,12 +1,16 @@
-"""LIV-R5: the update from 0.1.2 to 0.2.1 as a person has it, and the core without venue code.
+"""LIV-R5: the update from 0.1.2 to 0.2.1 as a person has it, and the update of the core with it.
+
+0.1.2 takes the venue code of the core, which the core at ``CORE_REVISION`` has no more. So 0.1.2 runs
+on the last core that has it, by its commit (``core_with_venues`` in ``beside.py``), and 0.2.1 runs on
+that core and on the installed one.
 
 Each step is a new Python process that sees the installed package, the core and its dependencies and
 nothing else. The package lies in a folder as pip leaves it, from a listed commit of the plugin
 repository; the home holds the copy of the plugin catalog that vth keeps, so the core proves the
 install by itself, as it does for a person. 0.1.2 is ``fixtures/connectors-0.1.2``: the files of its
 release without the tests, with the core's venue package written as ``CORE_VENUES``; ``release``
-puts it back and compares the files with the digest of the release. Keys are made up, the venue is its stand-in, and a process that would
-open a connection fails.
+puts it back and compares the files with the digest of the release. Keys are made up, the venue is
+its stand-in, and a process that would open a connection fails.
 """
 
 from __future__ import annotations
@@ -137,15 +141,6 @@ def _load() -> dict[str, Any]:
     }
 
 
-def _without_the_cores_connectors() -> None:
-    """The core of today imports its own test-money connectors by name; the one without venue code
-    has the fakes only, so this stands for that one line of it."""
-    from vector_trading.connectors import fake, registry
-
-    fakes = (fake.FakeConnector, fake.FakeOtpConnector, fake.FakeSharedHostConnector)
-    registry._builtins = lambda: fakes
-
-
 def main() -> None:
     def closed(event: str, _args: tuple[Any, ...]) -> None:
         if event in ("socket.connect", "socket.getaddrinfo", "socket.sendto"):
@@ -154,8 +149,6 @@ def main() -> None:
     sys.addaudithook(closed)
     asked = json.loads(sys.argv[1])
     sys.path[:0] = asked["path"]
-    if asked["lean"]:
-        _without_the_cores_connectors()
     said = _load() if asked["venue"] is None else asyncio.run(_use(asked))
     print(json.dumps(said, default=str))
 
@@ -255,22 +248,13 @@ def _installed_core() -> Path:
     return Path(spec.origin).parent
 
 
-def _links(source: Path, target: Path, *left_out: str) -> None:
-    """``target`` as a folder of links to what ``source`` holds."""
-    target.mkdir()
-    for item in source.iterdir():
-        if item.name not in {"__pycache__", *left_out}:
-            (target / item.name).symlink_to(item)
-
-
 class Computer:
-    """A scratch home with the package installed, and the core with or without its venue code."""
+    """A scratch home with the package installed, on the installed core or on the one of ``core``."""
 
-    def __init__(self, folder: Path, lean: bool = False) -> None:
-        self.home, self.site, self.lean = folder / "home", folder / "site", lean
+    def __init__(self, folder: Path, core: Path | None = None) -> None:
+        self.home, self.site, self.deps = folder / "home", folder / "site", folder / "deps"
         self.home.mkdir(parents=True)
         _catalog(self.home)
-        core, self.deps = _installed_core(), folder / "deps"
         self.deps.mkdir()
         for entry in map(Path, sys.path):
             if entry.name in ("site-packages", "dist-packages"):
@@ -281,12 +265,18 @@ class Computer:
                         link.symlink_to(item)
         own = self.deps / "vector_trading"
         own.unlink(missing_ok=True)
-        if lean:
-            _links(core, own, "connectors")
-            _links(core / "connectors", own / "connectors", "venues")
-            _links(core / "connectors" / "venues", own / "connectors" / "venues", *VENUES)
-        else:
-            own.symlink_to(core)
+        if core is None:
+            own.symlink_to(_installed_core())
+            return
+        own.mkdir()
+        for item in (*core.iterdir(), *_installed_core().glob("_core.*")):
+            if not (own / item.name).exists():
+                (own / item.name).symlink_to(item)
+
+    def core_venues(self) -> set[str]:
+        """The venues whose code this computer's core has."""
+        folder = self.deps / "vector_trading" / "connectors" / "venues"
+        return {item.name for item in folder.iterdir()} & set(VENUES)
 
     def run(self, venue: str | None = None, **asked: Any) -> dict[str, Any]:
         """One new process; ``-S`` keeps the package that this suite runs from out of it."""
@@ -295,8 +285,8 @@ class Computer:
         if version.startswith("0.1."):  # that package takes the wire code of the core
             testing = f"vector_trading.connectors.venues.{venue}.testing"
         request = {
-            "venue": venue, "testing": testing, "lean": self.lean, "add": False, "enable": False,
-            "order": [], "path": [str(self.site), str(PROJECT / "tests"), str(self.deps)], **asked,
+            "venue": venue, "testing": testing, "add": False, "enable": False, "order": [],
+            "path": [str(self.site), str(PROJECT / "tests"), str(self.deps)], **asked,
         }  # fmt: skip
         env = {
             name: value
@@ -329,10 +319,22 @@ def _caps(account: dict[str, Any]) -> dict[str, Any]:
     return {**kept, "live_enabled": account["live_enabled"]}
 
 
-def _update(folder: Path, venue: str, lean: bool) -> None:
-    from _kit.desk import DESKS
+def _with_the_installed_core(before: Computer, folder: Path) -> Computer:
+    """The home of ``before`` on a computer with the installed core, no package installed yet."""
+    computer = Computer(folder)
+    shutil.rmtree(computer.home)
+    shutil.copytree(before.home, computer.home)
+    return computer
 
-    desk, computer = DESKS[venue], Computer(folder)
+
+def _update(folder: Path, venue: str, *, core_too: bool) -> None:
+    """0.1.2 on the older core, then 0.2.1 on the same core or, with ``core_too``, on the installed
+    one."""
+    from _kit.desk import DESKS
+    from beside import core_with_venues
+
+    desk, computer = DESKS[venue], Computer(folder, core_with_venues())
+    assert computer.core_venues() == set(VENUES)
     assert install(release(computer.home.parent / "0.1.2"), computer.site) == "0.1.2"
     before = computer.run(venue, add=True, enable=True, order=["b-7"])
     assert before["base"].startswith(f"vector_trading.connectors.venues.{venue}.")
@@ -340,10 +342,9 @@ def _update(folder: Path, venue: str, lean: bool) -> None:
     assert before["orders"] == {"b-7": 1, "large": 0}
     assert Decimal(before["account"]["max_order_value"]) == desk.price * desk.qty
 
-    if lean:
-        home, computer = computer.home, Computer(folder / "lean", lean=True)
-        shutil.rmtree(computer.home)
-        shutil.copytree(home, computer.home)
+    if core_too:
+        computer = _with_the_installed_core(computer, folder / "new")
+        assert computer.core_venues() == set()
     assert install(PROJECT, computer.site) == "0.2.1"
     after = computer.run(venue, order=["b-7", "b-8"])
     assert after["base"] == f"vector_trading_connectors._{venue}.base"
@@ -374,16 +375,16 @@ def test_the_release_that_is_updated_is_that_of_the_commit(tmp_path: Path) -> No
 
 
 def test_r5_the_update_keeps_the_binance_account_and_sends_no_id_again(tmp_path: Path) -> None:
-    _update(tmp_path, "binance", lean=False)
+    _update(tmp_path, "binance", core_too=False)
 
 
 def test_r5_the_update_keeps_the_dnse_account_and_sends_no_id_again(tmp_path: Path) -> None:
-    _update(tmp_path, "dnse", lean=False)
+    _update(tmp_path, "dnse", core_too=False)
 
 
 def test_r5_the_same_update_with_a_core_without_venue_code(tmp_path: Path) -> None:
     for venue in ("binance", "dnse"):
-        _update(tmp_path / venue, venue, lean=True)
+        _update(tmp_path / venue, venue, core_too=True)
 
 
 def test_r5_an_id_that_was_never_sent_is_an_order(tmp_path: Path) -> None:
@@ -397,12 +398,17 @@ def test_r5_an_id_that_was_never_sent_is_an_order(tmp_path: Path) -> None:
 
 
 def test_the_update_enables_no_account(tmp_path: Path) -> None:
-    computer = Computer(tmp_path)
-    install(release(computer.home.parent / "0.1.2"), computer.site)
-    before = computer.run("binance", add=True, order=["b-7"])
-    install(PROJECT, computer.site)
-    after = computer.run("binance", order=["b-7"])
-    for said in (before, after):
+    """Not that of the package, and not that of the core after it."""
+    from beside import core_with_venues
+
+    old = Computer(tmp_path, core_with_venues())
+    install(release(tmp_path / "0.1.2"), old.site)
+    before = old.run("binance", add=True, order=["b-7"])
+    install(PROJECT, old.site)
+    after = old.run("binance", order=["b-7"])
+    new = _with_the_installed_core(old, tmp_path / "new")
+    install(PROJECT, new.site)
+    for said in (before, after, new.run("binance", order=["b-7"])):
         assert _caps(said["account"]) == _caps(before["account"])
         assert said["account"]["live_enabled"] is False
         assert said["sent"]["b-7"]["details"]["guard"] == "live_enabled"
@@ -410,20 +416,25 @@ def test_the_update_enables_no_account(tmp_path: Path) -> None:
 
 
 def test_all_five_connectors_load_with_a_core_without_venue_code(tmp_path: Path) -> None:
-    lean = Computer(tmp_path / "lean", lean=True)
-    folders = {p.name for p in (lean.deps / "vector_trading/connectors/venues").iterdir()}
-    assert not folders & set(VENUES)
-    assert install(PROJECT, lean.site) == "0.2.1"
-    said = lean.run()
+    from beside import core_with_venues
+
+    computer = Computer(tmp_path / "new")
+    assert computer.core_venues() == set()
+    assert install(PROJECT, computer.site) == "0.2.1"
+    said = computer.run()
     assert sorted(said["found"]) == LIVE_IDS
     assert said["broken"] == []
     assert said["core venues"] == []
-    # With today's core they load too, and without the folders 0.1.2 loads none.
-    whole = Computer(tmp_path / "whole")
-    install(PROJECT, whole.site)
-    assert whole.run()["found"] == said["found"]
-    install(release(tmp_path / "0.1.2"), lean.site)
-    assert lean.run()["found"] == {}
+    # With the older core they load too.
+    old = Computer(tmp_path / "old", core_with_venues())
+    install(PROJECT, old.site)
+    assert old.run()["found"] == said["found"]
+    # 0.1.2 serves none on the installed core, which names the update.
+    install(release(tmp_path / "0.1.2"), computer.site)
+    said = computer.run()
+    assert said["found"] == {}
+    (problem,) = said["broken"]
+    assert "vector-trading-connectors 0.1.2 needs 0.2.0 or later" in problem
 
 
 def test_a_commit_that_the_catalog_does_not_list_places_no_order(tmp_path: Path) -> None:
