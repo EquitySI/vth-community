@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from beside import install_sandboxes
 from vector_trading.extensions.rules import Finding
 
 import vector_trading_connectors
@@ -154,10 +155,8 @@ def test_vth_lists_each_live_connector_and_the_core_has_no_sandbox_one(tmp_path:
     assert [row["id"] for row in rows.values() if row["kind"] == "sandbox"] == []
 
 
-def test_vth_lists_each_live_connector_beside_those_of_the_sandbox_plugins(
-    tmp_path: Path, sandbox_site: Path
-) -> None:
-    rows = _listed(tmp_path, sandbox_site)
+def test_vth_lists_each_live_connector_beside_those_of_the_sandbox_plugins(tmp_path: Path) -> None:
+    rows = _listed(tmp_path, install_sandboxes(tmp_path / "site"))
     _check_the_live_rows(rows)
     assert not [row for row in rows.values() if row.get("error")]
     sandboxes = sorted(row["id"] for row in rows.values() if row["kind"] == "sandbox")

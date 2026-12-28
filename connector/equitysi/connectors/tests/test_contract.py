@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from beside import install_sandboxes
 from vector_trading.connectors import registry
 from vector_trading.connectors.contract import ConnectorContract
 from vector_trading.connectors.errors import ConnectorEnvironmentUnavailable
@@ -28,6 +29,11 @@ GROUP = "vector_trading.connectors"
 
 #: Each venue that has a test environment.
 WITH_SANDBOX = ("binance", "bybit", "dnse", "okx")
+
+
+@pytest.fixture(scope="module")
+def sandbox_site(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return install_sandboxes(tmp_path_factory.mktemp("plugins") / "site")
 
 
 @pytest.fixture

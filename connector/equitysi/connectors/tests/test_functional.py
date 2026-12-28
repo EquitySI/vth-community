@@ -1,7 +1,7 @@
 """LIV-R5: the update from 0.1.2 to 0.2.1 as a person has it, and the update of the core with it.
 
 0.1.2 takes the venue code of the core, which the core at ``CORE_REVISION`` has no more. So 0.1.2 runs
-on the last core that has it, by its commit (``core_with_venues`` in ``conftest.py``), and 0.2.1 runs on
+on the last core that has it, by its commit (``core_with_venues`` in ``beside.py``), and 0.2.1 runs on
 that core and on the installed one.
 
 Each step is a new Python process that sees the installed package, the core and its dependencies and
@@ -327,12 +327,13 @@ def _with_the_installed_core(before: Computer, folder: Path) -> Computer:
     return computer
 
 
-def _update(folder: Path, venue: str, old: Path, *, core_too: bool) -> None:
-    """0.1.2 on the ``old`` core, then 0.2.1 on the same core or, with ``core_too``, on the
-    installed one."""
+def _update(folder: Path, venue: str, *, core_too: bool) -> None:
+    """0.1.2 on the older core, then 0.2.1 on the same core or, with ``core_too``, on the installed
+    one."""
     from _kit.desk import DESKS
+    from beside import core_with_venues
 
-    desk, computer = DESKS[venue], Computer(folder, old)
+    desk, computer = DESKS[venue], Computer(folder, core_with_venues())
     assert computer.core_venues() == set(VENUES)
     assert install(release(computer.home.parent / "0.1.2"), computer.site) == "0.1.2"
     before = computer.run(venue, add=True, enable=True, order=["b-7"])
@@ -373,23 +374,17 @@ def test_the_release_that_is_updated_is_that_of_the_commit(tmp_path: Path) -> No
         assert shown.stdout == path.read_bytes(), name
 
 
-def test_r5_the_update_keeps_the_binance_account_and_sends_no_id_again(
-    tmp_path: Path, core_with_venues: Path
-) -> None:
-    _update(tmp_path, "binance", core_with_venues, core_too=False)
+def test_r5_the_update_keeps_the_binance_account_and_sends_no_id_again(tmp_path: Path) -> None:
+    _update(tmp_path, "binance", core_too=False)
 
 
-def test_r5_the_update_keeps_the_dnse_account_and_sends_no_id_again(
-    tmp_path: Path, core_with_venues: Path
-) -> None:
-    _update(tmp_path, "dnse", core_with_venues, core_too=False)
+def test_r5_the_update_keeps_the_dnse_account_and_sends_no_id_again(tmp_path: Path) -> None:
+    _update(tmp_path, "dnse", core_too=False)
 
 
-def test_r5_the_same_update_with_a_core_without_venue_code(
-    tmp_path: Path, core_with_venues: Path
-) -> None:
+def test_r5_the_same_update_with_a_core_without_venue_code(tmp_path: Path) -> None:
     for venue in ("binance", "dnse"):
-        _update(tmp_path / venue, venue, core_with_venues, core_too=True)
+        _update(tmp_path / venue, venue, core_too=True)
 
 
 def test_r5_an_id_that_was_never_sent_is_an_order(tmp_path: Path) -> None:
@@ -402,9 +397,11 @@ def test_r5_an_id_that_was_never_sent_is_an_order(tmp_path: Path) -> None:
     assert said["orders"] == {"b-7": 1, "large": 0}
 
 
-def test_the_update_enables_no_account(tmp_path: Path, core_with_venues: Path) -> None:
+def test_the_update_enables_no_account(tmp_path: Path) -> None:
     """Not that of the package, and not that of the core after it."""
-    old = Computer(tmp_path, core_with_venues)
+    from beside import core_with_venues
+
+    old = Computer(tmp_path, core_with_venues())
     install(release(tmp_path / "0.1.2"), old.site)
     before = old.run("binance", add=True, order=["b-7"])
     install(PROJECT, old.site)
@@ -418,9 +415,9 @@ def test_the_update_enables_no_account(tmp_path: Path, core_with_venues: Path) -
         assert said["orders"] == {"b-7": 0, "large": 0}
 
 
-def test_all_five_connectors_load_with_a_core_without_venue_code(
-    tmp_path: Path, core_with_venues: Path
-) -> None:
+def test_all_five_connectors_load_with_a_core_without_venue_code(tmp_path: Path) -> None:
+    from beside import core_with_venues
+
     computer = Computer(tmp_path / "new")
     assert computer.core_venues() == set()
     assert install(PROJECT, computer.site) == "0.2.1"
@@ -429,7 +426,7 @@ def test_all_five_connectors_load_with_a_core_without_venue_code(
     assert said["broken"] == []
     assert said["core venues"] == []
     # With the older core they load too.
-    old = Computer(tmp_path / "old", core_with_venues)
+    old = Computer(tmp_path / "old", core_with_venues())
     install(PROJECT, old.site)
     assert old.run()["found"] == said["found"]
     # 0.1.2 serves none on the installed core, which names the update.
