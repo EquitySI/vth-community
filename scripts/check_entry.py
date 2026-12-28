@@ -118,7 +118,6 @@ KNOWN: Final = {
         *_known_lines(
             _OLD_CI,
             ("HC-URL", ".github/workflows/check.yml", "names https://github.com,"),
-            ("HC-URL", "scripts/check_head.sh", "names https://github"),
         ),
         *_known_lines(
             _TEST_VALUE,

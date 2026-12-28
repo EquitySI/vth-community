@@ -269,6 +269,6 @@ base and author, then `make check-entries build`) and one job per group of legac
 needs no secret; every workflow but `catalog` has `permissions: contents: read`.
 
 `pytest.ini` and `conftest.py` at the root let one `pytest` process run the legacy package
-suites (`make test`). The `.github/workflows/` and `scripts/` folders inside
-`connector/equitysi/connectors` are the old repository's own files, kept so the history
+suites (`make test`). The `.github/workflows/` folder inside
+`connector/equitysi/connectors` is the old repository's own, kept so the history
 reads straight through; GitHub runs only the workflows at the root of this repository.
