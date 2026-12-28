@@ -72,9 +72,10 @@ the four share are in `shared/kit/`, with a copy `tests/_kit` in each entry; no 
 * Change `shared/`, never a copy, then run `make vendor` (`scripts/vendor.py`): it writes every copy again.
 * `make check` compares each copy byte for byte and names a file that differs, is missing or is extra. A change
   of `shared/<name>/` checks every entry that holds a copy of it.
-* `shared/<venue>/fixtures/requests.json` holds every request that the core's class made, with a made-up key and
-  a fixed clock. `python scripts/save_requests.py --check` compares it with the core at `CORE_REVISION`, and each
-  connector's tests compare their own requests with it.
+* `shared/<venue>/fixtures/requests.json` holds every request that the core's class made before the venue code
+  left the core, with a made-up key and a fixed clock. It is never written again.
+  `python scripts/save_requests.py --check` compares the requests of the four demo connectors of this repository
+  with it, and so do each connector's own tests. Nothing of a venue is taken from the core.
 
 ### The legacy packages
 
@@ -173,8 +174,22 @@ make check                                           # the catalog, and every en
 make build TYPE=dataset ENTRY=dataset/<login>/<name> # build it as `vth plugins install` does
 make new TYPE=dataset OWNER=<login> SLUG=<name>      # a new entry from its template
 make vendor                                          # write the copies of shared/ again
+make install-connectors && make check-connectors     # the gate of connector/equitysi/connectors, see below
 make install-legacy && make check-all                # everything, the legacy packages' gates included
 ```
+
+`make check-connectors`, and so `make check-legacy` and `make check-all`, needs a second checkout of the core:
+release 0.1.2 of the live connectors, which the tests of the update start from, runs only on a core that
+has the venue code. The environment variable `VTH_CORE_WITH_VENUES` names its folder, as a full path:
+
+```bash
+git clone https://github.com/EquitySI/vth <folder>
+git -C <folder> checkout --detach 1921e319256af62cad7bb2dcc6cd33c4b274be5b
+VTH_CORE_WITH_VENUES=<folder> make check-connectors
+```
+
+Nothing is built there. Without the variable, or with a checkout at another commit, the command stops and
+prints these lines.
 
 `make check TYPE=<kind> ENTRY=<folder>` (`scripts/check_entry.py`) runs, on one entry:
 
@@ -210,7 +225,7 @@ where the placeholder rule does not apply, and the logic check does not judge it
 checker like any entry; their lint, types and tests run in their own gates (`make check-legacy`).
 A finding that no change of the entry may fix now (the money-path packages, a core rule that needs a
 change) is a named exception in `KNOWN` of
-`scripts/check_entry.py`, with its reason; `make check` prints it as a note. One of a demo connector
+`scripts/check_entry.py`, with its reason; `make check` prints it as a note. One for a copy of `shared/`
 (`KNOWN_EXACT`) names the exact host, link or line and covers one finding: another one in the same file
 fails, and so does an exception whose finding is gone. A logic rule that a
 released entry is known to break is a mark of the maintainers in `scripts/logic_known.json`: `entry`,
@@ -254,6 +269,6 @@ base and author, then `make check-entries build`) and one job per group of legac
 needs no secret; every workflow but `catalog` has `permissions: contents: read`.
 
 `pytest.ini` and `conftest.py` at the root let one `pytest` process run the legacy package
-suites (`make test`). The `.github/workflows/` and `scripts/` folders inside
-`connector/equitysi/connectors` are the old repository's own files, kept so the history
+suites (`make test`). The `.github/workflows/` folder inside
+`connector/equitysi/connectors` is the old repository's own, kept so the history
 reads straight through; GitHub runs only the workflows at the root of this repository.

@@ -208,6 +208,110 @@ def test_an_exact_exception_whose_finding_is_gone_fails(
     assert said.startswith(f"KNOWN {gone}") and "nothing is found there any more" in said
 
 
+# ------------------------------------------------- the copy of shared/dnse in a plugin's repository
+
+PLUGIN = "connector/kimnt93/dnse-lightspeed-api-v2"
+NAMED = ("_dnse/testing.py", "_dnse/wire.py")
+#: The two lines, each in its own file, as `shared/dnse/` has them.
+LINES = (
+    'TOKEN = "TOKEN-PLACEHOLDER-NOT-A-SECRET"',
+    'TRADING_TOKEN = "trading_token"  # noqa: S105 - a context name',
+)
+
+
+def plugin_repo(
+    tmp_path: Path, path: str = PLUGIN, more: tuple[str, str] = ("", ""), without: str = ""
+) -> tuple[list[str], list[str]]:
+    """What ``make check`` fails and notes about hosts and secrets of the entry ``path`` that holds
+    the two files of ``shared/dnse/``. ``more`` is a file and a line put at its end, ``without`` a
+    line that is left out."""
+    root = tmp_path / "plugin"
+    entry = entries.locate(path)
+    assert entry is not None
+    folder = f"src/vth/community_{entry.owner}/{entry.name.replace('-', '_')}"
+    package = root / path / folder
+    (package / "_dnse").mkdir(parents=True)
+    project = (ROOT / "connector/equitysi/dnse-sandbox/pyproject.toml").read_text()
+    host = 'hosts = ["sb-openapi.dnse.com.vn"]'
+    assert host in project
+    both = 'hosts = ["openapi.dnse.com.vn", "sb-openapi.dnse.com.vn"]'
+    (root / path / "pyproject.toml").write_text(project.replace(host, both))
+    for name in NAMED:
+        lines = (ROOT / "shared/dnse" / name.removeprefix("_dnse/")).read_text().splitlines()
+        kept = [line for line in lines if line.strip() != without]
+        (package / name).write_text("\n".join(kept) + "\n")
+    if more[0]:
+        with (package / more[0]).open("a") as file:
+            file.write(more[1] + "\n")
+    git(root, "init", "-q")
+    (root / "scratch").mkdir()
+    result = check_entry.check_one(entry, root, root / "scratch", True)
+    return (
+        [
+            line.replace(f"{folder}/", "")
+            for line in result.failed
+            if line.startswith(("KNOWN", "HC-URL", "SEC-"))
+        ],
+        [line for line in result.notes if line.startswith("known (")],
+    )
+
+
+def test_the_two_lines_of_the_plugins_copy_are_known(tmp_path: Path) -> None:
+    known = check_entry.KNOWN_EXACT[PLUGIN]
+    home = "src/vth/community_kimnt93/dnse_lightspeed_api_v2/"
+    assert [(line.rule, line.path, line.what) for line in known] == [
+        ("SEC-ASSIGN", home + name, what) for name, what in zip(NAMED, LINES, strict=True)
+    ]
+    failed, noted = plugin_repo(tmp_path)
+    assert failed == []
+    assert len(noted) == 2
+
+
+@pytest.mark.parametrize(
+    ("file", "line", "rule"),
+    [
+        # The same text in another file, also in the other one of the two, or a second time.
+        ("reads.py", LINES[0], "SEC-ASSIGN"),
+        ("reads.py", LINES[1], "SEC-ASSIGN"),
+        ("_dnse/base.py", LINES[0], "SEC-ASSIGN"),
+        ("_dnse/wire.py", LINES[0], "SEC-ASSIGN"),
+        ("_dnse/testing.py", LINES[1], "SEC-ASSIGN"),
+        ("_dnse/testing.py", LINES[0], "SEC-ASSIGN"),
+        # Another text in one of the two files.
+        ("_dnse/testing.py", 'TOKEN = "TOKEN-PLACEHOLDER-NUMBER-TWO"', "SEC-ASSIGN"),
+        ("_dnse/testing.py", 'SECRET = "TOKEN-PLACEHOLDER-NOT-A-SECRET"', "SEC-ASSIGN"),
+        ("_dnse/wire.py", 'TRADING_TOKEN = "trading_token_two"', "SEC-ASSIGN"),
+        ("_dnse/testing.py", 'MORE = "https://api.venue-one.com"', "HC-URL"),
+        ("_dnse/wire.py", 'MORE = "https://api.venue-one.com"', "HC-URL"),
+    ],
+)
+def test_another_file_or_text_of_the_plugin_fails(
+    tmp_path: Path, file: str, line: str, rule: str
+) -> None:
+    failed, noted = plugin_repo(tmp_path, more=(file, line))
+    (said,) = failed
+    assert said.startswith(f"{rule} ") and f"{file}:" in said
+    assert len(noted) == 2
+
+
+@pytest.mark.parametrize(
+    "path", ["connector/kimnt93/dnse-other", "connector/equitysi/dnse-lightspeed-api-v2"]
+)
+def test_the_two_lines_in_another_package_fail(tmp_path: Path, path: str) -> None:
+    failed, noted = plugin_repo(tmp_path, path)
+    assert [said.split(":")[0] for said in sorted(failed)] == [f"SEC-ASSIGN {n}" for n in NAMED]
+    assert noted == []
+
+
+@pytest.mark.parametrize("number", [0, 1])
+def test_a_known_line_that_the_plugin_no_longer_has_fails(tmp_path: Path, number: int) -> None:
+    failed, noted = plugin_repo(tmp_path, without=LINES[number])
+    (said,) = failed
+    assert said.startswith(f"KNOWN SEC-ASSIGN {NAMED[number]}")
+    assert "nothing is found there any more" in said
+    assert len(noted) == 1
+
+
 # ------------------------------------------------- what the demo connectors test and ship
 
 #: Prints the connector classes a plugin gives, and those its contract cases and rules run on.

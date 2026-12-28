@@ -105,7 +105,22 @@ vendor:
 # The seven legacy packages' own gates: lint, format, types, then the network-free suite.
 check-legacy: check-connectors check-iceberg check-data
 
+# The tests of the update run release 0.1.2 on the last core with venue code, from a checkout that the
+# environment variable VTH_CORE_WITH_VENUES names. The commit is the one tests/beside.py checks; the
+# folder is read from the package's folder, as the tests read it.
+CORE_WITH_VENUES = $(shell sed -n 's/^CORE_WITH_VENUES: Final = "\(.*\)"$$/\1/p' $(CONNECTORS)/tests/beside.py)
+
 check-connectors:
+	@head=$$(cd $(CONNECTORS) && git -C "$$VTH_CORE_WITH_VENUES" rev-parse HEAD 2>/dev/null); \
+	if [ -z "$$VTH_CORE_WITH_VENUES" ] || [ "$$head" != "$(CORE_WITH_VENUES)" ]; then \
+		echo "make check-connectors needs a checkout of EquitySI/vth at $(CORE_WITH_VENUES),"; \
+		echo "the last core with venue code. VTH_CORE_WITH_VENUES names its folder, as a full path:"; \
+		echo "  git clone https://github.com/EquitySI/vth <folder>"; \
+		echo "  git -C <folder> checkout --detach $(CORE_WITH_VENUES)"; \
+		echo "  VTH_CORE_WITH_VENUES=<folder> make check-connectors"; \
+		echo "VTH_CORE_WITH_VENUES is now: $${VTH_CORE_WITH_VENUES:-not set}"; \
+		exit 2; \
+	fi >&2
 	$(MAKE) -C $(CONNECTORS) check
 
 # The suite reads the installed package, not its `src/` (see install-iceberg).

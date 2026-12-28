@@ -65,8 +65,9 @@ you change that entry.
 | `make check` | the catalog checks and every entry changed since `BASE` (default `origin/main`) |
 | `make build TYPE=<kind> ENTRY=<folder>` | the entry built and loaded as `vth plugins install` does |
 | `make vendor` | every copy of `shared/` written again from its source |
-| `python scripts/save_requests.py --check` | the saved requests against the core at `CORE_REVISION` |
-| `make check-all` | everything, the legacy packages' gates included (`make install-legacy` first) |
+| `python scripts/save_requests.py --check` | the requests of this repository's demo connectors against the saved ones |
+| `make check-connectors` | the gate of `connector/equitysi/connectors` (`make install-connectors` first). `VTH_CORE_WITH_VENUES=<folder>` names a checkout of EquitySI/vth at the last commit with venue code; without it the command prints the commit and how to get it |
+| `make check-all` | everything, the legacy packages' gates included (`make install-legacy` first; it needs `VTH_CORE_WITH_VENUES`, as `make check-connectors` does) |
 
 A finding names its rule (`ENT-*`, `MAN-*`, `SYN-*`, `CON-*`, `HC-*`, `SEC-*`), file and line.
 The rules live in the core (`vector_trading/extensions/rules.py`); fix the cause, there is no
