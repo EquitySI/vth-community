@@ -400,11 +400,18 @@ async def an_answer_that_is_no_order_does_not_fit(desk: Desk, seat: Seat) -> Non
 
 
 async def through_the_service_a_read_that_does_not_fit_stores_nothing(
-    desk: Desk, service: ConnectorService, target: str, second: SecondRead, home: Path
+    desk: Desk,
+    service: ConnectorService,
+    target: str,
+    second: SecondRead,
+    home: Path,
+    *,
+    time_decides: bool,
 ) -> None:
     """DNO-R1 through the service that every vth command uses, on an account that may order. One fill
     is stored. The next order's two reads do not fit: an error, and the fill journal and the cursor are
-    as before. Then they fit: its fill is stored once, also when it is read again."""
+    as before. Then they fit: its fill is stored once, also when it is read again. ``time_decides`` says
+    whether a creation time 2 seconds away, with the constant as it is shipped, does not fit either."""
     mark = "metadata-of-an-answer"
 
     async def filled(name: str) -> str:
@@ -425,7 +432,13 @@ async def through_the_service_a_read_that_does_not_fit_stores_nothing(
     second.mock.clock.advance(timedelta(minutes=1))
     number = await filled("c-2")
     kept, before = dict(second.changes[number]), _files(home)
-    for changes in ({"symbol": "HPG", "side": "NS", "quantity": 300, "price": 26000}, {"id": 1}):
+    wrong: list[dict[str, Any]] = [
+        {"symbol": "HPG", "side": "NS", "quantity": 300, "price": 26000},
+        {"id": 1},
+    ]
+    if time_decides:
+        wrong.append({"createdDate": _moved(second.mock._orders[number], 2)})
+    for changes in wrong:
         second.changes[number] = {**kept, **changes}
         for start in (cursor, None):
             with pytest.raises(VenueUnavailable) as refused:
@@ -434,7 +447,8 @@ async def through_the_service_a_read_that_does_not_fit_stores_nothing(
             assert "Nothing was stored. Read the fills again." in str(refused.value)
             assert stored() == ["c-1"]
     assert _files(home) == before
-    second.changes[number] = kept
+    near = _moved(second.mock._orders[number], 0.4 if time_decides else 7200)
+    second.changes[number] = {**kept, "createdDate": near}
     page = await service.fills(target, cursor)
     assert [fill["client_order_id"] for fill in page["fills"]] == ["c-2"]
     await service.fills(target, cursor)

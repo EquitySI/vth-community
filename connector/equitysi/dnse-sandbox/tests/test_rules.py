@@ -95,7 +95,7 @@ class TestSandboxRules(Rules):
             async with self._service(tmp_path, second.mock, second.in_front) as service:
                 await self._add_account(service)
                 await through_the_service_a_read_that_does_not_fit_stores_nothing(
-                    self.desk, service, self._target, second, tmp_path
+                    self.desk, service, self._target, second, tmp_path, time_decides=True
                 )
 
         asyncio.run(work())
@@ -162,8 +162,8 @@ def test_created_date_decides_only_where_checked(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The table; and as it is shipped, the time decides in no environment yet."""
-    assert base._TIME_DECIDES == frozenset()
+    """The table; and as it is shipped, the time decides on the sandbox alone."""
+    assert base._TIME_DECIDES == {Environment.SANDBOX}
 
     async def work() -> None:
         await the_time_decides_only_where_it_was_checked(

@@ -214,8 +214,11 @@ a sandbox lists none, its detail.
   what differs and says that nothing was stored and to read again. There is no page and the cursor stays.
 - **The creation time** (DNO-R2). `createdDate` of both is the same when the two are at most 1 second
   apart. A larger difference ends the read in the same way only in the environments of `_TIME_DECIDES`
-  (`base.py`). It holds none yet. Elsewhere the read goes on and one line is logged. A `createdDate` that
+  (`base.py`): the sandbox alone. Elsewhere the read goes on and one line is logged. A `createdDate` that
   one of the two does not have, or that cannot be read, is no difference.
+- **Checked on the sandbox** on 2026-12-28: the order book and the order detail gave the same `createdDate`
+  for three orders, to the millisecond
+  ([the result](https://github.com/EquitySI/vth-community/issues/82#issuecomment-8158502728)).
 - **`LIVE` is never in `_TIME_DECIDES`**: nobody can check a live answer yet.
 - **The log line**, level warning, at most one for a read, in the local log only:
   `event=dnse_created_date_differs connector=<id> environment=<sandbox|live> read=<executions|detail>

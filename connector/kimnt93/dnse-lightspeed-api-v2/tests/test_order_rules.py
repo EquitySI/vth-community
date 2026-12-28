@@ -1139,10 +1139,14 @@ def test_dno_r1_a_read_that_does_not_fit_stores_nothing(tmp_path: Path, listed: 
             await filled(service, "c-1")
             cursor = (await service.fills(accounts.sandbox, None))["cursor"]
             await filled(service, "c-2")
-            second.changes = {"symbol": "HPG", "side": "NS", "quantity": 300, "price": 26000}
-            for start in (cursor, None):
-                assert await outcome(service.fills(accounts.sandbox, start)) == "VENUE_UNAVAILABLE"
-                assert _journal(service) == {"c-1": 100}
+            for second.changes in (
+                {"symbol": "HPG", "side": "NS", "quantity": 300, "price": 26000},
+                {"createdDate": _created(accounts.venue, "1002", 2)},  # as it is shipped
+            ):
+                for start in (cursor, None):
+                    ended = await outcome(service.fills(accounts.sandbox, start))
+                    assert ended == "VENUE_UNAVAILABLE", second.changes
+                    assert _journal(service) == {"c-1": 100}
             second.changes = {}
             page = await service.fills(accounts.sandbox, cursor)
             assert [fill["client_order_id"] for fill in page["fills"]] == ["c-2"]
@@ -1194,8 +1198,8 @@ def test_created_date_decides_only_where_checked(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The content fits in every row. As it is shipped, the time decides in no environment yet."""
-    assert base._TIME_DECIDES == frozenset()
+    """The content fits in every row. As it is shipped, the time decides on the sandbox alone."""
+    assert base._TIME_DECIDES == {Environment.SANDBOX}
     monkeypatch.setattr(
         base, "_TIME_DECIDES", frozenset({Environment.SANDBOX} if checked else set())
     )

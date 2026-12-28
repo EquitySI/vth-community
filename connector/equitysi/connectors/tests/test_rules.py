@@ -642,6 +642,8 @@ def test_dno_r1_an_answer_that_is_no_order_does_not_fit() -> None:
 def test_created_date_decides_only_where_checked(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
+    assert {Environment.SANDBOX} == base._TIME_DECIDES
+
     async def work() -> None:
         await the_time_decides_only_where_it_was_checked(
             DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog, listed=True
@@ -690,7 +692,7 @@ def test_dno_r1_through_the_service_a_read_that_does_not_fit_stores_nothing(
         async with DNSE.serve(tmp_path, second.mock, second.in_front) as service:
             await _may_order(service)
             await through_the_service_a_read_that_does_not_fit_stores_nothing(
-                DNSE.desk, service, DNSE.target, second, tmp_path
+                DNSE.desk, service, DNSE.target, second, tmp_path, time_decides=False
             )
 
     asyncio.run(work())

@@ -302,10 +302,10 @@ def test_every_other_request_is_refused_before_it_leaves() -> None:
                          "/accounts/1/orders/1/2", "/market/instruments", "/registration/trading-token")
         ),
         *(
-            httpx.Request("GET", f"{base_url}/accounts")
-            for base_url in (f"https://{live}", f"http://{HOST}", f"https://{HOST}:8443",
-                             f"https://x{HOST}", f"https://{HOST}.invalid")
+            httpx.Request("GET", f"https://{host}/accounts")
+            for host in (live, "x" + HOST, HOST + ".invalid", HOST + ":8443")
         ),
+        httpx.Request("GET", f"http://{HOST}/accounts"),
     ]  # fmt: skip
 
     async def work() -> None:

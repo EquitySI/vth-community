@@ -193,7 +193,7 @@ _MAX_SKEW = timedelta(minutes=5)
 _SAME_TIME = timedelta(seconds=1)
 #: The environments in which a creation time that differs ends the read, because the two reads were
 #: compared there (DNO-R2). Elsewhere it is logged. LIVE is never one of them: nobody can check it.
-_TIME_DECIDES: frozenset[Environment] = frozenset()
+_TIME_DECIDES: frozenset[Environment] = frozenset({Environment.SANDBOX})
 #: An order without a known answer is looked for from its send to this long after it (DNO-R3).
 _FIND_WITHIN = timedelta(minutes=5)
 _ORDER_ID = re.compile(r"[0-9A-Za-z_-]{1,64}")
