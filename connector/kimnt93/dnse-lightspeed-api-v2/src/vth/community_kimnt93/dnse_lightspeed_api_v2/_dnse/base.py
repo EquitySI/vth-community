@@ -854,9 +854,15 @@ class DnseBase(VenueBase):
             ) from None
         positions = tuple(item for item in read if item is not None)
         buying_power = await self._buying_power(account_no)
-        cash = wire.dec(stock.get("availableCash", 0), "availableCash")
-        total_cash = wire.dec(stock.get("totalCash", 0), "totalCash")
-        debt = wire.dec(stock.get("totalDebt", 0), "totalDebt")
+        try:
+            cash = wire.amount(stock, "availableCash")
+            total_cash = wire.amount(stock, "totalCash")
+            debt = wire.amount(stock, "totalDebt")
+        except ValueError as problem:
+            raise VenueUnavailable(
+                f"DNSE's cash and debt of account '{self._account_key}' cannot be read: {problem} "
+                "Nothing is shown rather than a wrong amount. Retry later."
+            ) from None
         holdings = sum(
             (item.market_value for item in positions if item.market_value is not None),
             Decimal("0"),

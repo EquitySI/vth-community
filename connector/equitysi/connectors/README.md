@@ -13,7 +13,8 @@ changelog:
   "0.2.3": |-
     When DNSE cannot be reached, a sign-in, a read and an order plan say that they ordered nothing and
     that you can try again. Only an order or a cancel that was sent says that its outcome is unknown.
-    Every request is the same as in 0.2.2.
+    When DNSE does not send the cash or the debt of an account, reading the account is an error that
+    names the field, and no longer shows zero. Every request is the same as in 0.2.2.
   "0.2.2": |-
     DNSE cancels an order, and shows a fill under your order id, only when the order at DNSE is the one
     you sent: the same symbol, side, size and price. Every request is the same as in 0.2.1.

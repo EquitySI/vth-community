@@ -53,16 +53,20 @@ __all__ = [
     "ACCOUNT_NO",
     "API_KEY",
     "API_SECRET",
+    "CASH_FIELDS",
     "MARKER",
     "OTP_CODE",
     "TOKEN",
     "BrokenLine",
+    "BalancesLine",
+    "CashCase",
     "ContractCase",
     "DnseMock",
     "MockClock",
     "NoAnswerCase",
     "Recorded",
     "fixture",
+    "the_account_command_names_a_missing_field",
     "through_the_service_without_an_answer",
 ]
 
@@ -988,3 +992,230 @@ async def through_the_service_without_an_answer(
                 assert (await _ended(repeat))[0] == again, (what, at)
                 assert line.sent() == (0 if again != "ok" else sent), (what, at)
             at += 1
+
+
+# ------------------------------------------------------------------ a cash figure DNSE does not send
+
+CASH_FIELDS = ("availableCash", "totalCash", "totalDebt")
+_MISSING, _NO_NUMBER, _NEGATIVE = "is missing", "is not a number", "is negative"
+#: What DNSE could send in place of an amount, as the text of its JSON (``None``: the field is not
+#: there), and what the user is told about it.
+WRONG_AMOUNTS: dict[str | None, str] = {
+    None: _MISSING,
+    "null": _MISSING,
+    **dict.fromkeys(('""', '" "', '"abc"', '"1,000"', '"12 VND"'), _NO_NUMBER),
+    **dict.fromkeys(("true", "false", "[]", "{}", "[5]", '{"value": 5}'), _NO_NUMBER),
+    **dict.fromkeys(("NaN", "Infinity", "-Infinity"), _NO_NUMBER),
+    **dict.fromkeys(('"NaN"', '"-nan"', '"sNaN"', '"Infinity"', '"-inf"'), _NO_NUMBER),
+    **dict.fromkeys(("-1", "-0.5", '"-1"', "-9007199254740993"), _NEGATIVE),
+}
+#: Amounts as DNSE could write them. A number in a text was read before, and it still is.
+AMOUNTS = {
+    "0": Decimal(0),
+    "0.0": Decimal(0),
+    '"0"': Decimal(0),
+    "1": Decimal(1),
+    "0.1": Decimal("0.1"),
+    "9007199254740993": Decimal(9007199254740993),
+    "1.5e6": Decimal(1_500_000),
+    '"316341327"': Decimal(316341327),
+}
+
+
+def _balances(changed: Mapping[str, str | None] | None = None, *, derivative: bool = False) -> str:
+    """The saved balances as JSON text, with the ``stock`` fields in ``changed`` as given there.
+
+    ``derivative`` adds the second part that the sandbox sends beside ``stock``. Its amounts are made
+    up, and all three are there: none of them may stand in for one that ``stock`` lacks.
+    """
+    stock = {k: json.dumps(v) for k, v in fixture("balances")["response"]["body"]["stock"].items()}
+    for name, text in (changed or {}).items():
+        if text is None:
+            del stock[name]
+        else:
+            stock[name] = text
+    parts = {"stock": stock}
+    if derivative:
+        parts["derivative"] = {name: "777" for name in CASH_FIELDS}
+    fields = (
+        f"{json.dumps(part)}: {{{', '.join(f'{json.dumps(k)}: {v}' for k, v in row.items())}}}"
+        for part, row in parts.items()
+    )
+    return f"{{{', '.join(fields)}}}"
+
+
+class BalancesLine:
+    """The stand-in ``mock``, which answers a read of the balances with ``body``."""
+
+    def __init__(self, mock: DnseMock) -> None:
+        self.mock = mock
+        self.body = _balances()
+        self.tape: list[tuple[str, str, str]] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.tape.append((request.method, request.url.path, request.url.query.decode()))
+        answer = self.mock.handler(request)
+        if not request.url.path.endswith("/balances") or not answer.is_success:
+            return answer
+        return httpx.Response(200, content=self.body.encode(), headers=answer.headers)
+
+
+def _unreadable(account: str, problem: str) -> tuple[str, str]:
+    return "VENUE_UNAVAILABLE", (
+        f"DNSE's cash and debt of account '{account}' cannot be read: {problem}. "
+        "Nothing is shown rather than a wrong amount. Retry later."
+    )
+
+
+class CashCase:
+    """A cash figure that DNSE does not send is an error that names it, and never zero.
+
+    A subclass names the connector.
+    """
+
+    connector_class: ClassVar[type[Any]]
+    environment: ClassVar[Environment] = Environment.SANDBOX
+
+    @property
+    def _modes(self) -> tuple[bool, ...]:
+        return (False, True) if self.environment is Environment.SANDBOX else (False,)
+
+    def _read(self, bodies: Sequence[str], *, as_seen: bool) -> list[tuple[str, Any, list[Any]]]:
+        """One signed-in connector reads the account once for each of ``bodies``."""
+        line = BalancesLine(DnseMock(as_seen=as_seen))
+        config = ConnectorConfig(
+            connector_id=self.connector_class.id,
+            account="main",
+            environment=self.environment,
+            fields={"api_key": API_KEY, "api_secret": API_SECRET},
+        )
+
+        async def work() -> list[tuple[str, Any, list[Any]]]:
+            http = httpx.AsyncClient(
+                base_url=self.connector_class.base_urls[self.environment],
+                transport=httpx.MockTransport(line.handler),
+            )
+            read = []
+            async with http:
+                connector = self.connector_class(config, http=http, clock=line.mock.clock)
+                await connector.connect()
+                await connector.auth({"api_key": API_KEY, "api_secret": API_SECRET})
+                if not connector.authenticated:
+                    await connector.auth(dict(_CODE))
+                await connector.account()  # the first read alone asks for the loan package
+                for line.body in bodies:
+                    line.tape.clear()
+                    code, result = await _ended(connector.account())
+                    read.append((code, result, list(line.tape)))
+            return read
+
+        return asyncio.run(work())
+
+    @pytest.mark.parametrize("field", CASH_FIELDS)
+    def test_a_field_that_cannot_be_read_is_an_error_that_names_it(self, field: str) -> None:
+        """Nothing of the answer is shown, the requests are those of a good read, and the next good
+        answer is read."""
+        account = f"{self.connector_class.id}:main"
+        for as_seen in self._modes:
+            for derivative in (False, True):
+                bodies = [_balances({field: text}, derivative=derivative) for text in WRONG_AMOUNTS]
+                good, *read, last = self._read([_balances(), *bodies, _balances()], as_seen=as_seen)
+                assert (good[0], last[0]) == ("ok", "ok")
+                assert last[1].to_dict() == good[1].to_dict()
+                for (text, problem), (code, result, tape) in zip(
+                    WRONG_AMOUNTS.items(), read, strict=True
+                ):
+                    expected = _unreadable(account, f"DNSE field '{field}' {problem}")
+                    assert (code, str(result)) == expected, (text, result)
+                    assert tape == good[2], text
+
+    @pytest.mark.parametrize("field", CASH_FIELDS)
+    def test_an_amount_that_dnse_sends_is_read_as_it_is(self, field: str) -> None:
+        """Zero stays zero, a fraction and a large number stay exact."""
+        for as_seen in self._modes:
+            bodies = [_balances({field: text}) for text in AMOUNTS]
+            (_, saved, _), *read = self._read([_balances(), *bodies], as_seen=as_seen)
+            stock = fixture("balances")["response"]["body"]["stock"]
+            sent = {name: Decimal(stock[name]) for name in CASH_FIELDS}
+            holdings = saved.equity - sent["totalCash"] + sent["totalDebt"]
+            for (text, amount), (code, result, _) in zip(AMOUNTS.items(), read, strict=True):
+                assert code == "ok", (text, result)
+                now = {**sent, field: amount}
+                assert result.cash == now["availableCash"], text
+                assert result.equity == now["totalCash"] + holdings - now["totalDebt"], text
+                assert result.positions == saved.positions
+                assert result.buying_power == saved.buying_power
+
+    def test_the_saved_answer_reads_as_before(self) -> None:
+        """With and without the second part ``derivative``, which changes nothing."""
+        for as_seen in self._modes:
+            bodies = [_balances(), _balances(derivative=True)]
+            for code, result, _ in self._read(bodies, as_seen=as_seen):
+                assert code == "ok", result
+                # The sandbox's stand-in holds no share here; the saved positions are worth 37,450,000.
+                equity = Decimal(306_847_176 if as_seen else 344_297_176)
+                assert (result.cash, result.equity) == (Decimal(316_341_327), equity)
+                assert result.buying_power == Decimal(305_167_154)
+
+    def test_an_answer_without_a_stock_part_is_an_error(self) -> None:
+        """``derivative`` alone is no cash of the stock account; an empty part names the first field."""
+        account = f"{self.connector_class.id}:main"
+        part = '{"availableCash": 7, "totalCash": 7, "totalDebt": 7}'
+        bodies = [
+            "",
+            "null",
+            "[]",
+            "{}",
+            '{"stock": null}',
+            '{"stock": []}',
+            f'{{"derivative": {part}}}',
+        ]
+        for as_seen in self._modes:
+            *read, empty = self._read([*bodies, '{"stock": {}}'], as_seen=as_seen)
+            for body, (code, result, _) in zip(bodies, read, strict=True):
+                assert (code, str(result)) == (
+                    "VENUE_UNAVAILABLE",
+                    f"DNSE returned no stock balance for account '{account}'. Retry later.",
+                ), body
+            assert (empty[0], str(empty[1])) == _unreadable(
+                account, "DNSE field 'availableCash' is missing"
+            )
+
+
+def the_account_command_names_a_missing_field(
+    monkeypatch: pytest.MonkeyPatch,
+    home: Path,
+    line: BalancesLine,
+    process: Callable[[], Any],
+    target: str,
+) -> None:
+    """``vth connectors account <target>`` on the saved answer without one field, then on the whole one.
+
+    ``process`` gives the service of a new vth process whose account ``target`` is signed in and whose
+    requests go to ``line``.
+    """
+    from typer.testing import CliRunner
+    from vector_trading.cli.main import app_for
+
+    argv = ["connectors", "account", target, "--json"]
+    monkeypatch.setenv("VT_HOME", str(home))
+    # The command makes its service from the home alone; here it gets the one behind the stand-in.
+    monkeypatch.setattr(
+        "vector_trading.connectors.service.ConnectorService", lambda *_args, **_how: process()
+    )
+
+    def command() -> tuple[int, dict[str, Any]]:
+        done = CliRunner().invoke(app_for(argv), argv)
+        return done.exit_code, json.loads(done.stdout)
+
+    for field in CASH_FIELDS:
+        line.body = _balances({field: None}, derivative=True)
+        exit_code, said = command()
+        code, message = _unreadable(target, f"DNSE field '{field}' is missing")
+        assert (exit_code, said["ok"]) == (5, False), said
+        assert (said["error"]["code"], said["error"]["message"]) == (code, message)
+        assert "data" not in said or not said["data"], said  # no part of the answer is shown
+        line.body = _balances(derivative=True)
+        exit_code, said = command()
+        assert (exit_code, said["ok"]) == (0, True), said
+        assert Decimal(said["data"]["cash"]) == Decimal(316_341_327)
