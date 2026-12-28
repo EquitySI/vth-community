@@ -7,6 +7,7 @@ license: MIT
 support_url: https://github.com/kimnt93/dnse-lightspeed-api-v2/issues
 former_names: [dnse, dnse-sandbox, kimnt93-dnse]
 changelog:
+  "2.1.1": "When DNSE cannot be reached, a sign-in, a read and an order plan say that they ordered nothing and that you can try again. Only an order or a cancel that was sent says that its outcome is unknown."
   "2.1.0": "Two new connectors. One reads a real account and never orders. One reads DNSE's sandbox and places and cancels test orders there, after a one-time code. Both follow the account's event stream. The older connector kimnt93-dnse-sandbox is gone: add your account again under the new name."
   "1.0.0": "The first version: the DNSE sandbox, read only."
 ---

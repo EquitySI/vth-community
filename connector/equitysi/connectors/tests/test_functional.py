@@ -1,7 +1,7 @@
-"""LIV-R5: the update from 0.1.2 to 0.2.2 as a person has it, and the update of the core with it.
+"""LIV-R5: the update from 0.1.2 to 0.2.3 as a person has it, and the update of the core with it.
 
 0.1.2 takes the venue code of the core, which the core at ``CORE_REVISION`` has no more. So 0.1.2 runs
-on the last core that has it, by its commit (``core_with_venues`` in ``beside.py``), and 0.2.2 runs on
+on the last core that has it, by its commit (``core_with_venues`` in ``beside.py``), and 0.2.3 runs on
 that core and on the installed one.
 
 Each step is a new Python process that sees the installed package, the core and its dependencies and
@@ -37,7 +37,7 @@ FOLDER: Final = "connector/equitysi/connectors"
 PROJECT: Final = Path(__file__).resolve().parents[1]
 BEFORE: Final = PROJECT / "tests" / "fixtures" / "connectors-0.1.2"
 #: Version, commit: that of 0.1.2 is its release, that of the new version is made up.
-COMMITS: Final = {"0.1.2": "46003d5d9051d730526df4f31551d94aa117c3a9", "0.2.2": "5504" * 10}
+COMMITS: Final = {"0.1.2": "46003d5d9051d730526df4f31551d94aa117c3a9", "0.2.3": "5504" * 10}
 #: The files of 0.1.2 in the fixture as its commit has them: path and content, in order.
 RELEASED: Final = "46d3219e43701178f6ae8cd357f2901beb3b108bfc2c30b54bcca76a3cb21210"
 VENUES: Final = ("binance", "bybit", "dnse", "okx")
@@ -214,7 +214,7 @@ def _catalog(home: Path) -> None:
     entry = {
         "id": "equitysi.connectors", "kind": "connector", "owner": "equitysi",
         "name": "connectors", "package": PACKAGE, "title": "Venue connectors",
-        "tier": "official", "latest": "0.2.2", "versions": versions,
+        "tier": "official", "latest": "0.2.3", "versions": versions,
         "summary": "Live connectors.", "tags": ["broker"], "license": "MIT",
         "support_url": f"{repository.url}/issues", "hosts": ["https://api.binance.com"],
     }  # fmt: skip
@@ -328,7 +328,7 @@ def _with_the_installed_core(before: Computer, folder: Path) -> Computer:
 
 
 def _update(folder: Path, venue: str, *, core_too: bool) -> None:
-    """0.1.2 on the older core, then 0.2.2 on the same core or, with ``core_too``, on the installed
+    """0.1.2 on the older core, then 0.2.3 on the same core or, with ``core_too``, on the installed
     one."""
     from _kit.desk import DESKS
     from beside import core_with_venues
@@ -345,7 +345,7 @@ def _update(folder: Path, venue: str, *, core_too: bool) -> None:
     if core_too:
         computer = _with_the_installed_core(computer, folder / "new")
         assert computer.core_venues() == set()
-    assert install(PROJECT, computer.site) == "0.2.2"
+    assert install(PROJECT, computer.site) == "0.2.3"
     after = computer.run(venue, order=["b-7", "b-8"])
     assert after["base"] == f"vector_trading_connectors._{venue}.base"
     assert Path(after["file"]).is_relative_to(computer.site)
@@ -420,7 +420,7 @@ def test_all_five_connectors_load_with_a_core_without_venue_code(tmp_path: Path)
 
     computer = Computer(tmp_path / "new")
     assert computer.core_venues() == set()
-    assert install(PROJECT, computer.site) == "0.2.2"
+    assert install(PROJECT, computer.site) == "0.2.3"
     said = computer.run()
     assert sorted(said["found"]) == LIVE_IDS
     assert said["broken"] == []

@@ -349,9 +349,16 @@ The error body is `{"status", "code", "message"}`. Mapping:
 | 401, 403 with another code or none, or a refused signature/key | `AuthFailed`; on an order `AuthRequired`, and the trading token is dropped |
 | `OA-003` / other 4xx on submit | `OrderRejected`, `details.venue_code` kept, `retryable: false` |
 | `OA-009` or 5xx | `VenueUnavailable` |
+| no answer: a time limit or no connection | `VenueUnavailable`; the next paragraph |
 | `OA-100` on `trading-token` | `AuthFailed`, `details.field = otp_type` |
 | 404 on a read | `ConnectorConfigError`; three reads differ on `SANDBOX` ("The sandbox's own behaviour") |
 | cancel refused or an unknown/terminal order | `UnknownOrderState` |
+
+Only an order or a cancel that was sent has an unknown outcome when no answer comes, and only its
+message says so and says to reconcile (`Context.orders`). A sign-in, a read and a plan say that DNSE
+could not be reached, that this request ordered and cancelled nothing, and to try again. That holds for
+a read that `submit` or `cancel` makes before it sends, too. The core has reserved the order's id by
+then, so it refuses that id afterwards, as it always did.
 
 Both venue-controlled strings (`code` and `message`) are scrubbed by one `_clean` at the response
 boundary, before the log line, `map_error()` or `details` can see them. A value is copied only
