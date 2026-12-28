@@ -35,7 +35,7 @@ The legacy packages (vector_trading_connectors, equitysi.iceberg, vth_data_*) ar
 checker like any entry; their tests run in their own gate (`make check-legacy`, which `make
 check-all` runs).
 What the core still finds in them and no change of theirs can fix is a named exception in
-`KNOWN`, with its reason. An exception of a moved demo connector names the exact host, link or line
+`KNOWN`, with its reason. An exception for a copy of `shared/` names the exact host, link or line
 (`KNOWN_EXACT`), and one whose finding is gone fails the entry. Every entry is checked as git
 publishes it: a copy of the files git tracks or would track (caches and `*.egg-info` are ignored
 files).
@@ -281,8 +281,10 @@ _SAVED: Final = (
 _RELEASED: Final = "a file of release 0.1.2, kept for the update test; never requested"
 
 
-def _exact(package: str, *items: tuple[str, str, str, str]) -> tuple[Exact, ...]:
-    home = f"src/vth/community_equitysi/{package}/"
+def _exact(
+    package: str, *items: tuple[str, str, str, str], owner: str = "equitysi"
+) -> tuple[Exact, ...]:
+    home = f"src/vth/community_{owner}/{package}/"
     return tuple(Exact(rule_id, home + path, what, why) for rule_id, path, what, why in items)
 
 
@@ -343,6 +345,23 @@ KNOWN_EXACT: Final = {
     "connector/equitysi/okx-sandbox": _exact(
         "okx_sandbox",
         ("HC-URL", "_okx/wire.py", "https://www.okx.com", _DOC_LINK),
+    ),
+    # A plugin with a repository of its own, which holds a copy of `shared/dnse/` (FINAL-5521).
+    "connector/kimnt93/dnse-lightspeed-api-v2": _exact(
+        "dnse_lightspeed_api_v2",
+        (
+            "SEC-ASSIGN",
+            "_dnse/testing.py",
+            'TOKEN = "TOKEN-PLACEHOLDER-NOT-A-SECRET"',
+            f"{_MOVED}; the made-up token of the stand-in venue",
+        ),
+        (
+            "SEC-ASSIGN",
+            "_dnse/wire.py",
+            'TRADING_TOKEN = "trading_token"  # noqa: S105 - a context name',
+            f"{_MOVED}; the name of a kind of request, not a token",
+        ),
+        owner="kimnt93",
     ),
     # The live connectors (FINAL-5504): the copies of `shared/` below `src/`, and the 0.1.2 release
     # that the update test starts from. `requests.json` names its host once for each saved request.
