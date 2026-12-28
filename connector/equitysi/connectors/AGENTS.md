@@ -99,29 +99,18 @@ Start from core's `docs/venue-template/` in the `live` mode (this repository kee
 
 ## Verify
 
-```
-export VT_CORE_PATH=<path to a vector-trading checkout at the pinned commit>
-make install-core && make install
-make check
-```
-
-One command checks one exact commit in a clean checkout and records the result as the commit
-status `local/make-check`:
+At the root of the repository, with `VTH_CORE_WITH_VENUES` naming a checkout of `EquitySI/vth` at the
+last commit with venue code (without it the command prints the commit and how to get it):
 
 ```
-scripts/check_head.sh [--no-post] <40-hex sha>
+make install install-connectors
+make check-connectors
 ```
 
-It reads the repository from `gh`, and the core and its pin from the pinned URL in that commit's
-`.github/workflows/check.yml`. It runs only a commit on one of this repository's own branches, and
-`--no-post` posts nothing. The states:
+`make install` installs the core at `CORE_REVISION`. `make check-connectors` runs `make check` of this
+folder: lint, format, types, then the tests; none of them calls a live host. `python scripts/vendor.py
+--check` compares the copies of `shared/`, and `make check-all` runs everything.
 
-- `success` (exit 0): `make check` exited 0 at that commit.
-- `failure` (exit 1): this repository's `make install` or `make check` failed, or `CORE_REVISION`
-  differs from the pin: the code is wrong.
-- `error` (exit 3): it could not run: the core did not install, a download or the network failed,
-  or a step outside the code broke. Exit 2 means it refused and posted nothing.
-
-While hosted jobs do not start, each pull request head and each new `main` head is checked with it.
-A `check` job with 0 steps and the annotation "The job was not started" never ran the code: it is
-no result.
+On a pull request to `main` and on each push to `main`, the job `connectors` of
+`.github/workflows/check.yml` at the root runs the same check. A pull request to another branch gets no
+such job: run the commands on its committed head and paste their last lines into its text.
