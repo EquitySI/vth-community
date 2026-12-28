@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug> (Spec 41 section 5). The core's table of the connectors that may place an
+# order names this package for its sandbox connector: `kimnt93.dnse-lightspeed-api-v2`.
+[project]
+name = "kimnt93.dnse-lightspeed-api-v2"
+version = "2.1.0"
+description = "DNSE Lightspeed API v2 for vth: reads a real account of Vietnamese stocks, and orders in DNSE's sandbox."
+license = "MIT"
+license-files = ["LICENSE", "pyproject.toml"]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.entry-points."vector_trading.connectors"]
+dnse-lightspeed-api-v2 = "vth.community_kimnt93.dnse_lightspeed_api_v2:DnseLightspeedApiV2"
+dnse-lightspeed-api-v2-sandbox = "vth.community_kimnt93.dnse_lightspeed_api_v2:DnseLightspeedApiV2Sandbox"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "connector"
+contract_revision = 2
+hosts = [
+    "openapi.dnse.com.vn",
+    "sb-openapi.dnse.com.vn",
+    "ws-openapi.dnse.com.vn",
+    "ws-sb-openapi.dnse.com.vn",
+]
+sends = "To DNSE, signed with the API key: reads of balances, positions, orders, fills and, for a real account, market data, and an event stream. A real account: GET only. A sandbox account: also the one-time code, orders and cancels with a trading token, to sb-openapi.dnse.com.vn. Never the API secret."
+credentials = ["API_KEY", "API_SECRET"]
+
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_kimnt93.dnse_lightspeed_api_v2*"]
+
+[tool.setuptools.package-data]
+"*" = ["fixtures/*.json", "NOTES.md"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
