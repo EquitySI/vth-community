@@ -1,19 +1,30 @@
-"""The rules SPL-R1 to SPL-R8 on this package's connector (`_kit/rules.py`)."""
+"""The rules SPL-R1 to SPL-R8, RED-R1 and REMB-R1 on this package's connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
-from _kit.desk import DESKS, Seat
+from _kit.desk import DESKS, Seat, stand_in
 from vector_trading.connectors.errors import RateLimited, UnknownOrderState
+from vector_trading.connectors.models import Environment
 
-from _kit.rules import Rules
+from _kit.rules import (
+    Rules,
+    now_holds,
+    only_the_order_that_was_sent,
+    through_the_service_only_the_order_that_was_sent,
+)
 from vth.community_equitysi.dnse_sandbox import DnseSandbox
 from vth.community_equitysi.dnse_sandbox._dnse import testing
+
+
+PROCESSES = pytest.mark.parametrize("later", [False, True], ids=["same process", "new process"])
 
 
 class TestSandboxRules(Rules):
@@ -21,6 +32,36 @@ class TestSandboxRules(Rules):
     testing = testing
     venue = "dnse"
     core_class = "dnse.sandbox:DnseSandbox"
+
+    # -------------------------------------------------------------- REMB-R1
+
+    @PROCESSES
+    def test_remb_r1_only_the_order_that_was_sent_is_cancelled_and_named(self, later: bool) -> None:
+        asyncio.run(only_the_order_that_was_sent(self.desk, self.signed_in, later=later))
+
+    @PROCESSES
+    def test_remb_r1_through_the_service_no_cancel_and_no_fill_of_another_order(
+        self, tmp_path: Path, later: bool
+    ) -> None:
+        mock, tape = stand_in(self.desk, testing, Environment.SANDBOX), []
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            tape.append(request)
+            response: httpx.Response = mock.handler(request)
+            return response
+
+        asyncio.run(
+            through_the_service_only_the_order_that_was_sent(
+                self.desk,
+                lambda: self._service(tmp_path, mock, handle),
+                self._add_account,
+                self._sign_in,
+                self._target,
+                mock,
+                lambda rule: len([r for r in tape if self.desk.matches(rule, r)]),
+                later=later,
+            )
+        )
 
 
 async def _signed_in() -> Seat:
@@ -90,5 +131,25 @@ def test_r8_a_filled_order_is_not_cancelled() -> None:
         with pytest.raises(UnknownOrderState):
             await seat.connector.cancel("filled")
         assert seat.cancels == []
+
+    asyncio.run(work())
+
+
+def test_remb_r1_a_fill_from_the_order_itself_has_the_name_of_its_order_only() -> None:
+    """DNSE's sandbox lists no executions, so a finished order is its own fill (NOTES.md)."""
+
+    async def work() -> None:
+        seat = await _signed_in()
+        order = seat.desk.order("c-1")
+        number = str((await seat.connector.submit(order)).venue_order_id)
+        seat.mock.as_seen = True
+        other = replace(order, symbol="HPG", qty=Decimal(300), limit_price=Decimal(26000))
+        for held, name in ((other, f"dnse-{number}"), (order, "c-1")):
+            now_holds(seat.mock, seat.desk, number, held)
+            seat.mock.fill(number)
+            (fill,) = (await seat.connector.fills_since(None)).fills
+            assert (fill.client_order_id, fill.symbol, fill.qty) == (name, held.symbol, held.qty)
+        assert seat.cancels == []
+        assert len(seat.orders) == 1
 
     asyncio.run(work())
