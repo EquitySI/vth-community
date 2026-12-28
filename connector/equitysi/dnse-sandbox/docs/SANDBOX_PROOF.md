@@ -55,6 +55,29 @@ it is skipped when `CI` is set. Do not add `-n`, `-l` or `--full-trace`.
 - A sandbox order may fill by itself. A cancel after the fill answers `ORDER_UNKNOWN` (`is FILLED at DNSE, not
   cancelable`). That is the sandbox's normal answer: record it as it is.
 
+## The step `B18-CREATED`: the two reads of one order
+
+`tests/test_created_date.py` compares the order book's row of one order with the order's own detail. A tester
+runs it in the order test on the sandbox, right after one order was filled, with the two variables above:
+
+```bash
+pytest -m "network and live" tests/test_created_date.py -rs -s
+```
+
+It takes the newest filled order of today. It sends `GET /accounts`, `GET /accounts/{accountNo}/orders` and
+`GET /accounts/{accountNo}/orders/{orderId}` to `sb-openapi.dnse.com.vn` and nothing else, and it needs no
+one-time code. It prints three words and no value:
+
+| Word | Meaning |
+|---|---|
+| `content=<same\|differs>` | number, symbol, side, quantity and price are equal |
+| `created_date=<same\|differs\|missing>` | `same`: the two creation times are at most 1 second apart |
+| `created_recently=<yes\|no>` | `yes`: created at most 5 minutes before the `Date` header of DNSE's answer |
+
+Record the three words, the date and the commit as a comment on
+[issue 82](https://github.com/EquitySI/vth-community/issues/82). No developer and no CI job runs the step; every
+test run has it on recorded answers.
+
 ## If it names an order
 
 `AN ORDER MAY STILL BE OPEN`, or `The cancel was not confirmed`, comes with the side, size, symbol, price and

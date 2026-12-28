@@ -1,4 +1,5 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1 and REMB-R1 on this package's connector (`_kit/rules.py`)."""
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R3 on this package's connector
+(`_kit/rules.py`)."""
 
 from __future__ import annotations
 
@@ -16,15 +17,34 @@ from vector_trading.connectors.models import Environment
 
 from _kit.rules import (
     Rules,
+    SecondRead,
+    a_live_time_never_stops_a_read,
+    an_answer_that_is_no_order_does_not_fit,
+    an_order_is_looked_for_5_minutes,
+    each_field_alone_stops_the_read,
     now_holds,
+    one_line_for_one_read,
     only_the_order_that_was_sent,
+    reads_describe_the_same_order,
+    the_time_decides_only_where_it_was_checked,
+    through_the_service_a_read_that_does_not_fit_stores_nothing,
+    through_the_service_an_order_is_looked_for_5_minutes,
     through_the_service_only_the_order_that_was_sent,
 )
 from vth.community_equitysi.dnse_sandbox import DnseSandbox
-from vth.community_equitysi.dnse_sandbox._dnse import testing
+from vth.community_equitysi.dnse_sandbox._dnse import base, testing
 
 
 PROCESSES = pytest.mark.parametrize("later", [False, True], ids=["same process", "new process"])
+#: The second read of an order: its executions, or its detail where DNSE lists none.
+READS = pytest.mark.parametrize("listed", [True, False], ids=["executions", "detail"])
+
+
+class OnLive(DnseSandbox):
+    """This package has no live connector; the shared code of one, for what it does on live."""
+
+    capabilities = replace(DnseSandbox.capabilities, environments=(Environment.LIVE,))
+    base_urls = {Environment.LIVE: f"https://{DnseSandbox.hosts[Environment.LIVE][0]}"}
 
 
 class TestSandboxRules(Rules):
@@ -63,11 +83,120 @@ class TestSandboxRules(Rules):
             )
         )
 
+    # ---------------------------------------------------- DNO-R1 to DNO-R3
 
-async def _signed_in() -> Seat:
-    seat = Seat(DESKS["dnse"], DnseSandbox, testing)
+    @READS
+    def test_dno_r1_through_the_service_a_read_that_does_not_fit_stores_nothing(
+        self, tmp_path: Path, listed: bool
+    ) -> None:
+        second = SecondRead(stand_in(self.desk, testing, Environment.SANDBOX), listed=listed)
+
+        async def work() -> None:
+            async with self._service(tmp_path, second.mock, second.in_front) as service:
+                await self._add_account(service)
+                await through_the_service_a_read_that_does_not_fit_stores_nothing(
+                    self.desk, service, self._target, second, tmp_path
+                )
+
+        asyncio.run(work())
+
+    def test_dno_r3_through_the_service_an_order_is_looked_for_5_minutes(
+        self, tmp_path: Path
+    ) -> None:
+        mock, lost = stand_in(self.desk, testing, Environment.SANDBOX), [False]
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            response: httpx.Response = mock.handler(request)
+            if lost[0] and self.desk.matches(self.desk.create, request):
+                raise httpx.ReadTimeout("no answer", request=request)
+            return response
+
+        async def work() -> None:
+            async with self._service(tmp_path, mock, handle) as service:
+                await self._add_account(service)
+                await through_the_service_an_order_is_looked_for_5_minutes(
+                    self.desk, service, self._target, mock, lambda on: lost.__setitem__(0, on)
+                )
+
+        asyncio.run(work())
+
+
+async def _signed_in(cls: type[DnseSandbox] = DnseSandbox) -> Seat:
+    (environment,) = cls.capabilities.environments
+    seat = Seat(DESKS["dnse"], cls, testing, environment=environment)
     await seat.sign_in()
     return seat
+
+
+@READS
+def test_reads_describe_same_order(listed: bool) -> None:
+    async def work() -> None:
+        await reads_describe_the_same_order(DESKS["dnse"], await _signed_in(), listed=listed)
+
+    asyncio.run(work())
+
+
+@READS
+def test_dno_r1_each_field_alone_stops_the_read(listed: bool) -> None:
+    async def work() -> None:
+        await each_field_alone_stops_the_read(DESKS["dnse"], await _signed_in(), listed=listed)
+
+    asyncio.run(work())
+
+
+def test_dno_r1_an_answer_that_is_no_order_does_not_fit() -> None:
+    async def work() -> None:
+        await an_answer_that_is_no_order_does_not_fit(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize(
+    ("cls", "listed"),
+    [(DnseSandbox, True), (DnseSandbox, False), (OnLive, True)],
+    ids=["sandbox-executions", "sandbox-detail", "live"],
+)
+def test_created_date_decides_only_where_checked(
+    cls: type[DnseSandbox],
+    listed: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The table; and as it is shipped, the time decides in no environment yet."""
+    assert base._TIME_DECIDES == frozenset()
+
+    async def work() -> None:
+        await the_time_decides_only_where_it_was_checked(
+            DESKS["dnse"], await _signed_in(cls), base, monkeypatch, caplog, listed=listed
+        )
+
+    asyncio.run(work())
+
+
+def test_live_time_never_stops_a_read(caplog: pytest.LogCaptureFixture) -> None:
+    async def work() -> None:
+        seat = await _signed_in(OnLive)
+        await a_live_time_never_stops_a_read(DESKS["dnse"], seat, base, caplog)
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize("cls", [DnseSandbox, OnLive], ids=["sandbox", "live"])
+def test_dno_r2_one_line_of_six_fields_for_one_read(
+    cls: type[DnseSandbox], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        seat = await _signed_in(cls)
+        await one_line_for_one_read(DESKS["dnse"], seat, base, monkeypatch, caplog)
+
+    asyncio.run(work())
+
+
+def test_find_order_has_an_upper_time_limit() -> None:
+    async def work() -> None:
+        await an_order_is_looked_for_5_minutes(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
 
 
 def test_r1_a_buy_of_100_at_25000_is_sent_in_whole_numbers() -> None:

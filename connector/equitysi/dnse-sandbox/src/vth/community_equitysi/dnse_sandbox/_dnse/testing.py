@@ -617,6 +617,9 @@ class DnseMock:
             id=int(row["id"]),
             symbol=row["symbol"],
             side=row["side"],
+            price=row["price"],
+            quantity=row["quantity"],
+            createdDate=row["createdDate"],
             reports=list(self._executions.get(order_id, [])),
         )
         return self._reply(200, body)

@@ -67,6 +67,8 @@ __all__ = [
     "OrderFill",
     "TradingSession",
     "amount",
+    "apart",
+    "created_times",
     "dec",
     "fill_id",
     "fills_cursor",
@@ -83,6 +85,7 @@ __all__ = [
     "parse_time",
     "position",
     "position_rows",
+    "require_same_order",
     "sign",
     "unlisted",
 ]
@@ -530,6 +533,69 @@ def order_state(
         updated_at=parse_time(row.get("modifiedDate") or row.get("createdDate")),
         reject_reason=reason,
     )
+
+
+def _text(row: dict[str, Any], name: str) -> str:
+    value = row.get(name)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"DNSE field '{name}' is not a text.")
+    return value
+
+
+def _number(row: dict[str, Any]) -> str:
+    """The order's number: the order book writes it as a number, another answer may as a text."""
+    value = row.get("id")
+    return str(value) if type(value) is int else _text(row, "id")
+
+
+#: What makes two answers describe one order, and how each of them is read (DNO-R1).
+_SAME_ORDER: tuple[tuple[str, Callable[[dict[str, Any]], Any]], ...] = (
+    ("number", _number),
+    ("symbol", lambda row: _text(row, "symbol")),
+    ("side", lambda row: order_side(row.get("side"))),
+    ("quantity", lambda row: amount(row, "quantity")),
+    ("price", lambda row: None if row.get("price") is None else amount(row, "price")),
+)
+
+
+def require_same_order(row: dict[str, Any], answer: Any) -> None:
+    """A ``ValueError`` unless ``answer`` describes the order of ``row``, a row of the order book.
+
+    Number, symbol, side, quantity and price are equal; amounts are compared as numbers. A price
+    that neither has is equal, one that only one of them has is not. A value that cannot be read
+    equals nothing. The message names what differs and never its value.
+    """
+    if not isinstance(answer, dict):
+        raise ValueError("the second one is not an order")
+    for name, read in _SAME_ORDER:
+        try:
+            same = read(row) == read(answer)
+        except ValueError:
+            same = False
+        if not same:
+            raise ValueError(f"the {name} differs")
+
+
+def created_times(row: dict[str, Any], answer: dict[str, Any]) -> tuple[datetime, datetime] | None:
+    """When the order was created by each answer, in DNSE's zone; ``None`` when one of them has no
+    ``createdDate`` that can be read."""
+    try:
+        first, second = (
+            parse_time(item.get("createdDate")).astimezone(_VENUE_ZONE) for item in (row, answer)
+        )
+    except (ValueError, OverflowError):
+        return None
+    return first, second
+
+
+def apart(first: datetime, second: datetime) -> str:
+    """How far two times of ``created_times`` are apart, in a word that names neither."""
+    difference = abs(first - second)
+    if difference < timedelta(minutes=1):
+        return "under_1m"
+    if difference < timedelta(hours=1):
+        return "under_1h"
+    return "same_day" if first.date() == second.date() else "other_day"
 
 
 def fill_id(venue_order_id: str, cumulative: Decimal) -> str:

@@ -71,6 +71,9 @@ connection and the answer to a sign-in names 100: the lower one counts, two for 
 | LSO-R9: without a valid trading token no order and no cancel is sent | `test_order_rules.py` |
 | LSO-R10: the fills of an order add up to what DNSE filled, each once, with and without the stream | `test_order_rules.py` |
 | LSO-R11: the only writes are one order, one cancel and the two sign-in calls | `test_order_rules.py` |
+| DNO-R1: both reads of an order describe the same one: number, symbol, side, quantity, price. Else the read is `VENUE_UNAVAILABLE`, nothing is stored and the cursor stays | `test_reads_describe_same_order` and `test_dno_r1_*` in `test_order_rules.py` |
+| DNO-R2: the creation time decides only in an environment where it was checked, and in none yet. Elsewhere a time that differs is logged and the read goes on | `test_created_date_decides_only_where_checked` and `test_live_time_never_stops_a_read` in `test_order_rules.py` |
+| DNO-R3: an order without a known answer is looked for from its send to 5 minutes after it, on DNSE's clock | `test_find_order_has_an_upper_time_limit` and `test_dno_r3_*` in `test_order_rules.py` |
 | a 404, a 429 and a 403 `OA-401` are named for what they are on every request | `test_requests.py` |
 | missing market data, an unknown list of holdings and an unreadable number are errors | `test_requests.py` |
 | an event starts a read and books no fill | `test_stream.py` |

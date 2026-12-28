@@ -202,6 +202,28 @@ From the sandbox guide:
 - Sandbox accounts, balances and loan packages are not the production ones, and neither side's keys
   work on the other.
 
+## The two reads of an order
+
+`fills_since` reads an order twice: its row in the order book, then its executions by its number or, where
+a sandbox lists none, its detail.
+
+- **Both describe the same order** (DNO-R1, `wire.require_same_order`): number, symbol, side, quantity
+  and price are equal. Amounts are compared as numbers, so `25000` and `25000.0` are equal. A price that
+  neither has is equal; one that only one of them has is not. A value that cannot be read, or a second
+  answer that is not an object, does not fit. The read then ends with `VENUE_UNAVAILABLE`, which names
+  what differs and says that nothing was stored and to read again. There is no page and the cursor stays.
+- **The creation time** (DNO-R2). `createdDate` of both is the same when the two are at most 1 second
+  apart. A larger difference ends the read in the same way only in the environments of `_TIME_DECIDES`
+  (`base.py`). It holds none yet. Elsewhere the read goes on and one line is logged. A `createdDate` that
+  one of the two does not have, or that cannot be read, is no difference.
+- **`LIVE` is never in `_TIME_DECIDES`**: nobody can check a live answer yet.
+- **The log line**, level warning, at most one for a read, in the local log only:
+  `event=dnse_created_date_differs connector=<id> environment=<sandbox|live> read=<executions|detail>
+  apart=<under_1m|under_1h|same_day|other_day> orders=<count>`. `read` and `apart` are those of the largest
+  difference, a day is one at DNSE (UTC+7), and `orders` counts the orders that differ. It has no other
+  field.
+- The field `metadata` of an answer is never logged or stored.
+
 ## Touch
 
 `quote()` reads `GET /price/{symbol}/quotes/latest?boardId=G1`: the pinned document's
@@ -444,8 +466,9 @@ the signature of every request it receives.
   client id. This holds on both environments.
 - **An order whose answer was lost** (`find_order`). It has no DNSE id here, so it is looked for by
   content in the order book: every page of it, NORMAL STOCK orders with the symbol, side, quantity and
-  price that were sent, `createdDate` not before the send, without the orders this home knows by DNSE's
-  id. One is the order, two or more are `ORDER_UNKNOWN`, reason `ambiguous`. An `orderType` that is not
+  price that were sent, `createdDate` from the send to 5 minutes after it on DNSE's clock (DNO-R3),
+  without the orders this home knows by DNSE's id. The measured clock difference, with the time of the
+  read in it, moves the 5 minutes later and never earlier. One is the order, two or more are `ORDER_UNKNOWN`, reason `ambiguous`. An `orderType` that is not
   known counts as LIMIT, as in every other read, because it proves no other order. The book lists the
   orders of today, and a day begins at 00:00 in UTC+7: an order sent before that is `day_over` without a
   request. Assumed, not documented: a new order is in the book within 90 s, and `createdDate` is the time

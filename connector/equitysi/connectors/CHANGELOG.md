@@ -13,6 +13,10 @@ package version follows Semantic Versioning.
 - When DNSE sends no `availableCash`, `totalCash` or `totalDebt`, or one that is not a number, reading
   the account is `VENUE_UNAVAILABLE` and names the field. A missing one showed zero before. A zero that
   DNSE sends stays zero.
+- The fills of DNSE are read only when the order book and the order's executions describe the same order:
+  number, symbol, side, quantity and price. Else the read is `VENUE_UNAVAILABLE`, nothing is stored and the
+  cursor stays. A creation time that differs is logged.
+- A DNSE order without a known answer is looked for from its send to 5 minutes after it, on DNSE's clock.
 - Every request of the five connectors is the same as in 0.2.2.
 
 ## 0.2.2
