@@ -626,6 +626,7 @@ __all__ += [
     "is_otp_not_registered",
     "is_rate_limited",
     "map_error",
+    "no_answer",
     "retry_after",
 ]
 
@@ -645,6 +646,12 @@ class Context(Enum):
     TRADING_TOKEN = "trading_token"  # noqa: S105 - a context name
     SUBMIT = "submit"
     CANCEL = "cancel"
+
+    @property
+    def orders(self) -> bool:
+        """Whether the request is an order or a cancel: without a clear answer its outcome is
+        unknown. Any other request orders nothing, whatever becomes of it."""
+        return self in (Context.SUBMIT, Context.CANCEL)
 
 
 def retry_after(headers: Any, now: datetime) -> float:
@@ -707,6 +714,26 @@ def _rate_limited(*, status: int, context: Context, where: str, retry: float) ->
     return RateLimited(text, retry_after=wait)
 
 
+def no_answer(*, context: Context, account: str, timed_out: bool) -> VenueUnavailable:
+    """The core error for a request that got no answer; ``account`` is ``<connector>:<name>``."""
+    if context.orders:
+        text = (
+            f"DNSE timed out for account '{account}'; the outcome is unknown. "
+            f"Reconcile at DNSE {RECONCILE_WITH}"
+            if timed_out
+            else f"DNSE could not be reached for account '{account}'; the outcome is unknown. "
+            f"Check the network, then reconcile at DNSE {RECONCILE_WITH}"
+        )
+    else:
+        text = f"DNSE could not be reached for account '{account}'" + (
+            ": no answer came in time. Nothing was ordered or cancelled by this request. Try again."
+            if timed_out
+            else ". Nothing was ordered or cancelled by this request. Check the network, then try "
+            "again."
+        )
+    return VenueUnavailable(text, retry_after=1.0)
+
+
 def map_error(
     *,
     status: int,
@@ -725,7 +752,7 @@ def map_error(
         return _rate_limited(status=status, context=context, where=where, retry=retry)
     if status >= 500 or code == _SYSTEM_ERROR:
         unavailable = f"DNSE is unavailable for {where} (HTTP {status}, {code or 'no code'})"
-        if context in (Context.SUBMIT, Context.CANCEL):
+        if context.orders:
             unavailable += f"; the outcome is unknown. Reconcile at DNSE {RECONCILE_WITH}"
         else:
             unavailable += ". Retry later."

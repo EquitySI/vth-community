@@ -17,12 +17,13 @@ import asyncio
 import hmac
 import json
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from email.utils import format_datetime, parsedate_to_datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 from urllib.parse import parse_qsl
 
 import httpx
@@ -33,11 +34,18 @@ from vector_trading.connectors.contract import (  # type: ignore[import-untyped,
     ConnectorContract,
     ContractTransport,
 )
+from vector_trading.connectors.errors import (  # type: ignore[import-untyped, unused-ignore]
+    ConnectorError,
+)
 from vector_trading.connectors.models import (  # type: ignore[import-untyped, unused-ignore]
     ConnectorConfig,
     Environment,
     Instrument,
+    OrderRequest,
     OrderStatus,
+    OrderType,
+    Side,
+    TimeInForce,
 )
 
 from .base import API_VERSION, CHALLENGE_TTL, DnseBase
@@ -51,11 +59,14 @@ __all__ = [
     "MARKER",
     "OTP_CODE",
     "TOKEN",
+    "BrokenLine",
     "ContractCase",
     "DnseMock",
     "MockClock",
+    "NoAnswerCase",
     "Recorded",
     "fixture",
+    "through_the_service_without_an_answer",
 ]
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -683,3 +694,299 @@ class ContractCase(ConnectorContract):  # type: ignore[misc, unused-ignore]
         connector = self.connector_class(config, http=http, clock=clock)
         mock.attach(connector)
         return cast("Connector", connector)
+
+
+# ------------------------------------------------------------------ DNSE cannot be reached
+
+_NUMBER = r"/accounts/[^/]+"
+#: The two requests whose outcome nobody knows when no answer comes, by what is on the wire.
+SENT: tuple[tuple[str, str], ...] = (
+    ("POST", rf"{_NUMBER}/orders"),
+    ("DELETE", rf"{_NUMBER}/orders/[^/]+"),
+)
+#: Every other request of the shared flow: the sign-in and the reads.
+UNSENT: tuple[tuple[str, str], ...] = (
+    ("GET", "/accounts"),
+    ("POST", "/registration/send-email-otp"),
+    ("POST", "/registration/trading-token"),
+    ("GET", rf"{_NUMBER}/balances"),
+    ("GET", rf"{_NUMBER}/positions"),
+    ("GET", rf"{_NUMBER}/ppse"),
+    ("GET", rf"{_NUMBER}/loan-packages"),
+    ("GET", rf"{_NUMBER}/orders"),
+    ("GET", rf"{_NUMBER}/orders/[^/]+"),
+    ("GET", rf"{_NUMBER}/executions/[^/]+"),
+    ("GET", "/market/instruments"),
+    ("GET", r"/price/[^/]+/secdef"),
+    ("GET", r"/price/[^/]+/quotes/latest"),
+)
+TIME_LIMITS = (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)
+NO_NETWORK = (httpx.ConnectError, httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError)
+NO_ANSWER: tuple[type[httpx.TransportError], ...] = (*TIME_LIMITS, *NO_NETWORK)
+
+#: BUY 100 ACB, inside the recorded price band.
+_ORDER = OrderRequest(
+    "new", "ACB", Side.BUY, OrderType.LIMIT, Decimal(100), Decimal(1_000_000), TimeInForce.DAY
+)
+_RECONCILE = "with open_orders and fills_since before using a new id."
+
+
+def words(
+    method: str, path: str, error: type[httpx.TransportError], account: str
+) -> tuple[bool, str]:
+    """Whether the request is an order or a cancel, and all that the user is told about it."""
+    late = issubclass(error, httpx.TimeoutException)
+    if any(method == verb and re.fullmatch(pattern, path) for verb, pattern in SENT):
+        if late:
+            return True, (
+                f"DNSE timed out for account '{account}'; the outcome is unknown. "
+                f"Reconcile at DNSE {_RECONCILE}"
+            )
+        return True, (
+            f"DNSE could not be reached for account '{account}'; the outcome is unknown. "
+            f"Check the network, then reconcile at DNSE {_RECONCILE}"
+        )
+    if late:
+        return False, (
+            f"DNSE could not be reached for account '{account}': no answer came in time. "
+            "Nothing was ordered or cancelled by this request. Try again."
+        )
+    return False, (
+        f"DNSE could not be reached for account '{account}'. "
+        "Nothing was ordered or cancelled by this request. Check the network, then try again."
+    )
+
+
+class BrokenLine:
+    """The stand-in ``mock`` behind a line that breaks at one request, which never arrives."""
+
+    def __init__(self, mock: DnseMock) -> None:
+        self.mock = mock
+        self.tape: list[tuple[str, str]] = []
+        self._at: int | None = None
+        self._error: type[httpx.TransportError] = httpx.ConnectError
+
+    def restart(
+        self, at: int | None = None, error: type[httpx.TransportError] | None = None
+    ) -> None:
+        """Count from here; the request ``at`` (0 is the next one) ends with ``error``."""
+        self.tape.clear()
+        self._at, self._error = at, error or self._error
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.tape.append((request.method, request.url.path))
+        if len(self.tape) - 1 == self._at:
+            raise self._error("no answer", request=request)
+        return self.mock.handler(request)
+
+    def sent(self) -> int:
+        """How many orders and cancels went out since the last ``restart``."""
+        return sum(words(*request, httpx.ConnectError, "")[0] for request in self.tape)
+
+
+async def _ended(call: Awaitable[Any]) -> tuple[str, Any]:
+    """``ok`` and the result, or the code of the connector's error and the error."""
+    try:
+        return "ok", await call
+    except ConnectorError as error:
+        return error.code, error
+
+
+def _said_right(
+    line: BrokenLine, ended: tuple[str, Any], error: type[httpx.TransportError], account: str
+) -> bool:
+    """Check the answer to the request that got none; whether it was an order or a cancel."""
+    code, result = ended
+    sent, text = words(*line.tape[-1], error, account)
+    assert (code, str(result)) == ("VENUE_UNAVAILABLE", text), line.tape
+    assert result.details["retry_after"] == 1.0
+    return sent
+
+
+@dataclass(frozen=True)
+class _Call:
+    """One call of the connector: the sign-in steps before it, and the call."""
+
+    steps: int
+    make: Callable[[Any], Awaitable[Any]]
+
+
+_CODE = {"otp_type": "email_otp", "passcode": OTP_CODE}
+_CALLS: dict[str, _Call] = {
+    "sign-in, the key": _Call(0, lambda c: c.auth({"api_key": API_KEY, "api_secret": API_SECRET})),
+    "sign-in, the email": _Call(1, lambda c: c.auth({"otp_type": "email_otp"})),
+    "sign-in, the code": _Call(1, lambda c: c.auth(dict(_CODE))),
+    "instruments": _Call(2, lambda c: c.instruments()),
+    "instrument": _Call(2, lambda c: c.instrument("ACB")),
+    "constraints": _Call(2, lambda c: c.constraints("ACB")),
+    "quote": _Call(2, lambda c: c.quote("ACB")),
+    "market_gap": _Call(2, lambda c: c.market_gap("ACB")),
+    "account": _Call(2, lambda c: c.account()),
+    "open_orders": _Call(2, lambda c: c.open_orders()),
+    "fills_since": _Call(2, lambda c: c.fills_since(None)),
+    "find_order": _Call(2, lambda c: c.find_order(_ORDER, c.now())),
+    "submit": _Call(2, lambda c: c.submit(_ORDER)),
+    "cancel": _Call(2, lambda c: c.cancel("open")),
+}
+
+
+class NoAnswerCase:
+    """DNSE cannot be reached: only an order or a cancel that was sent has an unknown outcome.
+
+    Each request of each call fails once with each error. A subclass names the connector; it may
+    leave out of ``requests`` what its connector never sends.
+    """
+
+    connector_class: ClassVar[type[Any]]
+    environment: ClassVar[Environment] = Environment.SANDBOX
+    requests: ClassVar[tuple[tuple[str, str], ...]] = (*UNSENT, *SENT)
+
+    @property
+    def _account(self) -> str:
+        return f"{self.connector_class.id}:main"
+
+    def _connector(self, line: BrokenLine) -> Any:
+        config = ConnectorConfig(
+            connector_id=self.connector_class.id,
+            account="main",
+            environment=self.environment,
+            fields={"api_key": API_KEY, "api_secret": API_SECRET},
+        )
+        http = httpx.AsyncClient(
+            base_url=self.connector_class.base_urls[self.environment],
+            transport=httpx.MockTransport(line.handler),
+        )
+        return self.connector_class(config, http=http, clock=line.mock.clock)
+
+    async def _before(self, steps: int, *, as_seen: bool, later: bool) -> tuple[Any, BrokenLine]:
+        """A connector after ``steps`` of the sign-in, at a DNSE with an open and a filled order.
+        With ``later`` it is one of a new process, which has the stored session only."""
+        line = BrokenLine(DnseMock(as_seen=as_seen))
+        body = {"symbol": "ACB", "side": "NB", "orderType": "LO", "price": 1_000_000}
+        for _ in range(2):
+            line.mock._create_order({**body, "quantity": 100, "loanPackageId": 1})
+        line.mock.fill("1002")
+        connector = self._connector(line)
+        await connector.connect()
+        for inputs in ({"api_key": API_KEY, "api_secret": API_SECRET}, dict(_CODE))[:steps]:
+            await connector.auth(inputs)
+        stored = connector.export_session() if later else None
+        if stored is not None:
+            connector = self._connector(line)
+            await connector.connect()
+            assert connector.restore_session(*stored)
+        connector.remember_orders({"open": ("1001", _ORDER)})
+        return connector, line
+
+    @pytest.mark.parametrize("error", NO_ANSWER, ids=lambda error: error.__name__)
+    def test_only_a_sent_order_or_cancel_has_an_unknown_outcome(
+        self, error: type[httpx.TransportError]
+    ) -> None:
+        """After any other request the same call works, and orders or cancels once."""
+        failed: set[tuple[str, str]] = set()
+
+        async def one(call: _Call, how: dict[str, bool]) -> None:
+            connector, line = await self._before(call.steps, **how)
+            line.restart()
+            good, _ = await _ended(call.make(connector))
+            requests, sent = list(line.tape), line.sent()
+            for at, request in enumerate(requests):
+                connector, line = await self._before(call.steps, **how)
+                line.restart(at, error)
+                ended = await _ended(call.make(connector))
+                assert line.tape == requests[: at + 1]  # nothing is sent again and nothing after it
+                failed.add(request)
+                if _said_right(line, ended, error, self._account):
+                    continue
+                line.restart()
+                assert ((await _ended(call.make(connector)))[0], line.sent()) == (good, sent)
+
+        async def work() -> None:
+            for as_seen in (False, True) if self.environment is Environment.SANDBOX else (False,):
+                for later in (False, True):
+                    for call in _CALLS.values():
+                        await one(call, {"as_seen": as_seen, "later": later})
+
+        asyncio.run(work())
+        for method, pattern in self.requests:
+            assert any(m == method and re.fullmatch(pattern, p) for m, p in failed), pattern
+
+    @pytest.mark.parametrize("error", NO_ANSWER, ids=lambda error: error.__name__)
+    def test_the_doctor_speaks_of_no_unknown_outcome(
+        self, error: type[httpx.TransportError]
+    ) -> None:
+        async def work() -> str:
+            connector, line = await self._before(2, as_seen=False, later=False)
+            line.restart(0, error)
+            checks = await connector.doctor()
+            assert line.tape == [("GET", "/accounts")]
+            return " ".join(f"{check.detail} {check.fix}" for check in checks)
+
+        said = asyncio.run(work())
+        assert "GET /accounts failed: VENUE_UNAVAILABLE" in said
+        assert not re.search("unknown|reconcile|new id", said, re.IGNORECASE)
+
+
+async def through_the_service_without_an_answer(
+    new_home: Callable[[], tuple[BrokenLine, Any]],
+    add: Callable[[Any], None],
+    steps: Sequence[dict[str, str] | None],
+    enable: Callable[[Any], None],
+    target: str,
+    order: OrderRequest,
+    error: type[httpx.TransportError],
+) -> None:
+    """The same through the service that every vth command uses: a sign-in, a plan, an order and a
+    cancel, each request of each failing once, in a new home. ``steps`` are the inputs of the sign-in. An id that the core reserved for an
+    order stays used, whatever the text says, and no order goes out twice."""
+    name = order.client_order_id
+
+    async def sign_in(service: Any, first: int = 0) -> None:
+        for inputs in steps[first:]:
+            await service.auth(target, inputs)
+
+    async def ready(service: Any) -> None:
+        await sign_in(service)
+        enable(service)
+
+    async def nothing(_service: Any) -> None:
+        return None
+
+    async def with_an_order(service: Any) -> None:
+        await ready(service)
+        await service.submit(target, order, dry_run=False)
+
+    calls: dict[str, tuple[Callable[[Any], Awaitable[None]], Callable[[Any], Awaitable[Any]]]] = {
+        "sign-in": (nothing, sign_in),
+        "plan": (ready, lambda service: service.submit(target, order, dry_run=True)),
+        "order": (ready, lambda service: service.submit(target, order, dry_run=False)),
+        "cancel": (with_an_order, lambda service: service.cancel(target, name)),
+    }
+    for what, (before, call) in calls.items():
+        at, count, sent = 0, 1, 0
+        while at < count:
+            line, process = new_home()
+            async with process as service:
+                add(service)
+                await before(service)
+                if at == 0:  # how many requests the call makes, in a home of its own
+                    counted, other = new_home()
+                    async with other as whole:
+                        add(whole)
+                        await before(whole)
+                        counted.restart()
+                        assert (await _ended(call(whole)))[0] == "ok", what
+                    count, sent = len(counted.tape), counted.sent()
+                    assert (count > 0, sent) == (True, int(what in ("order", "cancel"))), what
+                line.restart(at, error)
+                unknown = _said_right(line, await _ended(call(service)), error, target)
+                assert unknown is (at == count - 1 and sent == 1), (what, at)
+                reserved = name in service.send_journal(target).read()
+                assert not (reserved and what in ("sign-in", "plan"))
+                line.restart()
+                again = "ORDER_UNKNOWN" if what == "order" and reserved else "ok"
+                # Each step of the sign-in is one request, and only the step that failed is repeated.
+                repeat = sign_in(service, at) if what == "sign-in" else call(service)
+                assert (await _ended(repeat))[0] == again, (what, at)
+                assert line.sent() == (0 if again != "ok" else sent), (what, at)
+            at += 1

@@ -91,6 +91,7 @@ from .wire import (
     is_otp_not_registered,
     is_rate_limited,
     map_error,
+    no_answer,
     parse_cursor,
     retry_after,
     sign,
@@ -355,17 +356,11 @@ class DnseBase(VenueBase):
             )
             self.require_sandbox_host(request)
             response = await client.send(request, follow_redirects=False)
-        except httpx.TimeoutException:
-            raise VenueUnavailable(
-                f"DNSE timed out for account '{self._account_key}'; the outcome is unknown. "
-                f"Reconcile at DNSE {RECONCILE_WITH}",
-                retry_after=1.0,
-            ) from None
-        except httpx.TransportError:
-            raise VenueUnavailable(
-                f"DNSE could not be reached for account '{self._account_key}'; the outcome is "
-                f"unknown. Check the network, then reconcile at DNSE {RECONCILE_WITH}",
-                retry_after=1.0,
+        except httpx.TransportError as failure:
+            raise no_answer(
+                context=context,
+                account=self._account_key,
+                timed_out=isinstance(failure, httpx.TimeoutException),
             ) from None
         self._note_clock(response, now)
         payload: Any = None
