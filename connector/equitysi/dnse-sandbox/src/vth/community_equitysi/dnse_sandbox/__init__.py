@@ -29,7 +29,7 @@ class DnseSandbox(DnseBase):
 
     id: ClassVar[str] = "dnse-sandbox"
     name: ClassVar[str] = "DNSE OpenAPI (sandbox)"
-    version: ClassVar[str] = "2.0.1"
+    version: ClassVar[str] = "2.0.2"
     description: ClassVar[str] = (
         "DNSE OpenAPI cash equities (HOSE, HNX, UPCoM): HMAC-signed requests, then an email or "
         "Smart OTP that mints the 8-hour trading token."

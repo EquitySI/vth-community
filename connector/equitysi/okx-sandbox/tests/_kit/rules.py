@@ -1,5 +1,5 @@
 """The rules SPL-R1 to SPL-R8 and RED-R1 on one connector class, each with its allowed and its
-refused case.
+refused case, and the two checks of REMB-R1, which the tests of the DNSE connectors call.
 
 A plugin's ``tests/test_rules.py`` subclasses ``Rules`` once for each connector it has. A property runs
 ``CASES`` drawn cases from a fixed seed; a failure names the case. SPL-R9, the copies, is
@@ -12,7 +12,7 @@ import importlib
 import json
 import random
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -27,7 +27,7 @@ from vector_trading.connectors.errors import (
     RateLimited,
     UnknownOrderState,
 )
-from vector_trading.connectors.models import Environment, OrderRequest, OrderStatus
+from vector_trading.connectors.models import Environment, OrderRequest, OrderStatus, Side
 from vector_trading.connectors.service import ConnectorService
 
 from .demo_only import DemoOnly
@@ -110,6 +110,121 @@ async def reduce_only_is_journaled(
     said = await service.submit(target, desk.order("plain"), dry_run=False)
     assert said["ack"]["duplicate"] is False
     assert orders() == 1
+
+
+def now_holds(mock: Any, desk: Desk, number: str, order: OrderRequest) -> None:
+    """From now on DNSE's order ``number`` is ``order``: open, and nothing of it is filled."""
+    assert order.limit_price is not None
+    mock._orders[number].update(
+        symbol=order.symbol, side=desk.words[order.side is Side.SELL], price=int(order.limit_price),
+        quantity=int(order.qty), leaveQuantity=int(order.qty), orderStatus="New", fillQuantity=0,
+        averagePrice=0, canceledQuantity=0,
+    )  # fmt: skip
+    mock._executions.pop(number, None)
+
+
+def _another(desk: Desk, rng: random.Random, order: OrderRequest) -> OrderRequest:
+    """``order`` with one to four of symbol, side, quantity and price changed."""
+    changed, more = 1 + int(rng.random() * 15), 1 + int(rng.random() * 9)
+    assert order.limit_price is not None
+    return replace(
+        order,
+        symbol="HPG" if changed & 1 else order.symbol,
+        side=(Side.SELL if order.side is Side.BUY else Side.BUY) if changed & 2 else order.side,
+        qty=order.qty + desk.step * more if changed & 4 else order.qty,
+        limit_price=order.limit_price + desk.tick * more if changed & 8 else order.limit_price,
+    )
+
+
+async def only_the_order_that_was_sent(
+    desk: Desk, signed_in: Callable[..., Coroutine[Any, Any, Seat]], *, later: bool
+) -> None:
+    """REMB-R1: 1,000 drawn orders, in the process that sent them or, with ``later``, each in a new
+    one that has the home's audit. While DNSE's number holds an order of another symbol, side,
+    quantity or price: ``ORDER_UNKNOWN``, no cancel request, and its fill has DNSE's own name. While
+    it holds the order that was sent: the fill has our id and one cancel request goes out. No read
+    and no cancel makes an order request."""
+    rng = random.Random(SEED)
+    for case in range(CASES):
+        if case % 50 == 0:
+            first = await signed_in()
+        order = desk.draw(rng, f"case{case}")
+        number = str((await first.connector.submit(order)).venue_order_id)
+        seat, sent = first, len(first.orders)
+        if later:
+            seat = await signed_in(mock=first.mock)
+            seat.connector.remember_orders({order.client_order_id: (number, order)})
+        for held, name, wanted in (
+            (_another(desk, rng, order), f"dnse-{number}", ("ORDER_UNKNOWN", 0)),
+            (order, order.client_order_id, ("ok", 1)),
+        ):
+            now_holds(seat.mock, desk, number, held)
+            seat.fill_part(held, number, desk.step)
+            (fill,) = (await seat.connector.fills_since(None)).fills
+            before = len(seat.cancels)
+            ended, _ = await outcome(seat.connector.cancel(order.client_order_id))
+            assert (fill.client_order_id, fill.symbol) == (name, held.symbol), (order, held)
+            assert (ended, len(seat.cancels) - before) == wanted, (order, held)
+        assert (len(first.orders), later and len(seat.orders)) == (sent, 0), order
+        first.mock._orders.clear()
+        first.mock._executions.clear()
+
+
+async def _two_orders_and_one_number_changes_hands(
+    desk: Desk, service: ConnectorService, target: str, mock: Any
+) -> None:
+    """``c-1`` and ``c-2``, each BUY 100 ACB at 25,000. Then the number of ``c-1`` holds 300 HPG at
+    26,000. Each has a fill and is still open."""
+    orders = [desk.order("c-1"), desk.order("c-2")]
+    numbers = []
+    for order in orders:
+        said = await service.submit(target, order, dry_run=False)
+        numbers.append(said["ack"]["venue_order_id"])
+    held = replace(orders[0], symbol="HPG", qty=Decimal(300), limit_price=Decimal(26000))
+    now_holds(mock, desk, numbers[0], held)
+    for number in numbers:
+        mock.fill(number)
+        mock._orders[number]["orderStatus"] = "PartiallyFilled"
+
+
+async def through_the_service_only_the_order_that_was_sent(
+    desk: Desk,
+    serve: Callable[[], ConnectorService],
+    prepare: Callable[[ConnectorService], Coroutine[Any, Any, Any]],
+    sign_in: Callable[[ConnectorService], Coroutine[Any, Any, Any]],
+    target: str,
+    mock: Any,
+    asked: Callable[[tuple[str, str]], int],
+    *,
+    later: bool,
+) -> None:
+    """REMB-R1 through the service that every vth command uses, in one process or, with ``later``,
+    with a new one after the send. ``c-1``, whose number changed hands: ``ORDER_UNKNOWN``, 0 cancel
+    requests, 0 fills of it in the journal. ``c-2``, still ours: its fill, and 1 cancel request."""
+
+    async def use(service: ConnectorService) -> None:
+        page = await service.fills(target)
+        with pytest.raises(UnknownOrderState) as unknown:
+            await service.cancel(target, "c-1")
+        assert unknown.value.code == "ORDER_UNKNOWN"
+        assert asked(desk.cancel) == 0
+        kept, unreadable = service.fill_journal(target).read()
+        assert unreadable == 0
+        for fills in (page["fills"], kept):
+            assert [f["symbol"] for f in fills if f["client_order_id"] == "c-1"] == []
+            assert [f["symbol"] for f in fills if f["client_order_id"] == "c-2"] == [desk.symbol]
+        assert (await service.cancel(target, "c-2"))["canceled"] is True
+        assert (asked(desk.cancel), asked(desk.create)) == (1, 2)
+
+    async with serve() as service:
+        await prepare(service)
+        await _two_orders_and_one_number_changes_hands(desk, service, target, mock)
+        if not later:
+            await use(service)
+    if later:
+        async with serve() as service:
+            await sign_in(service)
+            await use(service)
 
 
 class Rules(DemoOnly):

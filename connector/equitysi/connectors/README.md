@@ -10,6 +10,9 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Plugins page: the Connectors package installed from git with its five live connectors"}
   - {file: assets/shot-2.webp, alt: "Add account with the live Binance connector chosen: real money, API key and secret"}
 changelog:
+  "0.2.2": |-
+    DNSE cancels an order, and shows a fill under your order id, only when the order at DNSE is the one
+    you sent: the same symbol, side, size and price. Every request is the same as in 0.2.1.
   "0.2.1": |-
     DNSE refuses an order that is marked reduce-only, before anything is sent, as Binance, OKX and
     Bybit do: DNSE has no such order.

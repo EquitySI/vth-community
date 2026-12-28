@@ -3,7 +3,8 @@
 LIV-R1 the requests are those of 0.1.2, LIV-R2 ``enable`` and the cap, LIV-R3 live hosts and no demo
 mark, LIV-R4 one order request for one ``submit``, LIV-R6 only the client that the core passes.
 RED-R1 of FINAL-5519: a reduce-only order is refused before any request (SSI names it with a code of
-its own, in its own suite).
+its own, in its own suite). REMB-R1 of FINAL-5523, for DNSE, whose own number is the only link to an
+order: a cancel goes out, and a fill has our id, only while that number holds the order that was sent.
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """
@@ -23,19 +24,22 @@ from typing import Any
 import httpx
 import pytest
 import ssi_walk
-from _kit.desk import fields_of
+from _kit.desk import Seat, fields_of
 from _kit.record import document, record
 from _kit.rules import (
     Rules,
     as_it_was_saved,
+    only_the_order_that_was_sent,
     reduce_only_is_journaled,
     reduce_only_is_refused,
+    through_the_service_only_the_order_that_was_sent,
 )
 from bench import BENCHES, SAVED, Bench, SsiWithOptions, watched
 from vector_trading.connectors import demo_guard
 from vector_trading.connectors.demo_guard import ClientRule
 from vector_trading.connectors.errors import ConnectorError, UnknownOrderState
 from vector_trading.connectors.models import ConnectorConfig, Environment
+from vector_trading.connectors.service import ConnectorService
 
 import vector_trading_connectors
 from vector_trading_connectors._okx.wire import MARKERS as OKX_MARK
@@ -543,3 +547,54 @@ def test_red_r1_through_the_service_the_journal_shows_the_refusal(
             await reduce_only_is_journaled(bench.desk, service, bench.target, orders)
 
     asyncio.run(work())
+
+
+# --------------------------------------------------------------------- REMB-R1
+
+PROCESSES = pytest.mark.parametrize("later", [False, True], ids=["same process", "new process"])
+
+
+@PROCESSES
+def test_remb_r1_only_the_order_that_was_sent_is_cancelled_and_named(later: bool) -> None:
+    bench = BENCHES["dnse"]
+    assert bench.testing is not None
+
+    async def signed_in(mock: Any = None) -> Seat:
+        live = Environment.LIVE
+        seat = Seat(bench.desk, bench.cls, bench.testing, mock=mock, environment=live)
+        await seat.sign_in()
+        return seat
+
+    asyncio.run(only_the_order_that_was_sent(bench.desk, signed_in, later=later))
+
+
+@PROCESSES
+def test_remb_r1_through_the_service_no_cancel_and_no_fill_of_another_order(
+    tmp_path: Path, later: bool
+) -> None:
+    bench, tape = BENCHES["dnse"], []
+    desk, mock = bench.desk, bench.mock()
+    caps = {"max_order_value": desk.price * desk.qty, "caps_currency": desk.currency}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        tape.append(request)
+        response: httpx.Response = mock.handler(request)
+        return response
+
+    async def prepare(service: ConnectorService) -> None:
+        service.add_account(bench.target, environment="LIVE", **caps)
+        await bench.sign_in(service)
+        service.enable_live(bench.target, **caps)
+
+    asyncio.run(
+        through_the_service_only_the_order_that_was_sent(
+            desk,
+            lambda: bench.serve(tmp_path, mock, answer),
+            prepare,
+            bench.sign_in,
+            bench.target,
+            mock,
+            lambda rule: len([request for request in tape if desk.matches(rule, request)]),
+            later=later,
+        )
+    )
