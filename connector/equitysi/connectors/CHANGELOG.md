@@ -3,6 +3,15 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.2.2
+
+### Fixed
+
+- DNSE cancels an order, and gives a fill your order id, only when the order at DNSE has the symbol,
+  side, quantity and price that were sent, in every process of vth. Else the cancel is `ORDER_UNKNOWN`
+  and nothing is cancelled.
+- Every request of the five connectors is the same as in 0.2.1.
+
 ## 0.2.1
 
 ### Fixed
