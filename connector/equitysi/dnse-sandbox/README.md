@@ -7,7 +7,7 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 former_names: [dnse, equitysi-dnse]
 changelog:
-  "2.0.3": "When DNSE cannot be reached, a sign-in, a read and an order plan say that they ordered nothing and that you can try again. Only an order or a cancel that was sent says that its outcome is unknown."
+  "2.0.3": "When DNSE cannot be reached, a sign-in, a read and an order plan say that they ordered nothing and that you can try again. Only an order or a cancel that was sent says that its outcome is unknown. When DNSE does not send the cash or the debt of an account, reading the account is an error that names the field, and no longer shows zero."
   "2.0.2": "An order is cancelled, and a fill is shown under your order id, only when the order at DNSE is the one you sent: the same symbol, side, size and price."
   "2.0.1": "An order that is marked reduce-only is refused before anything is sent, because DNSE has no such order."
   "2.0.0": "The connector `dnse-sandbox` that came with vth, with the same id, requests and accounts. It places orders in the DNSE sandbox."

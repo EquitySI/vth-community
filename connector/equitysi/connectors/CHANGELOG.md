@@ -10,6 +10,9 @@ package version follows Semantic Versioning.
 - When DNSE cannot be reached, a sign-in, a read and an order plan say that this request ordered
   nothing and to try again. Only an order or a cancel that was sent says that its outcome is unknown,
   in the words of 0.2.2. The error code stays `VENUE_UNAVAILABLE`.
+- When DNSE sends no `availableCash`, `totalCash` or `totalDebt`, or one that is not a number, reading
+  the account is `VENUE_UNAVAILABLE` and names the field. A missing one showed zero before. A zero that
+  DNSE sends stays zero.
 - Every request of the five connectors is the same as in 0.2.2.
 
 ## 0.2.2
