@@ -34,9 +34,6 @@ from vector_trading.connectors.contract import (  # type: ignore[import-untyped,
     ConnectorContract,
     ContractTransport,
 )
-from vector_trading.connectors.errors import (  # type: ignore[import-untyped, unused-ignore]
-    ConnectorError,
-)
 from vector_trading.connectors.models import (  # type: ignore[import-untyped, unused-ignore]
     ConnectorConfig,
     Environment,
@@ -785,11 +782,11 @@ class BrokenLine:
 
 
 async def _ended(call: Awaitable[Any]) -> tuple[str, Any]:
-    """``ok`` and the result, or the code of the connector's error and the error."""
+    """``ok`` and the result, or the error with its code; one without a code gives its class."""
     try:
         return "ok", await call
-    except ConnectorError as error:
-        return error.code, error
+    except Exception as error:
+        return getattr(error, "code", type(error).__name__), error
 
 
 def _said_right(
@@ -937,8 +934,9 @@ async def through_the_service_without_an_answer(
     error: type[httpx.TransportError],
 ) -> None:
     """The same through the service that every vth command uses: a sign-in, a plan, an order and a
-    cancel, each request of each failing once, in a new home. ``steps`` are the inputs of the sign-in. An id that the core reserved for an
-    order stays used, whatever the text says, and no order goes out twice."""
+    cancel, each request of each failing once, in a new home. ``steps`` are the inputs of the
+    sign-in. An id that the core reserved for an order stays used, whatever the text says, and no
+    order goes out twice."""
     name = order.client_order_id
 
     async def sign_in(service: Any, first: int = 0) -> None:
@@ -985,7 +983,7 @@ async def through_the_service_without_an_answer(
                 assert not (reserved and what in ("sign-in", "plan"))
                 line.restart()
                 again = "ORDER_UNKNOWN" if what == "order" and reserved else "ok"
-                # Each step of the sign-in is one request, and only the step that failed is repeated.
+                # A step of the sign-in is one request; only the step that failed is repeated.
                 repeat = sign_in(service, at) if what == "sign-in" else call(service)
                 assert (await _ended(repeat))[0] == again, (what, at)
                 assert line.sent() == (0 if again != "ok" else sent), (what, at)
