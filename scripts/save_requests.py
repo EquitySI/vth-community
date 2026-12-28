@@ -1,25 +1,25 @@
-"""Save or check every request the core's demo connector classes make (SPL-R1).
+"""Check every request the demo connectors make against the saved ones (SPL-R1).
 
-    python scripts/save_requests.py            # write shared/<venue>/fixtures/requests.json
-    python scripts/save_requests.py --check    # compare the saved files with the core's classes
+    python scripts/save_requests.py --check    # compare shared/<venue>/fixtures/requests.json
 
-Before the venue code left the core, this wrote what each of its classes sends: method, URL, headers
-and body of every request of one walk (`shared/kit/record.py`), and the digest of the requests of
-1,000 drawn orders. The clock and the nonces are fixed, the keys are made up, and the venues are the
-recorded stand-ins of the core: nothing is sent. The test of each plugin compares its own requests
-with the saved file.
+The saved files say what the core's own demo classes sent before the venue code left the core:
+method, URL, headers and body of every request of one walk (`shared/kit/record.py`), and the digest
+of the requests of 1,000 drawn orders. `--check` walks the classes of the demo connectors of this
+repository (`CLASSES`) and compares. The clock and the nonces are fixed, the keys are made up, and
+the venues are the recorded stand-ins of `shared/<venue>/testing.py`: nothing is sent, and nothing
+of a venue is taken from the core.
 
-A saved file is not made again from the plugins: it says what the core did. `--check` needs a core
-that still has the classes; when the core at CORE_REVISION has them no more it says so and exits 2.
+The saved files are never written again: the classes that they were made from are gone.
 
 Other classes are saved into a folder of their own:
 
     python scripts/save_requests.py --venue okx --class <module>:<Class> --out <folder>
 
-writes or checks `<folder>/<connector id>.json`; the class's own environment is used, and the
-stand-in is `shared/<venue>/testing.py`.
+writes `<folder>/<connector id>.json`, and compares it with `--check`; the class's own environment
+is used.
 
-Exit 0 when every file is written or equal, 1 when one differs, 2 when a class cannot be read.
+Exit 0 when every file is written or equal, 1 when one differs, 2 when a class cannot be read or the
+saved files would be written.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ import importlib
 import json
 import sys
 from pathlib import Path
-from types import ModuleType
 from typing import Any, Final
 
 from entries import ROOT
@@ -39,13 +38,15 @@ sys.path.insert(0, str(ROOT))
 from shared.kit.desk import DESKS  # noqa: E402
 from shared.kit.record import SCHEMA, record  # noqa: E402
 
-VENUES: Final = "vector_trading.connectors.venues"
-#: The core's demo classes by venue, each `<module>:<class>` below the core's venues.
+#: The demo connectors of each venue: the folder of the entry and `<module>:<class>` in its `src/`.
 CLASSES: Final = {
-    "binance": ("binance.demo:BinanceDemo", "binance.sandbox:BinanceSandbox"),
-    "bybit": ("bybit.sandbox:BybitSandbox",),
-    "dnse": ("dnse.sandbox:DnseSandbox",),
-    "okx": ("okx.sandbox:OkxSandbox",),
+    "binance": (
+        ("binance-demo", "vth.community_equitysi.binance_demo.demo:BinanceDemo"),
+        ("binance-demo", "vth.community_equitysi.binance_demo.sandbox:BinanceSandbox"),
+    ),
+    "bybit": (("bybit-sandbox", "vth.community_equitysi.bybit_sandbox:BybitSandbox"),),
+    "dnse": (("dnse-sandbox", "vth.community_equitysi.dnse_sandbox:DnseSandbox"),),
+    "okx": (("okx-sandbox", "vth.community_equitysi.okx_sandbox:OkxSandbox"),),
 }
 
 
@@ -55,8 +56,22 @@ def load(name: str) -> type[Any]:
     return found
 
 
-def saved(venue: str, classes: list[type[Any]], testing: ModuleType) -> str:
+def demos(venue: str) -> list[type[Any]]:
+    """The demo classes of ``venue`` in this repository, as the saved walk has them."""
+    from shared.kit.rules import as_it_was_saved
+
+    found = []
+    for entry, name in CLASSES[venue]:
+        source = ROOT / "connector" / "equitysi" / entry / "src"
+        if str(source) not in sys.path:
+            sys.path.insert(0, str(source))
+        found.append(as_it_was_saved(DESKS[venue], load(name)))
+    return found
+
+
+def saved(venue: str, classes: list[type[Any]]) -> str:
     """The text of one file: the walks of ``classes`` by connector id."""
+    testing = importlib.import_module(f"shared.{venue}.testing")
     walks = {
         cls.id: record(DESKS[venue], cls, testing, cls.capabilities.environments[0])
         for cls in classes
@@ -69,15 +84,10 @@ def wanted(args: argparse.Namespace) -> dict[Path, str]:
     """Each file and the text it must have."""
     if args.class_ is not None:
         cls = load(args.class_)
-        testing = importlib.import_module(f"shared.{args.venue}.testing")
-        return {args.out / f"{cls.id}.json": saved(args.venue, [cls], testing)}
+        return {args.out / f"{cls.id}.json": saved(args.venue, [cls])}
     return {
-        ROOT / "shared" / venue / "fixtures" / "requests.json": saved(
-            venue,
-            [load(f"{VENUES}.{name}") for name in names],
-            importlib.import_module(f"{VENUES}.{venue}.testing"),
-        )
-        for venue, names in CLASSES.items()
+        ROOT / "shared" / venue / "fixtures" / "requests.json": saved(venue, demos(venue))
+        for venue in CLASSES
     }
 
 
@@ -90,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if len({args.venue is None, args.class_ is None, args.out is None}) != 1:
         parser.error("--venue, --class and --out go together.")
+    if args.class_ is None and not args.check:
+        parser.error("the saved files are never written again: use --check, or --class with --out.")
     try:
         files = wanted(args)
     except (ImportError, AttributeError) as exc:
