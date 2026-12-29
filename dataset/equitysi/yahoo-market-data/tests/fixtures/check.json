@@ -1,0 +1,71 @@
+{
+ "request": {
+  "market": "global",
+  "symbols": [
+   "AAPL"
+  ],
+  "interval": "1d",
+  "start": "2026-11-12T00:00:00Z",
+  "end": "2026-11-18T00:00:00Z"
+ },
+ "responses": [
+  {
+   "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&period1=1794441600&period2=1794960000&events=div%2Csplits",
+   "status": 200,
+   "json": {
+    "chart": {
+     "result": [
+      {
+       "meta": {
+        "gmtoffset": -18000
+       },
+       "timestamp": [
+        1794493800,
+        1794580200,
+        1794839400,
+        1794925800
+       ],
+       "indicators": {
+        "quote": [
+         {
+          "open": [
+           100.5,
+           101.25,
+           null,
+           102
+          ],
+          "high": [
+           102,
+           103,
+           null,
+           104.5
+          ],
+          "low": [
+           99.75,
+           101,
+           null,
+           101.5
+          ],
+          "close": [
+           101.25,
+           102.5,
+           null,
+           104
+          ],
+          "volume": [
+           5000,
+           6000,
+           null,
+           7000
+          ]
+         }
+        ]
+       }
+      }
+     ],
+     "error": null
+    }
+   }
+  }
+ ]
+}

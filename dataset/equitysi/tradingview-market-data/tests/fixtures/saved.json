@@ -1,0 +1,282 @@
+{
+  "about": "Made-up answers of the vendor, and what the core's class TradingViewSource made of them at core_commit (EquitySI/vth). No number here is a real price.",
+  "core_commit": "0f0b474101d96bd5b8791c2d0236031fba5050ae",
+  "answers": [
+    {
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/global/scan",
+      "body": {
+        "symbols": {"tickers": ["NASDAQ:DEMO"]},
+        "columns": [
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "time",
+          "open[1]",
+          "high[1]",
+          "low[1]",
+          "close[1]",
+          "volume[1]",
+          "time[1]",
+          "open[2]",
+          "high[2]",
+          "low[2]",
+          "close[2]",
+          "volume[2]",
+          "time[2]",
+          "timezone"
+        ]
+      },
+      "json": {
+        "totalCount": 1,
+        "data": [
+          {
+            "s": "NASDAQ:DEMO",
+            "d": [
+              103,
+              104,
+              102.5,
+              103.5,
+              700,
+              1794925800,
+              102,
+              103.5,
+              101,
+              103,
+              600,
+              1794839400,
+              101,
+              102.25,
+              100,
+              102,
+              500,
+              1794580200,
+              "America/New_York"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/global/scan",
+      "body": {
+        "symbols": {"tickers": ["FX:DEMOUSD"]},
+        "columns": [
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "time",
+          "open[1]",
+          "high[1]",
+          "low[1]",
+          "close[1]",
+          "volume[1]",
+          "time[1]",
+          "open[2]",
+          "high[2]",
+          "low[2]",
+          "close[2]",
+          "volume[2]",
+          "time[2]",
+          "timezone"
+        ]
+      },
+      "json": {
+        "totalCount": 1,
+        "data": [
+          {
+            "s": "FX:DEMOUSD",
+            "d": [
+              1.1,
+              1.2,
+              1.05,
+              1.15,
+              30,
+              1794866400,
+              1.0,
+              1.15,
+              0.95,
+              1.1,
+              20,
+              1794780000,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "America/New_York"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/global/scan",
+      "body": {
+        "symbols": {"tickers": ["HOSE:DEMO"]},
+        "columns": [
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "time",
+          "open[1]",
+          "high[1]",
+          "low[1]",
+          "close[1]",
+          "volume[1]",
+          "time[1]",
+          "open[2]",
+          "high[2]",
+          "low[2]",
+          "close[2]",
+          "volume[2]",
+          "time[2]",
+          "timezone"
+        ]
+      },
+      "json": {
+        "totalCount": 1,
+        "data": [
+          {
+            "s": "HOSE:DEMO",
+            "d": [
+              50,
+              51,
+              49,
+              50.5,
+              null,
+              1794880800,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "Asia/Ho_Chi_Minh"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/global/scan",
+      "body": {
+        "symbols": {"tickers": ["NASDAQ:DEMO"]},
+        "columns": ["open|60", "high|60", "low|60", "close|60", "volume|60", "time|60", "timezone"]
+      },
+      "json": {
+        "totalCount": 1,
+        "data": [
+          {
+            "s": "NASDAQ:DEMO",
+            "d": [103.2, 103.9, 103, 103.5, 90, 1794947400, "America/New_York"]
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "url": "https://scanner.tradingview.com/global/scan",
+      "body": {
+        "symbols": {"tickers": ["NASDAQ:NOPE"]},
+        "columns": [
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "time",
+          "open[1]",
+          "high[1]",
+          "low[1]",
+          "close[1]",
+          "volume[1]",
+          "time[1]",
+          "open[2]",
+          "high[2]",
+          "low[2]",
+          "close[2]",
+          "volume[2]",
+          "time[2]",
+          "timezone"
+        ]
+      },
+      "json": {"totalCount": 0, "data": []}
+    }
+  ],
+  "bars": [
+    {
+      "market": "global",
+      "symbol": "NASDAQ:DEMO",
+      "interval": "1d",
+      "start": "2026-11-10T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z",
+      "bars": [
+        ["2026-11-14T00:00:00Z", 101.0, 102.25, 100.0, 102.0, 500.0],
+        ["2026-11-17T00:00:00Z", 102.0, 103.5, 101.0, 103.0, 600.0],
+        ["2026-11-18T00:00:00Z", 103.0, 104.0, 102.5, 103.5, 700.0]
+      ]
+    },
+    {
+      "market": "global",
+      "symbol": "FX:DEMOUSD",
+      "interval": "1d",
+      "start": "2026-11-10T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z",
+      "bars": [
+        ["2026-11-17T00:00:00Z", 1.0, 1.15, 0.95, 1.1, 20.0],
+        ["2026-11-18T00:00:00Z", 1.1, 1.2, 1.05, 1.15, 30.0]
+      ]
+    },
+    {
+      "market": "global",
+      "symbol": "HOSE:DEMO",
+      "interval": "1d",
+      "start": "2026-11-10T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z",
+      "bars": [["2026-11-18T00:00:00Z", 50.0, 51.0, 49.0, 50.5, 0.0]]
+    },
+    {
+      "market": "global",
+      "symbol": "NASDAQ:DEMO",
+      "interval": "60m",
+      "start": "2026-11-10T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z",
+      "bars": [["2026-11-17T21:30:00Z", 103.2, 103.9, 103.0, 103.5, 90.0]]
+    },
+    {
+      "market": "global",
+      "symbol": "NASDAQ:NOPE",
+      "interval": "1d",
+      "start": "2026-11-10T00:00:00Z",
+      "end": "2026-11-20T00:00:00Z",
+      "bars": []
+    },
+    {
+      "market": "global",
+      "symbol": "NASDAQ:DEMO",
+      "interval": "1d",
+      "start": "2026-11-15T00:00:00Z",
+      "end": "2026-11-17T12:00:00Z",
+      "bars": [["2026-11-17T00:00:00Z", 102.0, 103.5, 101.0, 103.0, 600.0]]
+    }
+  ],
+  "symbols": [{"market": "global", "group": null, "query": "demo", "symbols": []}],
+  "rankings": [{"market": "global", "ranked": []}]
+}

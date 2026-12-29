@@ -4,7 +4,7 @@
 Each test starts from a clean ``main`` (a page and a dataset package of ``kimnt93``, a dataset
 package of ``equitysi``, and the catalog the generator wrote) and breaks one rule. The last part
 starts from a ``main`` whose versions are folders, which the catalog names, and moves the code to
-``src/`` on a branch.
+``src/`` on a branch. The five profiles that leave the core are installed on a scratch home too.
 """
 
 from __future__ import annotations
@@ -21,6 +21,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
+from vector_trading.services import plugin_profiles, profiles
+from vector_trading.services.settings import load_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -717,6 +720,105 @@ def test_a_built_in_profile_never_holds_a_profile_yaml(repo: Repo) -> None:
     repo.commit("catalog")
     repo.write({"src/profile.yaml": "market_id: binance_spot\n"}, BUILT_IN)
     assert repo.validate() == 1
+
+
+#: The five profiles that leave the core, and the hash each one keeps (FINAL-5512).
+MOVED_PROFILES = {
+    "binance-perp": "cd4266d0552ab0ed",
+    "vn-futures-vn30": "a4455c67f4b5839f",
+    "vn-stock-hnx": "f06ab408e29b2a73",
+    "vn-stock-hose": "b36cbcfa051f01df",
+    "vn-stock-upcom": "123031a78c5ac7db",
+}
+
+
+def _gets_its_own_file(repo: Repo, name: str) -> str:
+    """The built-in profile ``name`` on ``main``, then its own ``profile.yaml`` on ``pr``."""
+    folder, market = f"profile/equitysi/{name}", name.replace("-", "_")
+    repo.git("checkout", "-q", "main")
+    repo.write(_readme_only("profile", "A profile"), folder)
+    repo.commit("built-in profile")
+    assert repo.build() == 0
+    repo.commit("catalog")
+    repo.git("checkout", "-q", "-B", "pr")
+    setup = yaml.safe_load(profiles.profile_files(None)[market].path.read_text(encoding="utf-8"))
+    file = {"schema": "vth.profile.v2", "version": "1.1.0", "profile": setup}
+    repo.write({"README.md": readme("profile", "A profile", ("1.0.0", "1.1.0")),
+                "src/profile.yaml": yaml.safe_dump(file, sort_keys=False)}, folder)  # fmt: skip
+    repo.commit("its own file")
+    return f"equitysi/{name}"
+
+
+@pytest.mark.parametrize("name", sorted(MOVED_PROFILES))
+def test_the_first_release_of_a_moved_profile_replaces_its_built_in_version(
+    repo: Repo, name: str
+) -> None:
+    entry = _gets_its_own_file(repo, name)
+    before = repo.lines()[entry]
+    assert [v.get("built_in") for v in before["versions"]] == [name.replace("-", "_")]
+    assert repo.pr("boss") == 0
+    commit = repo.merge()
+    assert repo.build() == 0
+    after = repo.lines()[entry]
+    released = repo.git("log", "-1", "--first-parent", "--format=%H", f"profile/{entry}")
+    assert commit == released
+    assert after["versions"] == [{"version": "1.1.0", "commit": released, "yanked": False}]
+    assert after["latest"] == "1.1.0"
+    same = set(before) - {"versions", "latest"}
+    assert {key: after[key] for key in same} == {key: before[key] for key in same}
+    repo.commit("catalog")
+    assert repo.build("--check") == 0
+    assert repo.validate() == 0
+
+
+def test_another_built_in_profile_cannot_get_its_own_file(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _gets_its_own_file(repo, "binance-spot")
+    assert repo.pr("boss") == 1
+    assert "profile/equitysi/binance-spot: the profile is built in" in capsys.readouterr().out
+
+
+def _swap(name: str, *new: dict, owner: str = "equitysi") -> list[str]:
+    """What ``catalog_edits`` finds when the built-in version of a line becomes ``new``."""
+    line = {"id": f"{owner}/{name}", "kind": "profile", "owner": owner, "name": name}
+    old = {"version": "1.0.0", "built_in": name.replace("-", "_"), "yanked": False}
+    return validate_catalog.catalog_edits(
+        {"entries": [{**line, "latest": "1.0.0", "versions": [old]}]},
+        {"entries": [{**line, "latest": new[-1]["version"], "versions": list(new)}]},
+    )
+
+
+def test_the_built_in_version_gives_way_for_the_five_names_only() -> None:
+    new = {"version": "1.1.0", "commit": "1" * 40, "yanked": False}
+    for name in MOVED_PROFILES:
+        assert _swap(name, new) == []
+        assert _swap(name, new, owner="kimnt93")
+        assert _swap(name, {**new, "version": "0.9.0"})
+        assert _swap(name, {**new, "version": "1.0.0"})
+        assert _swap(name, new, {**new, "version": "1.2.0"})
+        assert _swap(name, {"version": "1.1.0", "built_in": "binance_spot", "yanked": False})
+    assert _swap("binance-spot", new)
+
+
+@pytest.mark.parametrize("name", sorted(MOVED_PROFILES))
+def test_a_moved_profile_installs_and_keeps_its_hash(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    settings = load_settings({"VT_HOME": str(tmp_path / "vt")}).ensure()
+    market = name.replace("-", "_")
+    text = (ROOT / "profile/equitysi" / name / "src/profile.yaml").read_text(encoding="utf-8")
+    result = plugin_profiles.place_profile(
+        f"equitysi/{name}", "1.1.0", "0" * 40, text, src=True,
+        source={"id": "community", "url": "https://github.com/EquitySI/vth-community"},
+        settings=settings, dry_run=False, notice=lambda _line: None,
+    )  # fmt: skip
+    assert result["status"] == "changed"
+    held = profiles.profile_files(settings)[market]
+    assert not held.builtin and held.path == settings.profiles_dir / f"{market}.yaml"
+    [row] = [r for r in profiles.list_profiles(settings) if r["id"] == market]
+    assert row["profile_hash"] == MOVED_PROFILES[name]
 
 
 def test_a_profile_entry_with_no_version_that_is_not_a_core_profile_has_no_line(

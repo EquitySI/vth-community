@@ -5,8 +5,8 @@ Every entry is ``<kind>/<owner>/<name>/`` for one of the five kinds (``KINDS``):
 code is in ``src/``, and its version is written once, in its manifest:
 
 * ``page``: ``src/vth-plugin.json`` and the page's files;
-* ``profile``: ``src/profile.yaml``; an official profile whose name is a profile the core ships has
-  no ``src/``: it is built in;
+* ``profile``: ``src/profile.yaml``; an official entry without one, whose name is a profile the core
+  ships, is built in;
 * ``dataset``: ``src/dataset.json`` (a recipe), or a Python source package;
 * ``connector``, ``execution``: a Python package (``pyproject.toml``, ``src/``, ``tests/``).
 
@@ -50,6 +50,11 @@ PROJECT: Final = "pyproject.toml"
 LISTING: Final = "README.md"
 #: The one version of a built-in profile (it has no manifest of its own).
 BUILT_IN_VERSION: Final = "1.0.0"
+#: The official profiles that were built in and now hold their own ``src/profile.yaml``. Only the
+#: line of one of these changes from the built-in version to a released one.
+MOVED_PROFILES: Final = frozenset(
+    {"binance-perp", "vn-futures-vn30", "vn-stock-hnx", "vn-stock-hose", "vn-stock-upcom"}
+)
 
 TEMPLATE_DIR: Final = "_template"
 #: The example identity each template is written for: (owner, name). `make new` replaces every
@@ -311,17 +316,21 @@ def core_profiles() -> frozenset[str]:
 
 
 def built_in_profile(owner: str, name: str) -> str | None:
-    """The ``market_id`` a profile entry ``<owner>/<name>`` stands for when it is a built-in: an
-    official entry whose name, ``-`` read as ``_``, is a profile of the core. ``None`` otherwise."""
+    """The ``market_id`` of the core profile that an entry ``<owner>/<name>`` without a file of its
+    own stands for: the entry is official and its name, ``-`` read as ``_``, is a profile of the
+    core. ``None`` otherwise."""
     market = name.replace("-", "_")
     if owner != ids.MAINTAINER_OWNER or market not in core_profiles():
         return None
     return market
 
 
-def built_in(entry: Entry) -> str | None:
-    """The ``market_id`` of a built-in profile entry, else ``None``."""
+def built_in(entry: Entry, root: Path = ROOT) -> str | None:
+    """The ``market_id`` of a built-in profile entry, else ``None``. An entry with its own
+    ``src/profile.yaml`` is not built in."""
     if entry.kind != "profile" or entry.template:
+        return None
+    if (home(entry, root) / manifest(entry.kind, "", False)).is_file():
         return None
     return built_in_profile(entry.owner, entry.name)
 
