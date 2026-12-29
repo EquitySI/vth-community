@@ -3,6 +3,40 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.2.3
+
+### Fixed
+
+- A DNSE order is still the one that was sent when its number, symbol, side, quantity and price fit. Its send
+  time, which a newer vth gives (`remember_send_times`), is now compared with DNSE's `createdDate` too. More
+  than 5 minutes between them is only logged: on live the time decides neither the name nor a cancel.
+- When DNSE cannot be reached, a sign-in, a read and an order plan say that this request ordered
+  nothing and to try again. Only an order or a cancel that was sent says that its outcome is unknown,
+  in the words of 0.2.2. The error code stays `VENUE_UNAVAILABLE`.
+- When DNSE sends no `availableCash`, `totalCash` or `totalDebt`, or one that is not a number, reading
+  the account is `VENUE_UNAVAILABLE` and names the field. A missing one showed zero before. A zero that
+  DNSE sends stays zero.
+- The fills of DNSE are read only when the order book and the order's executions describe the same order:
+  number, symbol, side, quantity and price. Else the read is `VENUE_UNAVAILABLE`, nothing is stored and the
+  cursor stays. A creation time that differs is logged.
+- A DNSE order without a known answer is looked for among those created from its send to 5 minutes after it, on
+  DNSE's clock.
+- DNSE says before anything is sent whether it would refuse an order or a cancel (`check_order` and
+  `check_cancel`), with `GET` requests only. A vth that asks does not store a refused one as sent, and its
+  dry run says the refusal. An order and a cancel leave only after their own check, at most 60 seconds old.
+- A read of DNSE's fills asks only for the orders that can have a new one. The fills of an order that is
+  final, add up and did not change for 2 minutes stay in memory while its line of the order list stays the
+  same. The fills that are returned are the same.
+- DNSE's order list is read to its end, or the read is `VENUE_UNAVAILABLE`, also when DNSE names no number of
+  pages.
+- A page of DNSE's fills is complete up to its cursor. While the fills of a finished order do not add up, the
+  page ends before that order, for less than 2 minutes after its last change. Then the read goes on. The page
+  names the order in the new key `incomplete`, which is there only when an order is named. The executions of an
+  open order are returned up to the filled quantity of the order list, and the rest with a later read.
+- The shared copy holds answers in the form that DNSE's sandbox sent on 28 December 2026, for the tests. No live
+  answer was seen.
+- Every request of the five connectors is the same as in 0.2.2.
+
 ## 0.2.2
 
 ### Fixed

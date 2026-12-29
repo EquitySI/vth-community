@@ -10,6 +10,31 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Plugins page: the Connectors package installed from git with its five live connectors"}
   - {file: assets/shot-2.webp, alt: "Add account with the live Binance connector chosen: real money, API key and secret"}
 changelog:
+  "0.2.3": |-
+    Only the DNSE connector changes:
+
+    - An order at DNSE is the one you sent when its number, symbol, side, size and price fit, as before. The
+      time you sent it is now compared with the time DNSE created it, and more than 5 minutes between them is
+      only logged.
+    - vth can now ask before it sends whether an order or a cancel would be refused. A vth that asks does
+      not store a refused one as sent, and its order plan says the refusal.
+    - When DNSE cannot be reached, a sign-in, a read and an order plan say that they ordered nothing and
+      that you can try again. Only an order or a cancel that was sent says that its outcome is unknown.
+    - An order that got no answer is looked for among the orders that DNSE created up to 5 minutes after
+      it was sent.
+    - When DNSE does not send the cash or the debt of an account, reading the account is an error that
+      names the field. It showed zero before.
+    - The fills are read only when DNSE's two answers about an order describe the same one: the same number,
+      symbol, side, size and price. Else reading them is an error that says to read again, and nothing is
+      stored.
+    - Fills that have a price are read once when their order finished more than 2 minutes ago, and not again
+      at every read.
+    - A list of more than 100 orders is read to its end.
+    - A page of fills is complete up to its cursor. While the fills of a finished order are not all there,
+      the page ends before that order for up to 2 minutes, then it goes on. It names the order under the
+      new key `incomplete`.
+
+    Every request of the five connectors is the same as in 0.2.2.
   "0.2.2": |-
     DNSE cancels an order, and shows a fill under your order id, only when the order at DNSE is the one
     you sent: the same symbol, side, size and price. Every request is the same as in 0.2.1.

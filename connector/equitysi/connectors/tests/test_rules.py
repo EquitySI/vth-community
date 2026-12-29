@@ -5,6 +5,16 @@ mark, LIV-R4 one order request for one ``submit``, LIV-R6 only the client that t
 RED-R1 of FINAL-5519: a reduce-only order is refused before any request (SSI names it with a code of
 its own, in its own suite). REMB-R1 of FINAL-5523, for DNSE, whose own number is the only link to an
 order: a cancel goes out, and a fill has our id, only while that number holds the order that was sent.
+DNO-R1 to DNO-R3 of FINAL-5526, for DNSE: both reads describe the same order, a creation time never
+stops a live read, and an order without an answer is looked for from its send to 5 minutes after it.
+DNO-R4 to DNO-R6 of FINAL-5527, for DNSE: on live the number and the content name an order and allow its
+cancel, and a creation time that does not fit the send time is only logged.
+DNO-R7 to DNO-R9 of FINAL-5528, for DNSE: the check refuses what ``submit`` refuses, and an order and a
+cancel leave only after their own check.
+DNO-R10 to DNO-R13 of FINAL-5529, for DNSE: a read of the fills asks for the orders that can have a new
+one, its fills are those of a read that asks for all, and the order list is read to its end.
+DNO-R14 to DNO-R17 and DNO-R19 of FINAL-5531, for DNSE: a page of fills is complete up to its cursor. DNSE
+lists the executions on live, so DNO-R18, about the order detail, has no case here.
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """
@@ -28,11 +38,50 @@ from _kit.desk import Seat, fields_of
 from _kit.record import document, record
 from _kit.rules import (
     Rules,
+    SecondRead,
+    a_caller_that_checks_first_stores_no_refused_order,
+    a_cancel_follows_its_check,
+    a_cancel_leaves_after_its_own_check_only,
+    a_cancel_uses_the_send_time,
+    a_check_changes_no_request,
+    a_later_fill_is_booked_once,
+    a_live_time_never_stops_a_read,
+    a_page_is_complete_up_to_its_cursor,
+    an_answer_that_is_no_order_does_not_fit,
+    an_open_order_gives_what_the_list_names,
+    an_order_is_kept_by_its_examples,
+    an_order_is_looked_for_5_minutes,
+    an_order_is_named_by_number_day_and_send_time,
+    an_order_is_waited_for_at_most_two_minutes,
+    an_order_leaves_after_its_own_check_only,
     as_it_was_saved,
+    each_field_alone_stops_the_read,
+    every_refusal_comes_at_the_check,
+    old_orders_cost_no_requests,
+    one_line_for_one_read,
+    one_send_time_line_for_one_call,
+    only_a_settled_order_is_kept,
+    only_the_fills_wait,
     only_the_order_that_was_sent,
+    reads_describe_the_same_order,
     reduce_only_is_journaled,
     reduce_only_is_refused,
+    submit_uses_only_its_own_check,
+    the_check_refuses_what_submit_refuses,
+    the_fills_are_those_of_a_full_read,
+    the_name_is_worked_out_at_each_read,
+    the_order_list_is_read_to_its_end,
+    the_time_decides_only_where_it_was_checked,
+    through_the_service_a_filled_order_and_a_named_page,
+    through_the_service_a_read_that_does_not_fit_stores_nothing,
+    through_the_service_an_order_is_looked_for_5_minutes,
+    through_the_service_old_orders_are_asked_once,
     through_the_service_only_the_order_that_was_sent,
+    through_the_service_the_send_time_names_the_order,
+    through_the_service_the_three_orders,
+    two_accounts_never_share_an_order,
+    two_reads_at_the_same_time,
+    without_a_time_the_content_decides,
 )
 from bench import BENCHES, SAVED, Bench, SsiWithOptions, watched
 from vector_trading.connectors import demo_guard
@@ -42,6 +91,7 @@ from vector_trading.connectors.models import ConnectorConfig, Environment
 from vector_trading.connectors.service import ConnectorService
 
 import vector_trading_connectors
+from vector_trading_connectors._dnse import base, testing
 from vector_trading_connectors._okx.wire import MARKERS as OKX_MARK
 
 CASES = 1000
@@ -595,6 +645,423 @@ def test_remb_r1_through_the_service_no_cancel_and_no_fill_of_another_order(
             bench.target,
             mock,
             lambda rule: len([request for request in tape if desk.matches(rule, request)]),
+            later=later,
+        )
+    )
+
+
+# -------------------------------------------------------------- DNO-R1 to DNO-R3
+
+DNSE = BENCHES["dnse"]
+
+
+def test_reads_describe_same_order() -> None:
+    async def work() -> None:
+        await reads_describe_the_same_order(DNSE.desk, await DNSE.signed_in(), listed=True)
+
+    asyncio.run(work())
+
+
+def test_dno_r1_each_field_alone_stops_the_read() -> None:
+    async def work() -> None:
+        await each_field_alone_stops_the_read(DNSE.desk, await DNSE.signed_in(), listed=True)
+
+    asyncio.run(work())
+
+
+def test_dno_r1_an_answer_that_is_no_order_does_not_fit() -> None:
+    async def work() -> None:
+        await an_answer_that_is_no_order_does_not_fit(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_created_date_decides_only_where_checked(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert {Environment.SANDBOX} == base._TIME_DECIDES
+
+    async def work() -> None:
+        await the_time_decides_only_where_it_was_checked(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog, listed=True
+        )
+
+    asyncio.run(work())
+
+
+def test_live_time_never_stops_a_read(caplog: pytest.LogCaptureFixture) -> None:
+    async def work() -> None:
+        await a_live_time_never_stops_a_read(DNSE.desk, await DNSE.signed_in(), base, caplog)
+
+    asyncio.run(work())
+
+
+def test_dno_r2_one_line_of_six_fields_for_one_read(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await one_line_for_one_read(DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog)
+
+    asyncio.run(work())
+
+
+def test_find_order_has_an_upper_time_limit() -> None:
+    async def work() -> None:
+        await an_order_is_looked_for_5_minutes(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+async def _may_order(service: ConnectorService) -> None:
+    """The live account of DNSE: signed in, enabled, with a cap."""
+    caps = {"max_order_value": DNSE.desk.price * DNSE.desk.qty, "caps_currency": DNSE.desk.currency}
+    service.add_account(DNSE.target, environment="LIVE", **caps)
+    await DNSE.sign_in(service)
+    service.enable_live(DNSE.target, **caps)
+
+
+def test_dno_r1_through_the_service_a_read_that_does_not_fit_stores_nothing(
+    tmp_path: Path,
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+
+    async def work() -> None:
+        async with DNSE.serve(tmp_path, second.mock, second.in_front) as service:
+            await _may_order(service)
+            await through_the_service_a_read_that_does_not_fit_stores_nothing(
+                DNSE.desk, service, DNSE.target, second, tmp_path, time_decides=False
+            )
+
+    asyncio.run(work())
+
+
+def test_dno_r3_through_the_service_an_order_is_looked_for_5_minutes(tmp_path: Path) -> None:
+    mock, lost = DNSE.mock(), [False]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        response: httpx.Response = mock.handler(request)
+        if lost[0] and DNSE.is_order(request):
+            raise httpx.ReadTimeout("no answer", request=request)
+        return response
+
+    async def work() -> None:
+        async with DNSE.serve(tmp_path, mock, answer) as service:
+            await _may_order(service)
+            await through_the_service_an_order_is_looked_for_5_minutes(
+                DNSE.desk, service, DNSE.target, mock, lambda on: lost.__setitem__(0, on)
+            )
+
+    asyncio.run(work())
+
+
+# ---------------------------------------------------------------- DNO-R4 to DNO-R6
+
+
+@PROCESSES
+def test_an_order_is_named_by_number_day_and_send_time(
+    later: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On live: by its number and its content, whatever the time."""
+
+    async def work() -> None:
+        await an_order_is_named_by_number_day_and_send_time(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, later=later
+        )
+
+    asyncio.run(work())
+
+
+@PROCESSES
+def test_cancel_uses_the_send_time(later: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On live a time that does not fit stops no cancel."""
+
+    async def work() -> None:
+        await a_cancel_uses_the_send_time(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, later=later
+        )
+
+    asyncio.run(work())
+
+
+def test_without_a_time_the_content_decides(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await without_a_time_the_content_decides(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog
+        )
+
+    asyncio.run(work())
+
+
+def test_dno_r6_one_line_of_six_fields_for_one_call(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await one_send_time_line_for_one_call(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog
+        )
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize("gives_times", [True, False], ids=["send times", "no send times"])
+def test_dno_r4_through_the_service_the_send_time_names_the_order(
+    tmp_path: Path, gives_times: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+    asyncio.run(
+        through_the_service_the_send_time_names_the_order(
+            DNSE.desk,
+            lambda: DNSE.serve(tmp_path, second.mock, second.in_front),
+            _may_order,
+            DNSE.sign_in,
+            DNSE.target,
+            second.mock,
+            base,
+            monkeypatch,
+            gives_times=gives_times,
+            decides=False,
+        )
+    )
+
+
+def test_dno_r9_through_the_service_a_filled_order_and_a_named_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+    asyncio.run(
+        through_the_service_a_filled_order_and_a_named_page(
+            DNSE.desk,
+            lambda: DNSE.serve(tmp_path, second.mock, second.in_front),
+            _may_order,
+            DNSE.target,
+            second.mock,
+            base,
+            monkeypatch,
+        )
+    )
+
+
+# ---------------------------------------------------------------- DNO-R7 to DNO-R9
+
+
+def test_the_check_refuses_what_submit_refuses() -> None:
+    async def work() -> None:
+        await the_check_refuses_what_submit_refuses(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_dno_r7_every_refusal_of_submit_comes_at_the_check() -> None:
+    async def work() -> None:
+        await every_refusal_comes_at_the_check(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_submit_uses_only_its_own_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await submit_uses_only_its_own_check(DNSE.desk, await DNSE.signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r8_an_order_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await an_order_leaves_after_its_own_check_only(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch
+        )
+
+    asyncio.run(work())
+
+
+def test_dno_r8_a_check_changes_no_request() -> None:
+    async def work() -> None:
+        await a_check_changes_no_request(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_a_cancel_follows_its_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_cancel_follows_its_check(DNSE.desk, await DNSE.signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r9_a_cancel_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_cancel_leaves_after_its_own_check_only(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch
+        )
+
+    asyncio.run(work())
+
+
+def test_a_caller_that_checks_first_stores_no_refused_order() -> None:
+    async def work() -> None:
+        await a_caller_that_checks_first_stores_no_refused_order(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+# --------------------------------------------------------------- DNO-R10 to DNO-R13
+
+
+def test_old_orders_cost_no_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await old_orders_cost_no_requests(DNSE.desk, seat, base, monkeypatch, listed=True)
+
+    asyncio.run(work())
+
+
+def test_the_fills_are_those_of_a_full_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await the_fills_are_those_of_a_full_read(DNSE.desk, seat, base, monkeypatch, listed=True)
+
+    asyncio.run(work())
+
+
+def test_only_a_settled_order_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await only_a_settled_order_is_kept(DNSE.desk, seat, base, monkeypatch, listed=True)
+
+    asyncio.run(work())
+
+
+def test_dno_r11_an_order_is_kept_by_its_examples(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await an_order_is_kept_by_its_examples(DNSE.desk, seat, base, monkeypatch, listed=True)
+
+    asyncio.run(work())
+
+
+def test_dno_r10_the_name_is_worked_out_at_each_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await the_name_is_worked_out_at_each_read(DNSE.desk, seat, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r10_two_accounts_never_share_an_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await two_accounts_never_share_an_order(seat, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r10_two_reads_at_the_same_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await two_reads_at_the_same_time(seat, base, monkeypatch, listed=True)
+
+    asyncio.run(work())
+
+
+def test_the_order_list_is_read_to_its_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await the_order_list_is_read_to_its_end(DNSE.desk, seat, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r12_through_the_service_old_orders_are_asked_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second, tape = SecondRead(DNSE.mock(), listed=True), []  # type: ignore[var-annotated]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        tape.append(request)
+        return second.in_front(request)
+
+    asyncio.run(
+        through_the_service_old_orders_are_asked_once(
+            DNSE.desk,
+            lambda: DNSE.serve(tmp_path, second.mock, answer),
+            _may_order,
+            DNSE.sign_in,
+            DNSE.target,
+            second.mock,
+            tape,
+            base,
+            monkeypatch,
+            tmp_path,
+        )
+    )
+
+
+# --------------------------------------------------------------- DNO-R14 to DNO-R19
+
+
+def test_a_page_is_complete_up_to_its_cursor(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await a_page_is_complete_up_to_its_cursor(
+            DNSE.desk, seat, base, monkeypatch, caplog, listed=True
+        )
+
+    asyncio.run(work())
+
+
+def test_an_order_is_waited_for_at_most_two_minutes(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await an_order_is_waited_for_at_most_two_minutes(
+            seat, base, monkeypatch, caplog, listed=True
+        )
+
+    asyncio.run(work())
+
+
+def test_a_later_fill_is_booked_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await a_later_fill_is_booked_once(seat, base, monkeypatch, listed=True)
+
+    asyncio.run(work())
+
+
+def test_only_the_fills_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    asyncio.run(only_the_fills_wait(DNSE.desk, DNSE.signed_in, monkeypatch, listed=True))
+
+
+def test_an_open_order_gives_what_the_list_names(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await an_open_order_gives_what_the_list_names(seat, base, monkeypatch, caplog)
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["same process", "new process"])
+def test_dno_r14_through_the_service_the_three_orders(
+    tmp_path: Path, later: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+    asyncio.run(
+        through_the_service_the_three_orders(
+            lambda: DNSE.serve(tmp_path, second.mock, second.in_front),
+            _may_order,
+            DNSE.sign_in,
+            DNSE.target,
+            second.mock,
+            testing.the_three_orders,
+            base,
+            monkeypatch,
             later=later,
         )
     )
