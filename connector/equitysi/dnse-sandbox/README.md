@@ -7,7 +7,31 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 former_names: [dnse, equitysi-dnse]
 changelog:
-  "2.0.3": "When DNSE cannot be reached, a sign-in, a read and an order plan say that they ordered nothing and that you can try again. Only an order or a cancel that was sent says that its outcome is unknown. When DNSE does not send the cash or the debt of an account, reading the account is an error that names the field, and no longer shows zero. The fills are read only when DNSE's two answers about an order describe the same one: the same number, symbol, side, size and price. Else reading them is an error that says to read again, and nothing is stored. On the sandbox the creation time is the same too, to the second. An order without an answer is looked for up to 5 minutes after it was sent. vth can now ask before it sends whether an order or a cancel would be refused; a vth that asks does not store a refused one as sent, and its order plan says the refusal. The fills of an order that finished more than 2 minutes ago are read once and not again at every read, so a read asks DNSE for much less, and a list of more than 100 orders is read to its end. A page of fills is complete up to its cursor: while the fills of a finished order are not all there, the page ends before that order for up to 2 minutes, then it goes on, and it names the order. No new request is sent to DNSE."
+  "2.0.3": |-
+    - An order at DNSE is the one you sent only when its number, symbol, side, size and price fit and DNSE
+      created it at most 5 minutes before or after you sent it: DNSE may give a number again on another
+      day. Any other order is shown under DNSE's number, such as dnse-1001, and vth sends no cancel for it.
+      A vth that does not give the send time leaves the time out.
+    - vth can now ask before it sends whether an order or a cancel would be refused. A vth that asks does
+      not store a refused one as sent, and its order plan says the refusal.
+    - When DNSE cannot be reached, a sign-in, a read and an order plan say that they ordered nothing and
+      that you can try again. Only an order or a cancel that was sent says that its outcome is unknown.
+    - An order that got no answer is looked for among the orders that DNSE created up to 5 minutes after
+      it was sent.
+    - When DNSE does not send the cash or the debt of an account, reading the account is an error that
+      names the field. It showed zero before.
+    - The fills are read only when DNSE's two answers about an order describe the same one: the same number,
+      symbol, side, size and price, and the same creation time to the second. Else reading them is an error
+      that says to read again, and nothing is stored.
+    - Fills that have a price are read once when their order finished more than 2 minutes ago, and not again
+      at every read. DNSE's sandbox gives no price, so its fills are still read each time.
+    - A list of more than 100 orders is read to its end.
+    - A page of fills is complete up to its cursor. While the fills of a finished order are not all there,
+      the page ends before that order for up to 2 minutes, then it goes on. It names the order under the
+      new key `incomplete`.
+    - This page now says what DNSE's sandbox really answers: its list has orders of earlier days too, and a
+      fill has no price and no fee. The tests use answers of that form.
+    - No new request is sent to DNSE.
   "2.0.2": "An order is cancelled, and a fill is shown under your order id, only when the order at DNSE is the one you sent: the same symbol, side, size and price."
   "2.0.1": "An order that is marked reduce-only is refused before anything is sent, because DNSE has no such order."
   "2.0.0": "The connector `dnse-sandbox` that came with vth, with the same id, requests and accounts. It places orders in the DNSE sandbox."
@@ -76,6 +100,8 @@ order request has the symbol, side, size, price and account number.
 
 - A price off the tick or a size that is no whole lot is refused before a request. It is never rounded.
 - Prices must lie in the day's price band. Orders are for trading hours.
+- The clock of this computer must be right within 5 minutes; if it is not, orders sent from here are shown under
+  DNSE's number, such as `dnse-1001`, and vth cannot cancel them.
 - DNSE keeps no order id of yours. When no answer comes to an order, vth shows it as unknown and does not
   send it again; look for it in DNSE's sandbox.
 - DNSE's sandbox lists today's orders and those of earlier days too.

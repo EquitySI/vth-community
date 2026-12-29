@@ -267,7 +267,9 @@ number again on another day.
   time of its own acknowledgement, in whole seconds too, so that the next process gives the same name.
 - **The clocks.** `createdDate` is on DNSE's clock and the send time on this one. The measured difference moves the
   limit on its own side outward and never narrows the other. Without a `Date` in the answers, or with more
-  than 5 minutes between the clocks, nothing is widened.
+  than 5 minutes between the clocks, nothing is widened. So the clock of this computer must be right within
+  5 minutes: if it is not, orders sent from here are `dnse-<number>` on the sandbox and vth cannot cancel them;
+  on live the time is only logged.
 - **A cancel** (DNO-R5) reads the order first and goes out only for an open order that has this home's id by the same
   rule. Any other is `ORDER_UNKNOWN`, nothing was cancelled, and no cancel request is sent.
 - **Without a time** (DNO-R6) number and content decide: an older vth that gives no send times, an audit row
