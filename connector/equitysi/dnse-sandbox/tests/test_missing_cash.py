@@ -7,8 +7,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from _kit.desk import DESKS, fields_of, stand_in
-from vector_trading.connectors.models import Environment
+from _kit.desk import DESKS, fields_of
 from vector_trading.connectors.service import ConnectorService
 
 from vth.community_equitysi.dnse_sandbox import DnseSandbox
@@ -23,7 +22,7 @@ class TestCash(testing.CashCase):
 
 
 def test_the_account_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    line = testing.BalancesLine(stand_in(DESK, testing, Environment.SANDBOX))
+    line = testing.BalancesLine(testing.DnseMock(as_seen=True))
 
     def process() -> ConnectorService:
         return ConnectorService(

@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
+from _kit import desk, rules
 from _kit.desk import DESKS, Seat, stand_in
 from vector_trading.connectors.errors import RateLimited, UnknownOrderState
 from vector_trading.connectors.models import Environment
@@ -62,6 +65,55 @@ from vth.community_equitysi.dnse_sandbox._dnse import base, testing
 PROCESSES = pytest.mark.parametrize("later", [False, True], ids=["same process", "new process"])
 #: The second read of an order: its executions, or its detail where DNSE lists none.
 READS = pytest.mark.parametrize("listed", [True, False], ids=["executions", "detail"])
+
+
+_PRICE = "vth keeps a fill, and an order that is settled, only with the price of the fill"
+_PARTS = "the fills of one order in parts, which are its executions"
+_MICROSECONDS = "times with microseconds"
+#: The tests that need what only the form of DNSE's document has, and what that is. A test with
+#: ``listed=True`` needs the executions. Every other test of the sandbox runs on answers in the shape that
+#: the sandbox sent, where a fill has no price and no fee.
+DOCUMENT: dict[str, str] = {
+    "test_r1_every_request_equals_the_one_the_core_sent": "the market data of the saved walk",
+    "test_r1_drawn_orders_equal_those_of_the_core_that_is_installed": "the core's own stand-in",
+    "test_r5_two_fills_of_one_order_are_read_once": _PARTS,
+    "test_r5_a_fill_is_given_once_and_its_quantity_never_changes": _PARTS,
+    "test_remb_r1_only_the_order_that_was_sent_is_cancelled_and_named": _PARTS,
+    "test_remb_r1_through_the_service_no_cancel_and_no_fill_of_another_order": _PRICE,
+    "test_dno_r1_through_the_service_a_read_that_does_not_fit_stores_nothing": _PRICE,
+    "test_dno_r12_through_the_service_old_orders_are_asked_once": _PRICE,
+    "test_dno_r14_through_the_service_the_three_orders": _PRICE,
+    "test_find_order_has_an_upper_time_limit": _MICROSECONDS,
+    "test_old_orders_cost_no_requests": _PRICE,
+    "test_the_fills_are_those_of_a_full_read": _PRICE,
+    "test_only_a_settled_order_is_kept": _PRICE,
+    "test_dno_r11_an_order_is_kept_by_its_examples": _PRICE,
+    "test_dno_r10_the_name_is_worked_out_at_each_read": _PRICE,
+    "test_dno_r10_two_accounts_never_share_an_order": _PRICE,
+    "test_dno_r10_two_reads_at_the_same_time": _PRICE,
+    "test_the_order_list_is_read_to_its_end": _PARTS,
+    "test_an_order_is_waited_for_at_most_two_minutes": _MICROSECONDS,
+    "test_a_later_fill_is_booked_once": _PRICE,
+}
+
+
+@pytest.fixture(autouse=True)
+def _in_the_real_shape(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The sandbox's stand-in answers as DNSE's sandbox did, unless ``DOCUMENT`` names the test or DNSE
+    lists the executions in it."""
+    drawn = getattr(request.node, "callspec", None)
+    if request.node.originalname in DOCUMENT or (drawn and drawn.params.get("listed")):
+        return
+
+    real = stand_in
+
+    def seen(venue: Any, module: Any, environment: Environment) -> Any:
+        mock = real(venue, module, environment)
+        mock.as_seen = environment is Environment.SANDBOX
+        return mock
+
+    for module in (desk, rules, sys.modules[__name__]):
+        monkeypatch.setattr(module, "stand_in", seen)
 
 
 class OnLive(DnseSandbox):
@@ -560,3 +612,7 @@ def test_remb_r1_a_fill_from_the_order_itself_has_the_name_of_its_order_only() -
         assert len(seat.orders) == 1
 
     asyncio.run(work())
+
+
+def test_every_test_on_the_form_of_the_document_is_here() -> None:
+    assert set(DOCUMENT) <= {*dir(TestSandboxRules), *globals()}

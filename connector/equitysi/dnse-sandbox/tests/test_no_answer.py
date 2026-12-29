@@ -9,8 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
-from _kit.desk import DESKS, fields_of, stand_in
-from vector_trading.connectors.models import Environment
+from _kit.desk import DESKS, fields_of
 from vector_trading.connectors.service import ConnectorService
 
 from vth.community_equitysi.dnse_sandbox import DnseSandbox
@@ -32,7 +31,7 @@ def test_through_the_service(
     homes = iter(range(1000))
 
     def new_home() -> tuple[testing.BrokenLine, ConnectorService]:
-        line = testing.BrokenLine(stand_in(DESK, testing, Environment.SANDBOX))
+        line = testing.BrokenLine(testing.DnseMock(as_seen=True))
         return line, ConnectorService(
             tmp_path / str(next(homes)),
             clock=line.mock.clock,
