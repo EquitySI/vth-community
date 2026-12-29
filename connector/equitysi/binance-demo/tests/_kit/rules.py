@@ -1056,13 +1056,11 @@ async def submit_uses_only_its_own_check(
 @contextmanager
 def another_key(seat: Seat) -> Iterator[None]:
     """The connector has the key of another account, one that DNSE does not take here."""
-    connector = seat.connector
-    own = connector._key, connector._secret
-    connector._key, connector._secret = "another key", "another secret"
+    own, seat.connector._key = seat.connector._key, "another key"
     try:
         yield
     finally:
-        connector._key, connector._secret = own
+        seat.connector._key = own
 
 
 async def an_order_leaves_after_its_own_check_only(
