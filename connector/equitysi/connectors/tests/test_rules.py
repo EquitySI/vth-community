@@ -7,6 +7,8 @@ its own, in its own suite). REMB-R1 of FINAL-5523, for DNSE, whose own number is
 order: a cancel goes out, and a fill has our id, only while that number holds the order that was sent.
 DNO-R1 to DNO-R3 of FINAL-5526, for DNSE: both reads describe the same order, a creation time never
 stops a live read, and an order without an answer is looked for from its send to 5 minutes after it.
+DNO-R4 to DNO-R6 of FINAL-5527, for DNSE: on live the number and the content name an order and allow its
+cancel, and a creation time that does not fit the send time is only logged.
 DNO-R7 to DNO-R9 of FINAL-5528, for DNSE: the check refuses what ``submit`` refuses, and an order and a
 cancel leave only after their own check.
 DNO-R10 to DNO-R13 of FINAL-5529, for DNSE: a read of the fills asks for the orders that can have a new
@@ -40,6 +42,7 @@ from _kit.rules import (
     a_caller_that_checks_first_stores_no_refused_order,
     a_cancel_follows_its_check,
     a_cancel_leaves_after_its_own_check_only,
+    a_cancel_uses_the_send_time,
     a_check_changes_no_request,
     a_later_fill_is_booked_once,
     a_live_time_never_stops_a_read,
@@ -48,6 +51,7 @@ from _kit.rules import (
     an_open_order_gives_what_the_list_names,
     an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
+    an_order_is_named_by_number_day_and_send_time,
     an_order_is_waited_for_at_most_two_minutes,
     an_order_leaves_after_its_own_check_only,
     as_it_was_saved,
@@ -55,6 +59,7 @@ from _kit.rules import (
     every_refusal_comes_at_the_check,
     old_orders_cost_no_requests,
     one_line_for_one_read,
+    one_send_time_line_for_one_call,
     only_a_settled_order_is_kept,
     only_the_fills_wait,
     only_the_order_that_was_sent,
@@ -67,13 +72,16 @@ from _kit.rules import (
     the_name_is_worked_out_at_each_read,
     the_order_list_is_read_to_its_end,
     the_time_decides_only_where_it_was_checked,
+    through_the_service_a_filled_order_and_a_named_page,
     through_the_service_a_read_that_does_not_fit_stores_nothing,
     through_the_service_an_order_is_looked_for_5_minutes,
     through_the_service_old_orders_are_asked_once,
     through_the_service_only_the_order_that_was_sent,
+    through_the_service_the_send_time_names_the_order,
     through_the_service_the_three_orders,
     two_accounts_never_share_an_order,
     two_reads_at_the_same_time,
+    without_a_time_the_content_decides,
 )
 from bench import BENCHES, SAVED, Bench, SsiWithOptions, watched
 from vector_trading.connectors import demo_guard
@@ -744,6 +752,95 @@ def test_dno_r3_through_the_service_an_order_is_looked_for_5_minutes(tmp_path: P
             )
 
     asyncio.run(work())
+
+
+# ---------------------------------------------------------------- DNO-R4 to DNO-R6
+
+
+@PROCESSES
+def test_an_order_is_named_by_number_day_and_send_time(
+    later: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On live: by its number and its content, whatever the time."""
+
+    async def work() -> None:
+        await an_order_is_named_by_number_day_and_send_time(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, later=later
+        )
+
+    asyncio.run(work())
+
+
+@PROCESSES
+def test_cancel_uses_the_send_time(later: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On live a time that does not fit stops no cancel."""
+
+    async def work() -> None:
+        await a_cancel_uses_the_send_time(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, later=later
+        )
+
+    asyncio.run(work())
+
+
+def test_without_a_time_the_content_decides(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await without_a_time_the_content_decides(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog
+        )
+
+    asyncio.run(work())
+
+
+def test_dno_r6_one_line_of_six_fields_for_one_call(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await one_send_time_line_for_one_call(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog
+        )
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize("gives_times", [True, False], ids=["send times", "no send times"])
+def test_dno_r4_through_the_service_the_send_time_names_the_order(
+    tmp_path: Path, gives_times: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+    asyncio.run(
+        through_the_service_the_send_time_names_the_order(
+            DNSE.desk,
+            lambda: DNSE.serve(tmp_path, second.mock, second.in_front),
+            _may_order,
+            DNSE.sign_in,
+            DNSE.target,
+            second.mock,
+            base,
+            monkeypatch,
+            gives_times=gives_times,
+            decides=False,
+        )
+    )
+
+
+def test_dno_r9_through_the_service_a_filled_order_and_a_named_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+    asyncio.run(
+        through_the_service_a_filled_order_and_a_named_page(
+            DNSE.desk,
+            lambda: DNSE.serve(tmp_path, second.mock, second.in_front),
+            _may_order,
+            DNSE.target,
+            second.mock,
+            base,
+            monkeypatch,
+        )
+    )
 
 
 # ---------------------------------------------------------------- DNO-R7 to DNO-R9

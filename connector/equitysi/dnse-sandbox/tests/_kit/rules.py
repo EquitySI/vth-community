@@ -1,6 +1,6 @@
 """The rules SPL-R1 to SPL-R8 and RED-R1 on one connector class, each with its allowed and its
-refused case, and the checks of REMB-R1, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R19, which the tests of the
-DNSE connectors call.
+refused case, and the checks of REMB-R1 and DNO-R1 to DNO-R19, which the tests of the DNSE connectors
+call.
 
 A plugin's ``tests/test_rules.py`` subclasses ``Rules`` once for each connector it has. A property runs
 ``CASES`` drawn cases from a fixed seed; a failure names the case. SPL-R9, the copies, is
@@ -112,17 +112,31 @@ async def reduce_only_is_journaled(
     desk: Desk, service: ConnectorService, target: str, orders: Callable[[], int]
 ) -> None:
     """RED-R1 through the service that every vth command uses, on an account that may order: the
-    marked order is refused and the account's journals hold it and its refusal; the next is sent."""
-    marked = desk.order("marked", reduce_only=True)
-    with pytest.raises(ConstraintViolation) as refused:
-        await service.submit(target, marked, dry_run=False)
-    assert refused.value.code == "ORDER_CONSTRAINT"
+    marked order is refused, the order audit holds it and its refusal, and the next is sent.
+
+    DNSE's connectors refuse it at their check (DNO-R7), so the dry run says it, it is not stored as
+    sent, and a second try gets the same refusal. The others refuse it as it is sent."""
+    marked, checks = desk.order("marked", reduce_only=True), desk.venue == "dnse"
+    if checks:
+        dry = await service.submit(target, marked, dry_run=True)
+        assert dry["would_submit"] is False
+    for _ in range(1 + checks):
+        with pytest.raises(ConstraintViolation) as refused:
+            await service.submit(target, marked, dry_run=False)
+        assert refused.value.code == "ORDER_CONSTRAINT"
+        assert str(refused.value).startswith("reduce_only is not available on ")
     assert orders() == 0
-    assert service.send_journal(target).read()["marked"].request["reduce_only"] is True
-    (row,) = (row for row in service.audit(target).read() if row["client_order_id"] == "marked")
-    assert (row["action"], row["dry_run"], "result" in row) == ("submit", False, False)
-    assert row["error"]["code"] == "ORDER_CONSTRAINT"
-    assert row["error"]["message"].startswith("reduce_only is not available on ")
+    journal = service.send_journal(target).read()
+    if checks:
+        assert journal == {}
+    else:
+        assert journal["marked"].request["reduce_only"] is True
+    rows = [r for r in service.audit(target).read() if not r["dry_run"] and r["action"] == "submit"]
+    assert [row["client_order_id"] for row in rows] == ["marked"] * (1 + checks)
+    for row in rows:
+        assert (row["sent"], "result" in row) == (not checks, False)
+        assert row["error"]["code"] == "ORDER_CONSTRAINT"
+        assert row["error"]["message"].startswith("reduce_only is not available on ")
     said = await service.submit(target, desk.order("plain"), dry_run=False)
     assert said["ack"]["duplicate"] is False
     assert orders() == 1
@@ -713,6 +727,359 @@ async def through_the_service_an_order_is_looked_for_5_minutes(
         row["createdDate"] = _moved(sent, seconds)
         state = await service.find_order(target, "lost")
         assert (state and state["client_order_id"]) == wanted, seconds
+
+
+# ---------------------------------------------------------------------- DNO-R4 to DNO-R6, for DNSE
+
+#: What DNSE may hold under the number of ``desk.order`` when that is another order.
+_OTHER_ROW: Final = {"symbol": "HPG", "side": "NS", "quantity": 200, "price": 25100}
+
+
+def send_time_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The lines about a send time, whole."""
+    found = [r for r in caplog.records if "send_time" in r.getMessage()]
+    assert {record.levelno for record in found} <= {logging.WARNING}
+    return [record.getMessage() for record in found]
+
+
+def _send_time_line(seat: Seat, call: str, apart: str, orders: int = 1) -> str:
+    """The event and its five other fields, and nothing else."""
+    environment = seat.connector.config.environment.value.lower()
+    return (
+        f"event=dnse_send_time_differs connector={seat.connector.id} environment={environment} "
+        f"call={call} apart={apart} orders={orders}"
+    )
+
+
+class _SentOrders:
+    """Orders of one home at DNSE's stand-in, one at a time. ``sender`` is the process that sends them."""
+
+    def __init__(
+        self, desk: Desk, first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
+    ) -> None:
+        self.desk, self.first, self.mock = desk, first, first.mock
+        self.base, self.patch, self.sender = base, patch, first
+        environment = first.connector.config.environment
+        assert {Environment.SANDBOX} == base._TIME_DECIDES
+        self.decides = environment is Environment.SANDBOX
+        first.answer = SecondRead(first.mock, listed=not self.decides)
+
+    async def send(self, name: str) -> None:
+        """Send the desk's order; it is the only one that DNSE has."""
+        self.mock._orders.clear()
+        self.mock._executions.clear()
+        a_new_process(self.base, self.patch)
+        self.sender.connector._session.expires_at = self.mock.clock() + timedelta(hours=8)
+        self.order = self.desk.order(name)
+        ack = await self.sender.connector.submit(self.order)
+        self.name, self.number, self.at = name, str(ack.venue_order_id), ack.submitted_at
+        self.row = self.mock._orders[self.number]
+
+    def created(self, seconds: float) -> None:
+        """DNSE created the order so many seconds after its send."""
+        at = self.at + timedelta(seconds=seconds)
+        self.row["createdDate"] = at.isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+    async def asked(self, *, later: bool, at: datetime | None = None) -> Seat:
+        """The process that is asked: the sender, or a new one that has the send time ``at``."""
+        if not later:
+            return self.sender
+        self.first.connector._session.expires_at = self.mock.clock() + timedelta(hours=8)
+        seat = await _next_process(self.first)
+        seat.connector.remember_send_times({self.name: at or self.at})
+        seat.connector.remember_orders({self.name: (self.number, self.order)})
+        return seat
+
+    async def names(self, seat: Seat) -> set[str]:
+        """The names that the three reads give the order, each in the state that it needs."""
+        self.row.update(orderStatus="New", fillQuantity=0)
+        (state,) = await seat.connector.open_orders()
+        self.mock.fill(self.number)
+        (fill,) = (await seat.connector.fills_since(None)).fills
+        found = await seat.connector.find_order(self.order, self.at)
+        self.row.update(orderStatus="New", fillQuantity=0)
+        names = {state.client_order_id, fill.client_order_id}
+        return names if found is None else names | {found.client_order_id}
+
+
+def _drawn_times(rng: random.Random) -> Iterator[tuple[int, float]]:
+    """How far DNSE's clock is ahead, and the creation less the send in seconds: the examples and the
+    edges of DNO-R4, then ``CASES`` drawn ones."""
+    yield from ((0, 2), (0, 83700))  # sent 28 December 10:00:00: 10:00:02, and 29 December 09:15:00
+    for ahead, edges in (
+        (0, (-300, -300.001, -301, 300, 300.001, 301)),
+        (240, (-300, -301, 540, 541)),
+        (-240, (-540, -541, 300, 301)),
+    ):
+        yield from ((ahead, apart) for apart in edges)
+    for _ in range(CASES):
+        ahead = _one(rng, (0, int(rng.random() * 601) - 300))
+        low, high = -300 + min(0, ahead), 300 + max(0, ahead)
+        yield (
+            ahead,
+            _one(rng, (0, low, low - 1, high, high + 1, int(rng.random() * 180001) - 90000)),
+        )
+
+
+def _is_near(ahead: float, apart: float) -> bool:
+    """DNO-R4, written here a second time."""
+    return -300 + min(0, ahead) <= apart <= 300 + max(0, ahead)
+
+
+async def an_order_is_named_by_number_day_and_send_time(
+    desk: Desk, first: Seat, base: ModuleType, patch: pytest.MonkeyPatch, *, later: bool
+) -> None:
+    """DNO-R4 over times, contents and clocks, in the process that sent the order or, with ``later``, in a
+    new one each time. Where the time decides, the order has our id when its content is that of the order
+    and it was created at most 5 minutes before or after the send, on DNSE's clock. On live its content
+    alone decides (DNO-R6). Every read gives the order."""
+    rng, seen = random.Random(SEED), set()
+    sent = _SentOrders(desk, first, base, patch)
+    for index, (ahead, apart) in enumerate(_drawn_times(rng)):
+        if index % 50 == 0:
+            sent.sender = await _next_process(first)
+        first.mock.ahead = timedelta(seconds=ahead)
+        await sent.send(f"c-{index}")
+        sent.created(apart)
+        other = {name for name in _OTHER_ROW if index > 20 and rng.random() < 0.1}
+        sent.row.update({name: _OTHER_ROW[name] for name in other})
+        near = _is_near(ahead, apart)
+        ours = not other and (near or not sent.decides)
+        names = await sent.names(await sent.asked(later=later))
+        assert names == {sent.name if ours else f"dnse-{sent.number}"}, (index, ahead, apart, other)
+        seen.add((near, bool(other)))
+    assert len(seen) == 4
+
+
+async def a_cancel_uses_the_send_time(
+    desk: Desk, first: Seat, base: ModuleType, patch: pytest.MonkeyPatch, *, later: bool
+) -> None:
+    """DNO-R5 over times, states and clocks, with and without a check before. An open order that DNO-R4
+    names: 1 cancel request. Any other: ``ORDER_UNKNOWN`` with 0 cancel requests, and where the time does
+    not fit the words say that nothing was cancelled."""
+    rng, seen = random.Random(SEED), set()
+    sent = _SentOrders(desk, first, base, patch)
+    for index, (ahead, apart) in enumerate(_drawn_times(rng)):
+        if index % 50 == 0:
+            sent.sender = await _next_process(first)
+        first.mock.ahead = timedelta(seconds=ahead)
+        await sent.send(f"c-{index}")
+        sent.created(apart)
+        seat = await sent.asked(later=later)
+        sent.row["orderStatus"] = status = (
+            "New" if index < 20 else _one(rng, ("New", "New", "Filled"))
+        )
+        fits = _is_near(ahead, apart) or not sent.decides
+        good = fits and status == "New"
+        _asked(seat)
+        checked = rng.random() < 0.5
+        for call in ("check_cancel", "cancel") if checked else ("cancel",):
+            ended, words, _ = await _said(getattr(seat.connector, call)(sent.name))
+            assert ended == ("ok" if good else "ORDER_UNKNOWN"), (index, ahead, apart, status)
+            assert ("Nothing was cancelled" in words) is not fits, (index, words)
+        methods = ["GET"] * (1 + later) + ["GET"] * (checked and not good) + ["DELETE"] * good
+        assert _methods(seat) == methods, (index, ahead, apart, status)
+        seen.add((fits, status))
+    assert len(seen) == (4 if sent.decides else 2)
+
+
+async def without_a_time_the_content_decides(
+    desk: Desk,
+    first: Seat,
+    base: ModuleType,
+    patch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """DNO-R6 as a table: the gate, the send time, the creation time and the content, for the name and for
+    the cancel. A time that does not fit is one line for a call, wherever it decides. A creation time
+    that is there and cannot be read is in doubt: where the time decides, the order is not ours."""
+    sent = _SentOrders(desk, first, base, patch)
+    await sent.send("c-1")
+    at_send = sent.row["createdDate"]
+    sent.created(86400)
+    a_day_later, price = sent.row["createdDate"], sent.row["price"]
+    for checked in (True, False):
+        patch.setattr(base, "_TIME_DECIDES", frozenset({Environment.SANDBOX} if checked else ()))
+        decides = checked and sent.decides
+        for given in (True, False):
+            for created in (at_send, a_day_later, None, "", "yesterday", 5):
+                for same in (True, False):
+                    sent.row.update(createdDate=created, price=price + 100 * (not same))
+                    seat = await _next_process(first)
+                    seat.connector.remember_send_times({"c-1": sent.at} if given else {})
+                    seat.connector.remember_orders({"c-1": (sent.number, sent.order)})
+                    fits = not given or created in (at_send, None, "")
+                    ours, what = same and (fits or not decides), (checked, given, created, same)
+                    caplog.clear()
+                    (state,) = await seat.connector.open_orders()
+                    assert state.client_order_id == ("c-1" if ours else f"dnse-{sent.number}"), what
+                    ended = (await _said(seat.connector.check_cancel("c-1")))[0]
+                    assert ended == ("ok" if ours else "ORDER_UNKNOWN"), what
+                    lines = [
+                        _send_time_line(seat, call, "other_day") for call in ("orders", "cancel")
+                    ]
+                    differs = given and same and created == a_day_later
+                    assert send_time_lines(caplog) == (lines if differs else []), what
+
+
+async def one_send_time_line_for_one_call(
+    desk: Desk,
+    first: Seat,
+    base: ModuleType,
+    patch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """DNO-R6, the log line: one for a call, about the largest difference, with the number of orders that
+    differ. It has its six fields, and no line of any level has a value of an order."""
+    caplog.set_level(logging.DEBUG)
+    sent, mock = _SentOrders(desk, first, base, patch), first.mock
+    await sent.send("ours-1")
+    ours = {"ours-1": (sent.number, sent.order)}
+    for name in ("ours-2", "ours-3"):
+        order = desk.order(name)
+        ours[name] = (str((await first.connector.submit(order)).venue_order_id), order)
+    numbers = [number for number, _ in ours.values()]
+    for apart, word, orders in (
+        ((301, 0, -1), "under_1h", 1),
+        ((-3599, 300, -301), "under_1h", 2),
+        ((3600, 0, -301), "same_day", 2),
+        ((400, -86400, 7200), "other_day", 3),
+        ((0, 300, -300), "", 0),
+    ):
+        seat = await _next_process(first)
+        seat.connector.remember_send_times(dict.fromkeys(ours, sent.at))
+        seat.connector.remember_orders(ours)
+        for number, seconds in zip(numbers, apart, strict=True):
+            sent.row = mock._orders[number]
+            sent.row.update(orderStatus="New", fillQuantity=0)
+            sent.created(seconds)
+        for call, read in (
+            ("orders", seat.connector.open_orders()),
+            ("find", seat.connector.find_order(desk.order("never", qty=Decimal(900)), sent.at)),
+            ("fills", seat.connector.fills_since(None)),
+        ):
+            if call == "fills":
+                for number in numbers:
+                    mock.fill(number)
+            caplog.clear()
+            await read
+            wanted = [_send_time_line(seat, call, word, orders)] if orders else []
+            assert send_time_lines(caplog) == wanted, (call, apart)
+            own = "\n".join(record.getMessage() for record in _own(caplog, base))
+            for value in (*numbers, "ours", desk.symbol, "25000", "2026-"):
+                assert value not in own, (call, value)
+
+
+class _NoSendTimes:
+    """In place of ``RemembersSendTimes``: a vth without FINAL-7101 asks no connector for the times."""
+
+
+def _audited(service: ConnectorService, target: str) -> tuple[str, str, bool]:
+    """The last line of the order audit: action, client id, and whether it counts as sent."""
+    *_, row = service.audit(target).read()
+    return row["action"], row["client_order_id"], row["sent"]
+
+
+async def through_the_service_the_send_time_names_the_order(
+    desk: Desk,
+    serve: Callable[[], ConnectorService],
+    prepare: Callable[[ConnectorService], Coroutine[Any, Any, Any]],
+    sign_in: Callable[[ConnectorService], Coroutine[Any, Any, Any]],
+    target: str,
+    mock: Any,
+    base: ModuleType,
+    patch: pytest.MonkeyPatch,
+    *,
+    gives_times: bool,
+    decides: bool,
+) -> None:
+    """DNO-R4 to DNO-R6 through the service that every vth command uses, with a vth that gives the send
+    times and one that does not. DNSE gives one number on two days, to ``c-1`` and to its equal ``c-2``:
+    two fills in the journal. On a third day the number is an equal order that nobody here sent. With
+    the times, on the sandbox, it is not ours, and its cancel is ``ORDER_UNKNOWN``, 0 requests, not
+    stored as sent. Else the content decides, as before."""
+    if not gives_times:
+        patch.setattr("vector_trading.connectors.service.RemembersSendTimes", _NoSendTimes)
+    ours = not (gives_times and decides)
+    number = str(mock._next_order)
+    for index, name in enumerate(("c-1", "c-2", "somebody else's")):
+        mock.clock.advance(timedelta(days=1))
+        async with serve() as service:
+            await (sign_in if index else prepare)(service)
+            if index < 2:
+                mock._orders.clear()
+                mock._executions.clear()
+                mock._next_order = int(number)
+                said = await service.submit(target, desk.order(name), dry_run=False)
+                assert said["ack"]["venue_order_id"] == number
+            else:
+                row = mock._orders[number]
+                row.update(orderStatus="New", fillQuantity=0, createdDate=mock._stamp())
+                mock._executions.clear()
+        a_new_process(base, patch)
+        name = name if index < 2 else "c-2" if ours else f"dnse-{number}"
+        async with serve() as service:
+            (state,) = await service.open_orders(target)
+            mock.fill(number)
+            (fill,) = (await service.fills(target))["fills"]
+            assert (state["client_order_id"], fill["client_order_id"]) == (name, name)
+            kept, unreadable = service.fill_journal(target).read()
+            wanted = ["c-1", "c-2", name][: index + 1]
+            assert ([one["client_order_id"] for one in kept], unreadable) == (wanted, 0)
+            assert {one["fill_id"] for one in kept} == {f"{number}-{desk.qty}"}
+    before = len([request for request in mock.requests if request.method == "DELETE"])
+    mock._orders[number].update(orderStatus="New", fillQuantity=0)
+    async with serve() as service:
+        ended, words, _ = await _said(service.cancel(target, "c-2"))
+        assert (ended, "Nothing was cancelled" in words) == (
+            ("ok", False) if ours else ("ORDER_UNKNOWN", True)
+        )
+        assert _audited(service, target) == ("cancel", "c-2", ours)
+    assert len([r for r in mock.requests if r.method == "DELETE"]) - before == ours
+
+
+async def through_the_service_a_filled_order_and_a_named_page(
+    desk: Desk,
+    serve: Callable[[], ConnectorService],
+    prepare: Callable[[ConnectorService], Coroutine[Any, Any, Any]],
+    target: str,
+    mock: Any,
+    base: ModuleType,
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """DNO-R9 and DNO-R16 through the service. A cancel of a filled order is not stored as sent. A page
+    that names an order in ``incomplete`` stores its fills and moves no state of the journal; the fill
+    that comes later is stored once, and then the state moves."""
+    async with serve() as service:
+        await prepare(service)
+        said = await service.submit(target, desk.order("c-1"), dry_run=False)
+        number = str(said["ack"]["venue_order_id"])
+        mock.fill(number)
+        with pytest.raises(UnknownOrderState):
+            await service.cancel(target, "c-1")
+        assert _audited(service, target) == ("cancel", "c-1", False)
+        assert "DELETE" not in {request.method for request in mock.requests}
+        page = await service.fills(target)
+        journal = service.fill_journal(target)
+        before = journal.state()
+        mock.clock.advance(timedelta(hours=1))
+        now = mock.clock()
+        late = mock.past_order(now - timedelta(minutes=20), 200)
+        there = mock.past_order(now - timedelta(minutes=10), 100)
+        mock.late = {late: 200}
+        for cursor in (page["cursor"], None):
+            a_new_process(base, patch)
+            short = await service.fills(target, cursor)
+            assert short["incomplete"] == [f"dnse-{late}"]
+            stored = [fill["fill_id"] for fill in journal.read()[0]]
+            assert (stored, journal.state()) == ([f"{number}-100", f"{there}-100"], before)
+        mock.late = {}
+        for _ in range(2):
+            whole = await service.fills(target, page["cursor"])
+            assert "incomplete" not in whole
+            stored = [fill["fill_id"] for fill in journal.read()[0]]
+            assert stored == [f"{number}-100", f"{late}-200", f"{there}-100"]
+            assert journal.state().cursor == whole["cursor"]
 
 
 # ---------------------------------------------------------------------- DNO-R7 to DNO-R9, for DNSE
