@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug> (Spec 41 section 5). The core gives the name `twap` to this package alone.
+[project]
+name = "equitysi.twap"
+version = "1.0.0"
+description = "Equal slices over a time window, the rest on the last slice."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# Empty on purpose: an algorithm is pure scheduling over the core's frozen models. The core is
+# installed where this package is installed.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+]
+
+# The entry point has the algorithm's name, the one that journals and records hold.
+[project.entry-points."vector_trading.execution"]
+twap = "vth.community_equitysi.twap:TwapAlgo"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "execution"
+contract_revision = 1
+hosts = []
+sends = "Nothing."
+credentials = []
+
+# vth/ and vth/community_equitysi/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_equitysi.twap*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "DTZ", "T20", "PT", "S"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S311"]  # assert, and random orders that repeat
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+explicit_package_bases = true
+warn_return_any = true
+warn_unused_configs = true
+strict = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"

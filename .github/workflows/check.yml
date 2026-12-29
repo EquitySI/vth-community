@@ -42,6 +42,8 @@ jobs:
           cache-dependency-path: scripts/js-host/package-lock.json
       - name: Install jsdom for the page mock host (no install script runs)
         run: make install-js
+      - name: Install the four market-data packages (the core reads no recipe without its source)
+        run: make install-market-data
       - name: Check index.json, the entries the change touches, and its edits and author
         env:
           # The base an edit is compared with: the pull request's base, or the commit before a

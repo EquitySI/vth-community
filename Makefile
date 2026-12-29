@@ -1,4 +1,4 @@
-.PHONY: install install-core install-js install-legacy install-connectors install-iceberg install-data \
+.PHONY: install install-core install-js install-market-data install-legacy install-connectors install-iceberg install-data \
 	check check-all check-catalog check-entries check-legacy check-connectors check-iceberg check-data \
 	build new test vendor
 
@@ -10,8 +10,9 @@ PYTHON ?= python
 # job in CI, the legacy packages' gates included, uses this one commit.
 CORE_REVISION := $(shell cat CORE_REVISION)
 
-# Every tool `make check-all` needs: the core, pytest and jsdom for the page mock host.
-install: install-core install-js
+# Every tool `make check-all` needs: the core, pytest, jsdom for the page mock host and the four
+# market-data packages.
+install: install-core install-js install-market-data
 
 # pip clones and builds the core in a folder on disk, not in /tmp, and the folder goes when the run
 # ends: ~/.cache/vth-community/install-tmp, or VTH_INSTALL_TMPDIR=<folder> (scripts/install_core.py).
@@ -33,9 +34,17 @@ install-js:
 # five data sources.
 CONNECTORS := connector/equitysi/connectors
 ICEBERG := execution/equitysi/iceberg
+# The three algorithms that leave the core as plugins. Their gate is a part of `make check-iceberg` and
+# reads their `src/`: do not install them here, or the core refuses the copy that check_entry.py makes.
+ALGORITHMS := $(addprefix execution/equitysi/,twap vwap best-bid-ask)
 DATA := $(addprefix dataset/equitysi/,okx bybit hyperliquid dex vietnam-ssi)
 # The four data sources that leave the core as plugins. Their gate is the one of the packages above.
 MARKET_DATA := $(addprefix dataset/equitysi/,$(addsuffix -market-data,binance dnse yahoo tradingview))
+
+# The core reads a recipe only when the package of its source is installed, and it has no market data of
+# its own: the checker, the builder and the catalog scripts need these four beside it.
+install-market-data:
+	$(PYTHON) -m pip install --no-deps $(addprefix -e ,$(MARKET_DATA))
 
 # The legacy packages and their dev tools, for `make check-legacy`, editable but for the algorithm.
 install-legacy: install-connectors install-iceberg install-data
@@ -129,6 +138,10 @@ check-connectors:
 check-iceberg:
 	env -u VT_HOME -u VT_ALPHAS_DIR -u VT_CONNECTORS PYTEST_ADDOPTS="-o pythonpath=tests" \
 		$(MAKE) -C $(ICEBERG) check
+	for d in $(ALGORITHMS); do \
+		(cd $$d && ruff check . && ruff format --check . && mypy src && \
+			env -u VT_HOME -u VT_ALPHAS_DIR -u VT_CONNECTORS pytest -q) || exit 1; \
+	done
 
 check-data:
 	for d in $(DATA) $(MARKET_DATA); do $(MAKE) -C $$d check || exit 1; done

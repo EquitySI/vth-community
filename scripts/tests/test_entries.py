@@ -68,9 +68,9 @@ def test_locate() -> None:
 
 
 def test_a_core_profile_is_built_in_until_its_entry_has_a_file(tmp_path: Path) -> None:
-    entry = entries.locate("profile/equitysi/binance-perp/README.md")
+    entry = entries.locate("profile/equitysi/binance-spot/README.md")
     assert entry is not None
-    assert entries.built_in(entry, tmp_path) == "binance_perp"
+    assert entries.built_in(entry, tmp_path) == "binance_spot"
     source = tmp_path / entry.path / "src" / "profile.yaml"
     source.parent.mkdir(parents=True)
     source.write_text("schema: vth.profile.v2\n", encoding="utf-8")
