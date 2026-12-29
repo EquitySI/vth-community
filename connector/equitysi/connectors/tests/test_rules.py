@@ -14,7 +14,9 @@ cancel leave only after their own check.
 DNO-R10 to DNO-R13 of FINAL-5529, for DNSE: a read of the fills asks for the orders that can have a new
 one, its fills are those of a read that asks for all, and the order list is read to its end.
 DNO-R14 to DNO-R17 and DNO-R19 of FINAL-5531, for DNSE: a page of fills is complete up to its cursor. DNSE
-lists the executions on live, so DNO-R18, about the order detail, has no case here.
+lists the executions on live, so DNO-R18, about the order detail, has no case here. Nor has DNO-R20 of
+FINAL-5536: tick and lot without market data are for the sandbox, and on live a stock that DNSE does not
+list is refused.
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """

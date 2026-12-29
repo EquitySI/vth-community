@@ -1,4 +1,4 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R19 on this package's
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R20 on this package's
 connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
@@ -719,3 +719,15 @@ def test_remb_r1_a_fill_from_the_order_itself_has_the_name_of_its_order_only() -
 
 def test_every_test_on_the_form_of_the_document_is_here() -> None:
     assert set(DOCUMENT) <= {*dir(TestSandboxRules), *globals()}
+
+
+# --------------------------------------------------------------- DNO-R20
+
+
+@pytest.mark.parametrize("shipped", [False, True], ids=["no profile", "profiles of other steps"])
+def test_dno_r20_an_order_without_market_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shipped: bool
+) -> None:
+    asyncio.run(
+        testing.an_order_without_market_data(DnseSandbox, monkeypatch, tmp_path, shipped=shipped)
+    )
