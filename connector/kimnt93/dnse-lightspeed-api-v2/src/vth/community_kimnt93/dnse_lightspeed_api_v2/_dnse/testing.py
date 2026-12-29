@@ -1460,7 +1460,8 @@ def _is_a_seen_answer(body: Any, what: str) -> None:
     elif what == "holdings":
         assert set(body) == {"deals", "pageIndex", "pageNumber", "pageSize", "total"}, body
         for row in body["deals"]:
-            assert (set(row), row["side"]) == (_HOLDING, "BUY"), row
+            assert set(row) == _HOLDING, row
+            assert row["side"] == "BUY", row
     elif what == "loan_packages":
         assert set(body) == {"loanPackages"} and body["loanPackages"], body
     elif what == "balances":
