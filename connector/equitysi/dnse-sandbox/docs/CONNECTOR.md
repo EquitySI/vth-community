@@ -32,8 +32,12 @@ package for `dnse-sandbox`. The connector only translates.
 | SPL-R6 | a state the connector does not know is `UNKNOWN` | `test_r6_*` |
 | SPL-R7 | requests go to the demo environment only | `test_r7_*` |
 | SPL-R8 | a cancel goes out only for an order this vth home sent; a new process sends one only while the order is open | `test_r8_*` |
+| DNO-R1 | both reads of an order describe the same one: number, symbol, side, quantity, price. Else the read is `VENUE_UNAVAILABLE`, nothing is stored and the cursor stays | `test_reads_describe_same_order`, `test_dno_r1_*` |
+| DNO-R2 | the creation time decides only in an environment where it was checked: the sandbox, never live. Elsewhere a time that differs is logged and the read goes on | `test_created_date_decides_only_where_checked`, `test_live_time_never_stops_a_read`, `test_dno_r2_*` |
+| DNO-R3 | an order without a known answer is looked for from its send to 5 minutes after it, on DNSE's clock | `test_find_order_has_an_upper_time_limit`, `test_dno_r3_*` |
 | SPL-R9 | every copy equals its source in `shared/` | `scripts/tests/test_vendor.py` |
 
 `tests/test_contract.py` runs the core's contract suite on the class, `tests/test_functional.py` installs the
 package and uses it through vth in a new process, and `tests/test_sandbox_proof.py` is the walk of
-[SANDBOX_PROOF.md](SANDBOX_PROOF.md) on recorded answers. No test opens a connection.
+[SANDBOX_PROOF.md](SANDBOX_PROOF.md) on recorded answers. `tests/test_created_date.py` is the step `B18-CREATED`
+of the same page, on recorded answers too. No test opens a connection.

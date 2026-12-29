@@ -1,4 +1,5 @@
-"""The rules of an order, LSO-R1 to LSO-R11, each with its allowed and its refused case.
+"""The rules of an order, LSO-R1 to LSO-R11 and DNO-R1 to DNO-R3, each with its allowed and its refused
+case.
 
 They run through vth's connector service, which every command and tool uses, on scratch homes and DNSE's
 stand-in. A property runs ``CASES`` drawn cases from a fixed seed, and a failure names its case.
@@ -8,13 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import random
 import re
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
+from email.utils import format_datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,12 +33,12 @@ from vector_trading.connectors.errors import (
     ConnectorError,
     ConstraintViolation,
 )
-from vector_trading.connectors.models import OrderRequest, OrderType, TimeInForce
+from vector_trading.connectors.models import Environment, OrderRequest, OrderType, TimeInForce
 from vector_trading.connectors.models import Side as Way
 from vector_trading.connectors.service import AccountRef, ConnectorService
 from venue import CODE, FIELDS, ORDER, Accounts, Venue, error, order
 
-from vth.community_kimnt93.dnse_lightspeed_api_v2._dnse import testing
+from vth.community_kimnt93.dnse_lightspeed_api_v2._dnse import base, testing
 from vth.community_kimnt93.dnse_lightspeed_api_v2.reads import Side
 
 CASES, SEED = 1000, 5508
@@ -952,3 +955,393 @@ def test_r11_another_write_is_refused(method: str, path: str, trading: bool) -> 
     venue = Venue(Side.SANDBOX)
     run(work())
     assert venue.requests == []
+
+
+# ---------------------------------------------------------- DNO-R1: both reads describe the same order
+
+GONE = object()
+#: What the user is told; the field that does not fit stands between the brackets.
+NOT_THE_SAME = re.compile(
+    r"DNSE's two answers about one order of account '[^']+' do not describe the same order "
+    r"\(the (?P<what>[a-z ]+) differs\)\. Nothing was stored\. Read the fills again\."
+)
+
+
+class SecondRead:
+    """DNSE's second answer about an order, its executions or its detail, with ``changes`` in it."""
+
+    def __init__(self, venue: Venue, listed: bool) -> None:
+        self.mock, self.listed = venue.mock, listed
+        self.changes: dict[str, Any] = {}
+        venue.answer = self._answer
+
+    def _answer(self, request: httpx.Request) -> httpx.Response | None:
+        found = re.fullmatch(r"/accounts/[^/]+/(executions|orders)/([^/]+)", request.url.path)
+        if found is None or request.method != "GET":
+            return None
+        kind, number = found.groups()
+        if kind == "executions" and not self.listed:
+            return None  # the stand-in answers as DNSE's sandbox does: 404
+        listed = kind == "executions"
+        said = (self.mock._executions_reply if listed else self.mock._order_detail_reply)(number)
+        fields = {**said.json(), **self.changes}
+        fields = {name: value for name, value in fields.items() if value is not GONE}
+        return httpx.Response(200, json=fields, headers=said.headers)
+
+
+def _another_order(rng: random.Random, row: dict[str, Any]) -> dict[str, Any]:
+    """One to five of the number, symbol, side, quantity and price of ``row``, each another one."""
+    others = {
+        "id": row["id"] + rng.randint(1, 9),
+        "symbol": rng.choice([s for s in SYMBOLS if s != row["symbol"]]),
+        "side": "NS" if row["side"] == "NB" else "NB",
+        "quantity": row["quantity"] + 100 * rng.randint(1, 9),
+        "price": row["price"] + 100 * rng.randint(1, 9),
+    }
+    return {name: others[name] for name in rng.sample(list(others), rng.randint(1, 5))}
+
+
+def _written_otherwise(rng: random.Random, row: dict[str, Any]) -> dict[str, Any]:
+    """The same order with its number and its amounts written in another way."""
+
+    def written(value: int) -> Any:
+        return rng.choice([value, float(value), str(value), f"{value}.00"])
+
+    number = rng.choice([row["id"], str(row["id"])])
+    return {"id": number, "quantity": written(row["quantity"]), "price": written(row["price"])}
+
+
+async def _read(connector: Any, cursor: str | None = None) -> tuple[str, Any]:
+    """The next read of the fills: ``ok`` and the page, or how it ended and the error."""
+    try:
+        return "ok", await connector.fills_since(cursor)
+    except Exception as error:  # an error without a code is a wrong end too
+        return getattr(error, "code", type(error).__name__), error
+
+
+async def _fits(connector: Any, cursor: str | None = None) -> Any:
+    """The next read of the fills gives a page."""
+    ended, page = await _read(connector, cursor)
+    assert ended == "ok", page
+    return page
+
+
+async def _differs(connector: Any, cursor: str | None = None) -> str:
+    """The next read of the fills gives no page; what differs."""
+    ended, error = await _read(connector, cursor)
+    assert ended == "VENUE_UNAVAILABLE", error
+    said = NOT_THE_SAME.fullmatch(str(error))
+    assert said is not None, str(error)
+    return said["what"]
+
+
+@LISTED
+def test_reads_describe_same_order(listed: bool) -> None:
+    """The example of the rule, then drawn orders. A second answer about another order: no page. One
+    about the same order, from the same cursor: its fill, once."""
+    rng = random.Random(SEED)
+
+    async def one(connector: Any, case: int, sent: OrderRequest, wrong: dict[str, Any]) -> None:
+        number = (await connector.submit(sent)).venue_order_id
+        venue.mock.fill(number)
+        row, second.changes = venue.mock.order(number), wrong
+        assert await _differs(connector) in ("number", "symbol", "side", "quantity", "price"), case
+        second.changes = _written_otherwise(rng, row)
+        page = await _fits(connector)
+        assert [(f.client_order_id, f.symbol, f.side, f.qty) for f in page.fills] == [
+            (sent.client_order_id, sent.symbol, sent.side, sent.qty)
+        ], (case, second.changes)
+        assert (await _fits(connector, page.cursor)).fills == (), case
+        venue.mock._orders.clear()
+        venue.mock._executions.clear()
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        example = {"symbol": "HPG", "side": "NS", "quantity": 300, "price": 26000}
+        await one(connector, -1, ORDER, example)
+        for case in range(CASES):
+            drawn = draw(rng, f"case{case}")
+            row = {"id": venue.mock._next_order, "symbol": drawn.symbol, "side": "NB",
+                   "quantity": int(drawn.qty), "price": int(_price(drawn))}  # fmt: skip
+            row["side"] = "NB" if drawn.side is Way.BUY else "NS"
+            await one(connector, case, drawn, _another_order(rng, row))
+
+    venue = Venue(Side.SANDBOX)
+    second = SecondRead(venue, listed)
+    run(work())
+
+
+READS = pytest.mark.parametrize(
+    ("side", "listed"),
+    [(Side.SANDBOX, True), (Side.SANDBOX, False), (Side.LIVE, True)],
+    ids=["sandbox-executions", "sandbox-detail", "live"],
+)
+
+
+@READS
+@pytest.mark.parametrize(
+    ("field", "name", "values"),
+    [
+        ("id", "number", (1002, "1002", "", None, GONE)),
+        ("symbol", "symbol", ("HPG", "acb", "", None, GONE)),
+        ("side", "side", ("NS", "BUY", None, GONE)),
+        ("quantity", "quantity", (300, 99.99, 0, "x", "NaN", True, None, GONE)),
+        ("price", "price", (26000, 22999.99, 23, 0, "x", "NaN", True, None, GONE)),
+    ],
+    ids=["number", "symbol", "side", "quantity", "price"],
+)
+def test_dno_r1_one_field_alone_stops_the_read(
+    side: Side, listed: bool, field: str, name: str, values: tuple[Any, ...]
+) -> None:
+    async def work() -> None:
+        connector = await venue.signed_in()
+        venue.order()  # BUY 100 ACB at 23,000
+        for value in values:
+            second.changes = {field: value}
+            assert await _differs(connector) == name, value
+        second.changes = {}
+        assert len((await _fits(connector)).fills) == 1
+
+    venue = Venue(side)
+    second = SecondRead(venue, listed)
+    run(work())
+
+
+@READS
+def test_dno_r1_a_price_that_neither_read_has_is_equal(side: Side, listed: bool) -> None:
+    async def work() -> None:
+        connector = await venue.signed_in()
+        venue.mock._orders[venue.order()].update(orderType="MTL", price=None)
+        for price in (None, GONE):
+            second.changes = {"price": price}
+            assert len((await _fits(connector)).fills) == 1
+        for price in (23000, 0):
+            second.changes = {"price": price}
+            assert await _differs(connector) == "price"
+
+    venue = Venue(side)
+    second = SecondRead(venue, listed)
+    run(work())
+
+
+@LISTED
+def test_dno_r1_a_read_that_does_not_fit_stores_nothing(tmp_path: Path, listed: bool) -> None:
+    """Through the service: an error, and the fill journal stays. The next read, from the same cursor,
+    fits and its fill is stored once."""
+
+    async def filled(service: ConnectorService, name: str) -> None:
+        accounts.venue.mock.clock.advance(timedelta(minutes=1))
+        accounts.venue.mock.fill((await submit(service, order(name)))["venue_order_id"])
+
+    async def work() -> None:
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+            await filled(service, "c-1")
+            cursor = (await service.fills(accounts.sandbox, None))["cursor"]
+            await filled(service, "c-2")
+            for second.changes in (
+                {"symbol": "HPG", "side": "NS", "quantity": 300, "price": 26000},
+                {"createdDate": _created(accounts.venue, "1002", 2)},  # as it is shipped
+            ):
+                for start in (cursor, None):
+                    ended = await outcome(service.fills(accounts.sandbox, start))
+                    assert ended == "VENUE_UNAVAILABLE", second.changes
+                    assert _journal(service) == {"c-1": 100}
+            second.changes = {}
+            page = await service.fills(accounts.sandbox, cursor)
+            assert [fill["client_order_id"] for fill in page["fills"]] == ["c-2"]
+        async with accounts.process() as service:
+            for start in (cursor, None):
+                await service.fills(accounts.sandbox, start)
+            assert _journal(service) == {"c-1": 100, "c-2": 100}
+            assert len(_fills(service)) == 2
+
+    accounts = Accounts(tmp_path)
+    second = SecondRead(accounts.venue, listed)
+    run(work())
+
+
+# ------------------------------------- DNO-R2: the creation time decides only where it was checked
+
+
+def _created(venue: Venue, number: str, seconds: float) -> str:
+    """The creation time of an order of the book, moved by ``seconds``."""
+    at = datetime.fromisoformat(venue.mock.order(number)["createdDate"])
+    moved = at + timedelta(seconds=seconds)
+    return moved.isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _lines(caplog: pytest.LogCaptureFixture) -> list[dict[str, str]]:
+    """The lines about a creation time, each as its fields."""
+    found = [r for r in caplog.records if "created_date" in r.getMessage()]
+    assert all(record.levelno == logging.WARNING for record in found)
+    return [dict(part.split("=") for part in r.getMessage().split(" ")) for r in found]
+
+
+def _line(side: Side, listed: bool, apart: str) -> dict[str, str]:
+    return {
+        "event": "dnse_created_date_differs",
+        "connector": Venue(side).cls.id,
+        "environment": "live" if side is Side.LIVE else "sandbox",
+        "read": "executions" if listed else "detail",
+        "apart": apart,
+        "orders": "1",
+    }
+
+
+@READS
+@pytest.mark.parametrize("checked", [False, True], ids=["before-the-gate", "after-the-gate"])
+def test_created_date_decides_only_where_checked(
+    side: Side,
+    listed: bool,
+    checked: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The content fits in every row. As it is shipped, the time decides on the sandbox alone."""
+    assert base._TIME_DECIDES == {Environment.SANDBOX}
+    monkeypatch.setattr(
+        base, "_TIME_DECIDES", frozenset({Environment.SANDBOX} if checked else set())
+    )
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        number = venue.order()
+        for seconds, apart in (
+            (0, None),
+            (0.4, None),
+            (-0.4, None),
+            (1, None),
+            (-1, None),
+            (1.000001, "under_1m"),
+            (2, "under_1m"),
+            (-2, "under_1m"),
+            (60, "under_1h"),
+            (7200, "same_day"),
+            (-7200, "same_day"),
+            (14 * 3600, "other_day"),
+        ):
+            caplog.clear()
+            second.changes = {"createdDate": _created(venue, number, seconds)}
+            if apart and checked and side is Side.SANDBOX:
+                assert await _differs(connector) == "creation time", seconds
+                assert _lines(caplog) == [], seconds
+            else:
+                assert len((await _fits(connector)).fills) == 1, seconds
+                wanted = [_line(side, listed, apart)] if apart else []
+                assert _lines(caplog) == wanted, seconds
+        caplog.clear()
+        for missing in (GONE, None, "", "today", 5):
+            second.changes = {"createdDate": missing}
+            assert len((await _fits(connector)).fills) == 1, missing
+        assert _lines(caplog) == []
+
+    venue = Venue(side)
+    second = SecondRead(venue, listed)
+    run(work())
+
+
+def test_live_time_never_stops_a_read(caplog: pytest.LogCaptureFixture) -> None:
+    """With the constant as it is shipped: drawn differences up to 400 days, and no time at all."""
+    assert Environment.LIVE not in base._TIME_DECIDES
+    rng = random.Random(SEED)
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        number = venue.order()
+        drawn = [rng.choice([-1, 1]) * 10 ** rng.uniform(-1, 7.5) for _ in range(CASES)]
+        for value in (
+            *(_created(venue, number, s) for s in drawn),
+            None,
+            GONE,
+            "",
+            "0001-01-01T00:00:00+14:00",
+        ):
+            second.changes = {"createdDate": value}
+            assert len((await _fits(connector)).fills) == 1, value
+        assert len(_lines(caplog)) == sum(abs(seconds) > 1 for seconds in drawn)
+
+    venue = Venue(Side.LIVE)
+    second = SecondRead(venue, True)
+    run(work())
+
+
+# --------------------------- DNO-R3: an order without an answer is looked for 5 minutes from its send
+
+
+def test_find_order_has_an_upper_time_limit() -> None:
+    """Drawn creation times and clocks of DNSE. ``ahead`` is how far its clock is ahead of ours."""
+    rng = random.Random(SEED)
+    venue, ahead = Venue(Side.SANDBOX), timedelta(0)
+    sent_at = venue.mock.clock()  # 10:00:00 at DNSE
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        said = venue.mock.handler(request)
+        said.headers["date"] = format_datetime(sent_at + ahead, usegmt=True)
+        return said
+
+    async def found(connector: Any, seconds: float, number: str) -> bool:
+        at = sent_at + timedelta(seconds=seconds)
+        venue.mock._orders[number]["createdDate"] = at.isoformat().replace("+00:00", "Z")
+        lost = order("lost", limit_price=Decimal(23000))
+        state = await connector.find_order(lost, sent_at)
+        assert state is None or (state.client_order_id, state.venue_order_id) == ("lost", number)
+        return state is not None
+
+    async def work() -> None:
+        nonlocal ahead
+        connector = await venue.signed_in()
+        venue.answer = answer
+        number = venue.order(filled=False)
+        for minutes, seconds, wanted in (
+            (0, 299, True),
+            (0, 300, True),
+            (0, 301, False),
+            (0, 3 * 3600, False),
+            (4, 480, True),
+            (4, 540, True),
+            (4, 541, False),
+            (-4, 300, True),
+            (-4, 301, False),
+        ):
+            ahead = timedelta(minutes=minutes)
+            assert await found(connector, seconds, number) is wanted, (minutes, seconds)
+        for case in range(CASES):
+            away = rng.randint(-300, 300)
+            ahead = timedelta(seconds=away)
+            first, last = min(0, away), 300 + max(0, away)
+            seconds = rng.choice([rng.randint(-400, 800), first, first - 1, last, last + 1])
+            assert await found(connector, seconds, number) is (first <= seconds <= last), (
+                case,
+                away,
+                seconds,
+            )
+
+    run(work())
+
+
+def test_dno_r3_through_the_service_an_order_is_looked_for_5_minutes(tmp_path: Path) -> None:
+    async def work() -> None:
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+            venue.answer = lost
+            assert await outcome(submit(service, ORDER)) == "VENUE_UNAVAILABLE"
+            venue.answer = lambda _request: None
+            (row,) = venue.mock._orders.values()
+            sent = str(row["id"])
+            at_4_59, at_3_hours = (_created(venue, sent, s) for s in (299, 3 * 3600))
+            row["createdDate"] = at_4_59
+            state = await service.find_order(accounts.sandbox, ORDER.client_order_id)
+            assert state is not None and state["venue_order_id"] == sent
+            row["createdDate"] = at_3_hours
+            assert await service.find_order(accounts.sandbox, ORDER.client_order_id) is None
+
+    def lost(request: httpx.Request) -> httpx.Response:
+        said = venue.mock.handler(request)
+        if request.method == "POST" and request.url.path.endswith("/orders"):
+            raise httpx.ReadTimeout("no answer", request=request)
+        return said
+
+    accounts = Accounts(tmp_path)
+    venue = accounts.venue
+    run(work())

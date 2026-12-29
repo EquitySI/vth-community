@@ -1,5 +1,6 @@
 """The rules SPL-R1 to SPL-R8 and RED-R1 on one connector class, each with its allowed and its
-refused case, and the two checks of REMB-R1, which the tests of the DNSE connectors call.
+refused case, and the checks of REMB-R1 and DNO-R1 to DNO-R3, which the tests of the DNSE connectors
+call.
 
 A plugin's ``tests/test_rules.py`` subclasses ``Rules`` once for each connector it has. A property runs
 ``CASES`` drawn cases from a fixed seed; a failure names the case. SPL-R9, the copies, is
@@ -10,12 +11,16 @@ from __future__ import annotations
 
 import importlib
 import json
+import logging
 import random
 import re
 from collections.abc import Callable, Coroutine
 from dataclasses import replace
+from datetime import datetime, timedelta
 from decimal import Decimal
+from email.utils import format_datetime
 from pathlib import Path
+from types import ModuleType
 from typing import Any, ClassVar, Final
 
 import httpx
@@ -26,6 +31,7 @@ from vector_trading.connectors.errors import (
     ConstraintViolation,
     RateLimited,
     UnknownOrderState,
+    VenueUnavailable,
 )
 from vector_trading.connectors.models import Environment, OrderRequest, OrderStatus, Side
 from vector_trading.connectors.service import ConnectorService
@@ -225,6 +231,478 @@ async def through_the_service_only_the_order_that_was_sent(
         async with serve() as service:
             await sign_in(service)
             await use(service)
+
+
+# ---------------------------------------------------------------------- DNO-R1 to DNO-R3, for DNSE
+
+#: Takes a field out of an answer.
+GONE: Final = object()
+#: What the user is told when the two reads of an order do not fit, with what differs.
+NOT_THE_SAME: Final = re.compile(
+    r"DNSE's two answers about one order of account '[^']+' do not describe the same order "
+    r"\((the )?(?P<what>[a-z ]+?)( differs)?\)\. Nothing was stored\. Read the fills again\."
+)
+#: The five compared fields under their name at DNSE, each with values that are not the order's:
+#: another one, none, and one that cannot be read. The order is BUY 100 ACB at 25,000.
+OTHERS: Final[dict[str, tuple[str, tuple[Any, ...]]]] = {
+    "id": ("number", (1, "1", "", " ", None, True, 1001.0, [], GONE)),
+    "symbol": ("symbol", ("HPG", "acb", "ACB ", "", None, 5, GONE)),
+    "side": ("side", ("NS", "nb", "BUY", "", None, GONE)),
+    "quantity": ("quantity", (300, 99.99, "101", 0, -100, "", "x", "NaN", True, None, GONE)),
+    "price": ("price", (26000, 24999.99, "25", 0, -25000, "", "x", "NaN", True, None, GONE)),
+}
+
+
+class SecondRead:
+    """DNSE's second answer about an order of the book: its executions or, where DNSE lists none,
+    its detail. ``changes`` holds what it says instead, by the order's number. It stands in the
+    stand-in's place, as ``Seat.answer`` or in front of ``mock``."""
+
+    def __init__(self, mock: Any, *, listed: bool) -> None:
+        self.mock, self.listed = mock, listed
+        self.changes: dict[str, dict[str, Any]] = {}
+        #: Orders whose executions DNSE does not list, whatever ``listed`` says.
+        self.unlisted: set[str] = set()
+
+    def __call__(self, request: httpx.Request) -> httpx.Response | None:
+        found = re.fullmatch(r"/accounts/[^/]+/(executions|orders)/([^/]+)", request.url.path)
+        if found is None or request.method != "GET":
+            return None
+        kind, number = found.groups()
+        if kind == "orders":
+            said = self.mock._order_detail_reply(number)
+        elif self.listed and number not in self.unlisted:
+            said = self.mock._executions_reply(number)
+        else:
+            return self.mock._error("not_found")  # type: ignore[no-any-return]
+        fields = {**said.json(), **self.changes.get(number, {})}
+        body = {name: value for name, value in fields.items() if value is not GONE}
+        return httpx.Response(200, json=body, headers=said.headers)
+
+    def in_front(self, request: httpx.Request) -> httpx.Response:
+        """This answer, else the stand-in's."""
+        return self(request) or self.mock.handler(request)
+
+
+async def _read(seat: Seat, cursor: str | None) -> tuple[str, Any]:
+    """The next read of the fills: ``ok`` and the page, or how it ended and the error."""
+    try:
+        return "ok", await seat.connector.fills_since(cursor)
+    except Exception as error:  # an error without a code is a wrong end too
+        return getattr(error, "code", type(error).__name__), error
+
+
+async def _fits(seat: Seat, cursor: str | None = None) -> Any:
+    """The next read of the fills after ``cursor`` gives a page."""
+    ended, page = await _read(seat, cursor)
+    assert ended == "ok", page
+    return page
+
+
+async def _does_not_fit(seat: Seat, cursor: str | None = None, what: str = "") -> None:
+    """The next read of the fills after ``cursor`` ends as DNO-R1 says: no page, and why."""
+    ended, error = await _read(seat, cursor)
+    assert ended == "VENUE_UNAVAILABLE", error
+    said = NOT_THE_SAME.fullmatch(str(error))
+    assert said is not None, str(error)
+    assert what in ("", said["what"]), said["what"]
+
+
+async def _filled(seat: Seat, order: OrderRequest) -> str:
+    """``order`` is sent and filled; DNSE's number of it."""
+    number = str((await seat.connector.submit(order)).venue_order_id)
+    seat.mock.fill(number)
+    return number
+
+
+async def reads_describe_the_same_order(desk: Desk, seat: Seat, *, listed: bool) -> None:
+    """DNO-R1: the example of the rule and 1,000 drawn orders. While the second read describes an order
+    of another number, symbol, side, quantity or price: ``VENUE_UNAVAILABLE``, no page. When it
+    describes the same one, however its numbers are written: the fill, once, from the same cursor."""
+    rng = random.Random(SEED)
+    second = seat.answer = SecondRead(seat.mock, listed=listed)
+
+    def written(value: Decimal) -> Any:
+        return (int(value), float(value), str(value), f"{value}.00")[int(rng.random() * 4)]
+
+    def another(order: OrderRequest, number: str) -> dict[str, Any]:
+        """One to five of the compared fields, each of another order."""
+        assert order.limit_price is not None
+        changed, more = 1 + int(rng.random() * 31), 1 + int(rng.random() * 9)
+        buy, sell = desk.words[:2]
+        others = {
+            "id": int(number) + more,
+            "symbol": "HPG",
+            "side": sell if order.side is Side.BUY else buy,
+            "quantity": int(order.qty) + 100 * more,
+            "price": int(order.limit_price) + 100 * more,
+        }
+        return {name: v for bit, (name, v) in enumerate(others.items()) if changed & 1 << bit}
+
+    cursor: str | None = None
+    for case in range(-1, CASES):
+        order = desk.order("example") if case < 0 else desk.draw(rng, f"case{case}")
+        number = await _filled(seat, order)
+        assert order.limit_price is not None
+        example = {"symbol": "HPG", "side": desk.words[1], "quantity": 300, "price": 26000}
+        second.changes = {number: example if case < 0 else another(order, number)}
+        await _does_not_fit(seat, cursor)
+        same = {"quantity": written(order.qty), "price": written(order.limit_price)}
+        if case < 0:
+            same = {"quantity": 100, "price": 25000.0}
+        second.changes = {number: {"id": (int(number), number)[case % 2], **same}}
+        page = await _fits(seat, cursor)
+        assert [(f.client_order_id, f.symbol, f.side, f.qty) for f in page.fills] == [
+            (order.client_order_id, order.symbol, order.side, order.qty)
+        ], (order, second.changes)
+        assert (await _fits(seat, page.cursor)).fills == (), order
+        seat.mock._orders.clear()
+        seat.mock._executions.clear()
+        cursor = page.cursor if case % 2 else None
+    assert len(seat.orders) == CASES + 1
+
+
+async def each_field_alone_stops_the_read(desk: Desk, seat: Seat, *, listed: bool) -> None:
+    """DNO-R1, each of the five fields alone: another value, no value, one that cannot be read. A price
+    that neither read has is equal; one that only one of them has is not."""
+    second = seat.answer = SecondRead(seat.mock, listed=listed)
+    number = await _filled(seat, desk.order("alone"))
+    for field, (name, values) in OTHERS.items():
+        for value in values:
+            second.changes = {number: {field: value}}
+            await _does_not_fit(seat, None, name)
+    second.changes = {}
+    assert len((await _fits(seat)).fills) == 1
+
+    # An order of somebody else at the market, which has no price in the book.
+    row = seat.mock._orders[number]
+    seat.mock._orders[number] = {**row, "id": 7, "orderType": "MTL", "price": None}
+    seat.mock._orders = {"7": seat.mock._orders[number]}
+    seat.mock._executions = {"7": seat.mock._executions[number]}
+    for price, fits in ((None, True), (GONE, True), (25000, False), (0, False)):
+        second.changes = {"7": {"price": price}}
+        if fits:
+            (fill,) = (await _fits(seat)).fills
+            assert (fill.client_order_id, fill.qty) == ("dnse-7", desk.qty)
+        else:
+            await _does_not_fit(seat, None, "price")
+
+
+async def an_answer_that_is_no_order_does_not_fit(desk: Desk, seat: Seat) -> None:
+    """DNO-R1: an executions answer that is not an object describes no order."""
+    await _filled(seat, desk.order("none"))
+    for body in ("null", "[]", '"x"', "5", "<html>", ""):
+        reply = httpx.Response(200, content=body.encode())
+        seat.answer = lambda request, r=reply: r if "/executions/" in request.url.path else None
+        await _does_not_fit(seat, None, "second one is not an order")
+    seat.answer = None
+    assert len((await _fits(seat)).fills) == 1
+
+
+async def through_the_service_a_read_that_does_not_fit_stores_nothing(
+    desk: Desk,
+    service: ConnectorService,
+    target: str,
+    second: SecondRead,
+    home: Path,
+    *,
+    time_decides: bool,
+) -> None:
+    """DNO-R1 through the service that every vth command uses, on an account that may order. One fill
+    is stored. The next order's two reads do not fit: an error, and the fill journal and the cursor are
+    as before. Then they fit: its fill is stored once, also when it is read again. ``time_decides`` says
+    whether a creation time 2 seconds away, with the constant as it is shipped, does not fit either."""
+    mark = "metadata-of-an-answer"
+
+    async def filled(name: str) -> str:
+        said = await service.submit(target, desk.order(name), dry_run=False)
+        number = str(said["ack"]["venue_order_id"])
+        second.mock.fill(number)
+        second.changes[number] = {"metadata": {"note": mark}}
+        return number
+
+    def stored() -> list[str]:
+        fills, unreadable = service.fill_journal(target).read()
+        assert unreadable == 0
+        return [fill["client_order_id"] for fill in fills]
+
+    await filled("c-1")
+    cursor = (await service.fills(target))["cursor"]
+    assert stored() == ["c-1"]
+    second.mock.clock.advance(timedelta(minutes=1))
+    number = await filled("c-2")
+    kept, before = dict(second.changes[number]), _files(home)
+    wrong: list[dict[str, Any]] = [
+        {"symbol": "HPG", "side": "NS", "quantity": 300, "price": 26000},
+        {"id": 1},
+    ]
+    if time_decides:
+        wrong.append({"createdDate": _moved(second.mock._orders[number], 2)})
+    for changes in wrong:
+        second.changes[number] = {**kept, **changes}
+        for start in (cursor, None):
+            with pytest.raises(VenueUnavailable) as refused:
+                await service.fills(target, start)
+            assert refused.value.code == "VENUE_UNAVAILABLE"
+            assert "Nothing was stored. Read the fills again." in str(refused.value)
+            assert stored() == ["c-1"]
+    assert _files(home) == before
+    near = _moved(second.mock._orders[number], 0.4 if time_decides else 7200)
+    second.changes[number] = {**kept, "createdDate": near}
+    page = await service.fills(target, cursor)
+    assert [fill["client_order_id"] for fill in page["fills"]] == ["c-2"]
+    await service.fills(target, cursor)
+    await service.fills(target)
+    assert sorted(stored()) == ["c-1", "c-2"]
+    assert not any(mark.encode() in content for content in _files(home).values())
+
+
+def _files(home: Path) -> dict[str, bytes]:
+    """Every file of the home with its content; a lock file holds nothing."""
+    return {
+        path.relative_to(home).as_posix(): path.read_bytes()
+        for path in sorted(home.rglob("*"))
+        if path.is_file() and path.suffix != ".lock"
+    }
+
+
+def created_date_lines(caplog: pytest.LogCaptureFixture) -> list[dict[str, str]]:
+    """The lines of DNO-R2, each as its fields. A line that is not made of fields fails."""
+    found = [r for r in caplog.records if "created_date" in r.getMessage()]
+    assert {record.levelno for record in found} <= {logging.WARNING}
+    return [dict(part.split("=") for part in r.getMessage().split(" ")) for r in found]
+
+
+def _line(seat: Seat, read: str, apart: str, orders: int = 1) -> dict[str, str]:
+    """The six fields of the line."""
+    return {
+        "event": "dnse_created_date_differs",
+        "connector": seat.connector.id,
+        "environment": seat.connector.config.environment.value.lower(),
+        "read": read,
+        "apart": apart,
+        "orders": str(orders),
+    }
+
+
+def _moved(row: dict[str, Any], seconds: float) -> str:
+    """The ``createdDate`` of ``row``, moved by ``seconds``."""
+    at = datetime.fromisoformat(row["createdDate"]) + timedelta(seconds=seconds)
+    return at.isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+#: The second creation time less the first in seconds, and the word for it when it differs. The order
+#: is created at 10:00:00 at DNSE, which is 03:00:00 in UTC.
+APART: Final[tuple[tuple[float, str | None], ...]] = (
+    (0, None), (0.4, None), (-0.4, None), (1, None), (-1, None),
+    (1.000001, "under_1m"), (-1.000001, "under_1m"), (2, "under_1m"), (59.999999, "under_1m"),
+    (60, "under_1h"), (-60, "under_1h"), (3599.999999, "under_1h"),
+    (3600, "same_day"), (7200, "same_day"), (-36000, "same_day"), (50399, "same_day"),
+    (-36001, "other_day"), (50400, "other_day"), (86400, "other_day"), (-864000, "other_day"),
+)  # fmt: skip
+#: What stands for a creation time that is not there or cannot be read.
+NO_TIME: Final = (
+    GONE,
+    None,
+    "",
+    "yesterday",
+    5,
+    "9999-12-31T23:59:59Z",
+    "0001-01-01T00:00:00+14:00",
+)
+
+
+async def the_time_decides_only_where_it_was_checked(
+    desk: Desk,
+    seat: Seat,
+    base: ModuleType,
+    patch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    *,
+    listed: bool,
+) -> None:
+    """DNO-R2 as a table: before and after the gate, each difference, and each missing time, in the
+    book, in the second read and in both. The content always fits."""
+    sandbox = seat.connector.config.environment is Environment.SANDBOX
+    second = seat.answer = SecondRead(seat.mock, listed=listed)
+    number = await _filled(seat, desk.order("timed"))
+    row = seat.mock._orders[number]
+    created = row["createdDate"]
+    caplog.set_level(logging.DEBUG)
+    for checked in (False, True):
+        patch.setattr(base, "_TIME_DECIDES", frozenset({Environment.SANDBOX} if checked else ()))
+        for seconds, word in APART:
+            caplog.clear()
+            second.changes = {number: {"createdDate": _moved(row, seconds)}}
+            if checked and sandbox and word is not None:
+                await _does_not_fit(seat, None, "creation time")
+                assert created_date_lines(caplog) == [], seconds
+                continue
+            assert len((await _fits(seat)).fills) == 1, seconds
+            lines = [_line(seat, "executions" if listed else "detail", word)] if word else []
+            assert created_date_lines(caplog) == lines, seconds
+        caplog.clear()
+        for value in NO_TIME:
+            for first, other in ((created, value), (value, created), (value, value)):
+                seat.mock._orders[number] = {**row, "createdDate": None if first is GONE else first}
+                second.changes = {number: {"createdDate": other}}
+                assert len((await _fits(seat)).fills) == 1, (first, other)
+        assert created_date_lines(caplog) == []
+        seat.mock._orders[number] = row
+
+
+async def a_live_time_never_stops_a_read(
+    desk: Desk, seat: Seat, base: ModuleType, caplog: pytest.LogCaptureFixture
+) -> None:
+    """DNO-R2 on live, with the constant as it is shipped: 1,000 drawn differences up to 400 days, and
+    every missing time. The content fits, so the fill is always returned."""
+    assert seat.connector.config.environment is Environment.LIVE
+    assert Environment.LIVE not in base._TIME_DECIDES
+    rng, second = random.Random(SEED), SecondRead(seat.mock, listed=True)
+    seat.answer = second
+    number = await _filled(seat, desk.order("live"))
+    row = seat.mock._orders[number]
+    drawn = [(rng.random() * 2 - 1) * 10 ** (rng.random() * 7.5) for _ in range(CASES)]
+    for value in (*(_moved(row, seconds) for seconds in drawn), *NO_TIME):
+        second.changes = {number: {"createdDate": value}}
+        (fill,) = (await _fits(seat)).fills
+        assert (fill.client_order_id, fill.qty) == ("live", desk.qty), value
+    assert len(created_date_lines(caplog)) == sum(abs(seconds) > 1 for seconds in drawn)
+
+
+async def one_line_for_one_read(
+    desk: Desk,
+    seat: Seat,
+    base: ModuleType,
+    patch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """DNO-R2, the log line: one for a read, about the largest difference, with the number of orders
+    that differ. It has its six fields, and no line of any level has a value of an answer."""
+    patch.setattr(base, "_TIME_DECIDES", frozenset())
+    caplog.set_level(logging.DEBUG)
+    second = seat.answer = SecondRead(seat.mock, listed=True)
+    numbers = [await _filled(seat, desk.order(f"c-{index}")) for index in range(4)]
+    note = {"metadata": {"note": "metadata-of-an-answer"}}
+
+    def moved(*seconds: float) -> None:
+        for number, away in zip(numbers, seconds, strict=True):
+            at = _moved(seat.mock._orders[number], away)
+            second.changes[number] = {"createdDate": at, **note}
+
+    sandbox = seat.connector.config.environment is Environment.SANDBOX
+    second.unlisted = {numbers[2]} if sandbox else set()  # on live DNSE must list them
+    for seconds, read, apart, orders in (
+        ((2, 0.5, -7200, 90), "detail" if sandbox else "executions", "same_day", 3),
+        ((90, 2, 3, -100), "executions", "under_1h", 4),
+        ((0, 1, 0, -2), "executions", "under_1m", 1),
+        ((0, 0, 0, 0), "", "", 0),
+    ):
+        caplog.clear()
+        moved(*seconds)
+        page = await _fits(seat)
+        assert page.fills
+        wanted = [_line(seat, read, apart, orders)] if orders else []
+        assert created_date_lines(caplog) == wanted, seconds
+        row = seat.mock._orders[numbers[0]]
+        for value in ("metadata", str(row["createdDate"])[:16], str(row["price"]), "10:0"):
+            assert value not in "\n".join(r.getMessage() for r in _own(caplog, base)), value
+        for number in numbers:
+            assert number not in "\n".join(r.getMessage() for r in _own(caplog, base))
+    # The line is there too when a later order of the same read does not fit.
+    caplog.clear()
+    moved(2, 0, 0, 0)
+    second.changes[numbers[3]]["symbol"] = "HPG"
+    await _does_not_fit(seat, None, "symbol")
+    assert created_date_lines(caplog) == [_line(seat, "executions", "under_1m")]
+
+
+def _own(caplog: pytest.LogCaptureFixture, base: ModuleType) -> list[logging.LogRecord]:
+    return [record for record in caplog.records if record.name == base.__name__]
+
+
+async def an_order_is_looked_for_5_minutes(desk: Desk, seat: Seat) -> None:
+    """DNO-R3: the examples of the rule, then 1,000 drawn delays, clock differences and times of the
+    read. An equal order of the book is the one that was sent when DNSE created it from the send to 5
+    minutes after it. A clock of DNSE that is ahead moves that limit later, one that is behind moves it
+    not at all."""
+    rng, mock, sent_at = random.Random(SEED), seat.mock, seat.clock()
+    order = desk.order("lost")
+    ahead = took = timedelta(0)
+
+    def answer(request: httpx.Request) -> httpx.Response | None:
+        if not re.fullmatch(r"/accounts/[^/]+/orders", request.url.path):
+            return None
+        said: httpx.Response = mock.handler(request)
+        mock.clock.advance(took)
+        said.headers["date"] = format_datetime(mock.clock() + ahead, usegmt=True)
+        return said
+
+    def in_the_book(*created: float) -> None:
+        """Equal orders that nobody here sent, each created so many seconds after the send."""
+        mock._orders.clear()
+        for seconds in created:
+            body = {"symbol": order.symbol, "side": desk.words[0], "orderType": desk.words[2],
+                    "price": 25000, "quantity": 100, "loanPackageId": 1}  # fmt: skip
+            number = str(mock._create_order(body).json()["id"])
+            at = sent_at + timedelta(seconds=seconds)
+            mock._orders[number]["createdDate"] = at.isoformat().replace("+00:00", "Z")
+
+    async def found(*created: float) -> bool:
+        in_the_book(*created)
+        mock.clock._now = sent_at + timedelta(minutes=1)
+        state = await seat.connector.find_order(order, sent_at)
+        assert state is None or state.client_order_id == "lost"
+        return state is not None
+
+    seat.answer = answer
+    for minutes, seconds, wanted in (
+        (0, 4 * 60 + 59, True),
+        (0, 300, True),
+        (0, 300.000001, False),
+        (0, 301, False),
+        (0, 3 * 3600, False),
+        (4, 8 * 60, True),
+        (4, 540, True),
+        (4, 541, False),
+        (-4, 300, True),
+        (-4, 301, False),
+        (-4, -240, True),
+        (-4, -241, False),
+    ):
+        ahead = timedelta(minutes=minutes)
+        assert await found(seconds) is wanted, (minutes, seconds)
+    ahead = timedelta(0)
+    assert await found(200, 301) is True  # one of the two is outside
+    with pytest.raises(UnknownOrderState) as two:
+        await found(200, 300)
+    assert two.value.details["reason"] == "ambiguous"
+
+    for case in range(CASES):
+        slow = int(rng.random() * 61)
+        away = int(rng.random() * (601 - slow)) - 300
+        ahead, took = timedelta(seconds=away), timedelta(seconds=slow)
+        first, last = min(0, away), 300 + max(0, away + slow)
+        edge = (first, last)[int(rng.random() * 2)] + (-1, 0, 1)[int(rng.random() * 3)]
+        created = edge if case % 2 else int(rng.random() * 1200) - 400
+        assert await found(created) is (first <= created <= last), (away, slow, created)
+
+
+async def through_the_service_an_order_is_looked_for_5_minutes(
+    desk: Desk, service: ConnectorService, target: str, mock: Any, lose: Callable[[bool], None]
+) -> None:
+    """DNO-R3 through the service, on an account that may order. The answer to the order is lost. DNSE
+    has an equal order, created 4:59 after the send: it is the one. Created 3 hours after it: none."""
+    lose(True)
+    with pytest.raises(VenueUnavailable):
+        await service.submit(target, desk.order("lost"), dry_run=False)
+    lose(False)
+    (row,) = mock._orders.values()
+    sent = dict(row)
+    for seconds, wanted in ((4 * 60 + 59, "lost"), (3 * 3600, None)):
+        row["createdDate"] = _moved(sent, seconds)
+        state = await service.find_order(target, "lost")
+        assert (state and state["client_order_id"]) == wanted, seconds
 
 
 class Rules(DemoOnly):

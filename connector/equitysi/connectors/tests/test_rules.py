@@ -5,6 +5,8 @@ mark, LIV-R4 one order request for one ``submit``, LIV-R6 only the client that t
 RED-R1 of FINAL-5519: a reduce-only order is refused before any request (SSI names it with a code of
 its own, in its own suite). REMB-R1 of FINAL-5523, for DNSE, whose own number is the only link to an
 order: a cancel goes out, and a fill has our id, only while that number holds the order that was sent.
+DNO-R1 to DNO-R3 of FINAL-5526, for DNSE: both reads describe the same order, a creation time never
+stops a live read, and an order without an answer is looked for from its send to 5 minutes after it.
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """
@@ -28,10 +30,20 @@ from _kit.desk import Seat, fields_of
 from _kit.record import document, record
 from _kit.rules import (
     Rules,
+    SecondRead,
+    a_live_time_never_stops_a_read,
+    an_answer_that_is_no_order_does_not_fit,
+    an_order_is_looked_for_5_minutes,
     as_it_was_saved,
+    each_field_alone_stops_the_read,
+    one_line_for_one_read,
     only_the_order_that_was_sent,
+    reads_describe_the_same_order,
     reduce_only_is_journaled,
     reduce_only_is_refused,
+    the_time_decides_only_where_it_was_checked,
+    through_the_service_a_read_that_does_not_fit_stores_nothing,
+    through_the_service_an_order_is_looked_for_5_minutes,
     through_the_service_only_the_order_that_was_sent,
 )
 from bench import BENCHES, SAVED, Bench, SsiWithOptions, watched
@@ -42,6 +54,7 @@ from vector_trading.connectors.models import ConnectorConfig, Environment
 from vector_trading.connectors.service import ConnectorService
 
 import vector_trading_connectors
+from vector_trading_connectors._dnse import base
 from vector_trading_connectors._okx.wire import MARKERS as OKX_MARK
 
 CASES = 1000
@@ -598,3 +611,107 @@ def test_remb_r1_through_the_service_no_cancel_and_no_fill_of_another_order(
             later=later,
         )
     )
+
+
+# -------------------------------------------------------------- DNO-R1 to DNO-R3
+
+DNSE = BENCHES["dnse"]
+
+
+def test_reads_describe_same_order() -> None:
+    async def work() -> None:
+        await reads_describe_the_same_order(DNSE.desk, await DNSE.signed_in(), listed=True)
+
+    asyncio.run(work())
+
+
+def test_dno_r1_each_field_alone_stops_the_read() -> None:
+    async def work() -> None:
+        await each_field_alone_stops_the_read(DNSE.desk, await DNSE.signed_in(), listed=True)
+
+    asyncio.run(work())
+
+
+def test_dno_r1_an_answer_that_is_no_order_does_not_fit() -> None:
+    async def work() -> None:
+        await an_answer_that_is_no_order_does_not_fit(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_created_date_decides_only_where_checked(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert {Environment.SANDBOX} == base._TIME_DECIDES
+
+    async def work() -> None:
+        await the_time_decides_only_where_it_was_checked(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog, listed=True
+        )
+
+    asyncio.run(work())
+
+
+def test_live_time_never_stops_a_read(caplog: pytest.LogCaptureFixture) -> None:
+    async def work() -> None:
+        await a_live_time_never_stops_a_read(DNSE.desk, await DNSE.signed_in(), base, caplog)
+
+    asyncio.run(work())
+
+
+def test_dno_r2_one_line_of_six_fields_for_one_read(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await one_line_for_one_read(DNSE.desk, await DNSE.signed_in(), base, monkeypatch, caplog)
+
+    asyncio.run(work())
+
+
+def test_find_order_has_an_upper_time_limit() -> None:
+    async def work() -> None:
+        await an_order_is_looked_for_5_minutes(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+async def _may_order(service: ConnectorService) -> None:
+    """The live account of DNSE: signed in, enabled, with a cap."""
+    caps = {"max_order_value": DNSE.desk.price * DNSE.desk.qty, "caps_currency": DNSE.desk.currency}
+    service.add_account(DNSE.target, environment="LIVE", **caps)
+    await DNSE.sign_in(service)
+    service.enable_live(DNSE.target, **caps)
+
+
+def test_dno_r1_through_the_service_a_read_that_does_not_fit_stores_nothing(
+    tmp_path: Path,
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+
+    async def work() -> None:
+        async with DNSE.serve(tmp_path, second.mock, second.in_front) as service:
+            await _may_order(service)
+            await through_the_service_a_read_that_does_not_fit_stores_nothing(
+                DNSE.desk, service, DNSE.target, second, tmp_path, time_decides=False
+            )
+
+    asyncio.run(work())
+
+
+def test_dno_r3_through_the_service_an_order_is_looked_for_5_minutes(tmp_path: Path) -> None:
+    mock, lost = DNSE.mock(), [False]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        response: httpx.Response = mock.handler(request)
+        if lost[0] and DNSE.is_order(request):
+            raise httpx.ReadTimeout("no answer", request=request)
+        return response
+
+    async def work() -> None:
+        async with DNSE.serve(tmp_path, mock, answer) as service:
+            await _may_order(service)
+            await through_the_service_an_order_is_looked_for_5_minutes(
+                DNSE.desk, service, DNSE.target, mock, lambda on: lost.__setitem__(0, on)
+            )
+
+    asyncio.run(work())

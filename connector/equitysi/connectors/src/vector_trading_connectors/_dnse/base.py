@@ -189,6 +189,13 @@ _MAX_BOOK_PAGES = 100
 _VENUE_ZONE = timezone(timedelta(hours=7))
 #: DNSE refuses a signature whose date is further off, so a larger difference is no measurement.
 _MAX_SKEW = timedelta(minutes=5)
+#: The two reads of one order give the same creation time when they are at most this far apart.
+_SAME_TIME = timedelta(seconds=1)
+#: The environments in which a creation time that differs ends the read, because the two reads were
+#: compared there (DNO-R2). Elsewhere it is logged. LIVE is never one of them: nobody can check it.
+_TIME_DECIDES: frozenset[Environment] = frozenset({Environment.SANDBOX})
+#: An order without a known answer is looked for from its send to this long after it (DNO-R3).
+_FIND_WITHIN = timedelta(minutes=5)
 _ORDER_ID = re.compile(r"[0-9A-Za-z_-]{1,64}")
 _SYMBOL = re.compile(r"[A-Z0-9]{1,32}")
 
@@ -1108,9 +1115,10 @@ class DnseBase(VenueBase):
         """The order in today's order book, found by its content; ``None`` when it is not there.
 
         DNSE keeps no client id. An order that this home knows by DNSE's id is another one, and
-        so is one of another symbol, side, quantity or price, or one that is older than the send.
-        One that is left is the order. Two or more are ``ORDER_UNKNOWN``, reason ``ambiguous``. The
-        book lists today only: for an order of an earlier day the reason is ``day_over``.
+        so is one of another symbol, side, quantity or price, or one that was not created between
+        the send and 5 minutes after it on DNSE's clock (DNO-R3). One that is left is the order. Two
+        or more are ``ORDER_UNKNOWN``, reason ``ambiguous``. The book lists today only: for an order
+        of an earlier day the reason is ``day_over``.
         """
         self._require_session()
         self._require_sent_today(order, sent_at)
@@ -1118,6 +1126,7 @@ class DnseBase(VenueBase):
         rows = await self._order_book(whole=True)
         self._require_sent_today(order, sent_at)  # the book may have come after midnight
         oldest = sent_at + self._behind(self.now() - asked)
+        newest = sent_at + _FIND_WITHIN + self._ahead()
         found: list[OrderState] = []
         seen: set[str] = set()
         for row in rows:
@@ -1135,7 +1144,7 @@ class DnseBase(VenueBase):
                 order.side,
                 order.qty,
                 order.limit_price,
-            ) and self._created(row) >= oldest:
+            ) and oldest <= self._created(row) <= newest:
                 found.append(state)
         if len(found) > 1:
             raise _unsettled(
@@ -1165,13 +1174,22 @@ class DnseBase(VenueBase):
         """How far DNSE's clock is behind this one, as zero or less. It stamps the orders, so an
         order sent now looks older by that much. ``took``, the time of the read, may be in the
         measurement; it is counted as part of the difference, so that the order is never missed."""
+        return min(timedelta(0), self._skew() - max(timedelta(0), took))
+
+    def _ahead(self) -> timedelta:
+        """How far DNSE's clock is ahead of this one, as zero or more. The time of the read may be
+        in the measurement; it stays in it, so that the order is never missed."""
+        return max(timedelta(0), self._skew())
+
+    def _skew(self) -> timedelta:
+        """The measured difference of the two clocks; zero when no answer had a date."""
         skew = self._last_skew or timedelta(0)
         if abs(skew) > _MAX_SKEW:
             raise ConnectorConfigError(
                 "this machine's clock and DNSE's differ by more than 5 minutes. Sync the clock.",
                 field="clock",
             )
-        return min(timedelta(0), skew - max(timedelta(0), took))
+        return skew
 
     def _readable_order(self, row: dict[str, Any]) -> OrderState:
         """One order of the book under the name this home knows it by; an error for a damaged
@@ -1210,12 +1228,28 @@ class DnseBase(VenueBase):
         """Fills of today's orders strictly after ``cursor`` (``dnse1|<at>|<fill id>``).
 
         A sandbox that lists no executions of an order gives its one fill from the order detail,
-        once the order is final (``wire.order_fill``).
+        once the order is final (``wire.order_fill``). When the order book and that second answer do
+        not describe the same order there is no page, and the cursor stays (DNO-R1).
         """
         self._require_session()
         after: tuple[str, str] | None = None
         if cursor is not None:
             after = parse_cursor(cursor)
+        differing: list[tuple[timedelta, str, str]] = []
+        try:
+            fills = await self._fills_of_today(differing)
+        finally:
+            self._log_created_dates(differing)
+        ordered = sorted(fills, key=wire.fill_key)
+        if after is not None:
+            ordered = [fill for fill in ordered if wire.fill_key(fill) > after]
+        page = ordered[: self._fills_page_size()]
+        if not page:
+            return FillsPage((), cursor)
+        return FillsPage(tuple(page), fills_cursor(page[-1]))
+
+    async def _fills_of_today(self, differing: list[tuple[timedelta, str, str]]) -> list[Fill]:
+        """The fills of every order in the book; ``differing`` takes what ``_same_order`` found."""
         account_no = await self._account_no_or_fetch()
         fills: list[Fill] = []
         for row in await self._order_book():
@@ -1231,24 +1265,54 @@ class DnseBase(VenueBase):
                     missing_on_sandbox=True,
                 )
             except _NotOnSandbox:
-                fill = await self._order_fill(account_no, venue_order_id, client_order_id)
+                detail = await self._order(account_no, venue_order_id)
+                differing.extend(self._same_order(row, detail, "detail"))
+                fill = self._order_fill(detail, venue_order_id, client_order_id)
                 fills.extend([] if fill is None else [fill])
                 continue
-            if isinstance(payload, dict):
-                fills.extend(wire.parse_fills(payload, client_order_id))
-        ordered = sorted(fills, key=wire.fill_key)
-        if after is not None:
-            ordered = [fill for fill in ordered if wire.fill_key(fill) > after]
-        page = ordered[: self._fills_page_size()]
-        if not page:
-            return FillsPage((), cursor)
-        return FillsPage(tuple(page), fills_cursor(page[-1]))
+            differing.extend(self._same_order(row, payload, "executions"))
+            fills.extend(wire.parse_fills(payload, client_order_id))
+        return fills
 
-    async def _order_fill(
-        self, account_no: str, venue_order_id: str, client_order_id: str
+    def _same_order(
+        self, row: dict[str, Any], answer: Any, read: str
+    ) -> list[tuple[timedelta, str, str]]:
+        """``answer``, the second read of the order in ``row``, describes the same order, else an
+        error (DNO-R1). Creation times more than a second apart are an error where the time decides;
+        elsewhere they are given back, for the log (DNO-R2)."""
+        try:
+            wire.require_same_order(row, answer)
+            times = wire.created_times(row, answer)
+            if times is None or abs(times[0] - times[1]) <= _SAME_TIME:
+                return []
+            if self.config.environment in _TIME_DECIDES:
+                raise ValueError("the creation time differs")
+        except ValueError as problem:
+            raise VenueUnavailable(
+                f"DNSE's two answers about one order of account '{self._account_key}' do not "
+                f"describe the same order ({problem}). Nothing was stored. Read the fills again."
+            ) from None
+        return [(abs(times[0] - times[1]), read, wire.apart(*times))]
+
+    def _log_created_dates(self, differing: list[tuple[timedelta, str, str]]) -> None:
+        """One line for a read, about its largest difference: these six fields and nothing else."""
+        if not differing:
+            return
+        _, read, apart = max(differing, key=lambda found: found[0])
+        logger.warning(
+            "event=dnse_created_date_differs connector=%s environment=%s read=%s apart=%s "
+            "orders=%d",
+            self.id,
+            self.config.environment.value.lower(),
+            read,
+            apart,
+            len(differing),
+        )
+
+    def _order_fill(
+        self, detail: dict[str, Any], venue_order_id: str, client_order_id: str
     ) -> Fill | None:
         """The fill of a finished order from its own detail; an unreadable one is an error."""
-        detail = await self._order(account_no, venue_order_id)
         try:
             return wire.order_fill(detail, venue_order_id, client_order_id)
         except ValueError as problem:
