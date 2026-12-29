@@ -1,0 +1,46 @@
+{
+ "request": {
+  "market": "global",
+  "symbols": [
+   "NASDAQ:DEMO"
+  ],
+  "interval": "1d",
+  "start": "2026-11-10T00:00:00Z",
+  "end": "2026-11-20T00:00:00Z"
+ },
+ "responses": [
+  {
+   "url": "https://scanner.tradingview.com/global/scan",
+   "status": 200,
+   "json": {
+    "totalCount": 1,
+    "data": [
+     {
+      "s": "NASDAQ:DEMO",
+      "d": [
+       103,
+       104,
+       102.5,
+       103.5,
+       700,
+       1794925800,
+       102,
+       103.5,
+       101,
+       103,
+       600,
+       1794839400,
+       101,
+       102.25,
+       100,
+       102,
+       500,
+       1794580200,
+       "America/New_York"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

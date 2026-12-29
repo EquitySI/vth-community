@@ -20,7 +20,9 @@ that changed. This script adds what only this repository can show (Spec 41 secti
   owner, a former name another entry has, or a repository of another owner is refused before the
   merge. Two owners may use one name;
 * **with ``--base REF``** (a pull request): ``index.json`` keeps its schema and every line of the
-  base and changes only ``yanked`` (the generator writes everything else, on ``main``);
+  base and changes only ``yanked`` (the generator writes everything else, on ``main``). The one
+  exception: the built-in version of a profile of ``entries.MOVED_PROFILES`` may give way to its
+  first release;
 * **with ``--author LOGIN``** too: every changed path belongs to the author. A path under
   ``<kind>/<owner>`` (and a line of ``index.json`` of that owner) belongs to that owner; a path
   under ``equitysi`` and every other path of the repository (``.github/``, ``scripts/``,
@@ -55,6 +57,7 @@ from build_catalog import (
 from entries import (
     KINDS,
     LISTING,
+    MOVED_PROFILES,
     ROOT,
     Failed,
     Tree,
@@ -78,6 +81,8 @@ _FREE_LINE_KEYS: Final = frozenset({"latest"})
 _FREE_VERSION_KEYS: Final = frozenset({"yanked"})
 #: Stands for the commit of a version that is released by the merge.
 _NEXT_COMMIT: Final = "0" * 40
+#: The kind and the owner of the profiles that ship with the core.
+_OFFICIAL_PROFILE: Final = ("profile", ids.MAINTAINER_OWNER)
 
 
 # ------------------------------------------------------------------------------- the catalog
@@ -258,6 +263,19 @@ def _lines(document: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     return {show_key(line_key(x)): x for x in found if isinstance(x, dict)}
 
 
+def _left_the_core(entry: str, old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether the versions change as the generator changes them for a profile of
+    ``MOVED_PROFILES``: from its one built-in version to one release, with a commit."""
+    if entry.rpartition("/")[2] not in MOVED_PROFILES or line_key(old)[:2] != _OFFICIAL_PROFILE:
+        return False
+    before, after = old.get("versions", []), new.get("versions", [])
+    return (
+        [sorted(version) for version in before] == [["built_in", "version", "yanked"]]
+        and [sorted(version) for version in after] == [["commit", "version", "yanked"]]
+        and version_key(str(after[0]["version"])) > version_key(str(before[0]["version"]))
+    )
+
+
 def catalog_edits(base: dict[str, Any] | None, head: dict[str, Any]) -> list[str]:
     """A pull request changes ``index.json`` only to flip ``yanked``: every other change is the
     generator's, on ``main``."""
@@ -278,6 +296,8 @@ def catalog_edits(base: dict[str, Any] | None, head: dict[str, Any]) -> list[str
         for field in sorted((set(old) | set(new)) - {"versions"} - _FREE_LINE_KEYS):
             if old.get(field) != new.get(field):
                 out.append(f"{key}: {field} was edited; only the catalog workflow writes it.")
+        if _left_the_core(key, old, new):
+            continue
         new_versions = {str(v.get("version")): v for v in new.get("versions", [])}
         for version in old.get("versions", []):
             number = str(version.get("version"))

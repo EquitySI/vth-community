@@ -1,0 +1,379 @@
+{
+  "about": "Made-up answers of the vendor, and what the core's class DnseSource made of them at core_commit (EquitySI/vth). No number here is a real price.",
+  "core_commit": "0f0b474101d96bd5b8791c2d0236031fba5050ae",
+  "answers": [
+    {
+      "url": "https://api.dnse.com.vn/chart-api/symbols?type=HOSE",
+      "json": {"symbols": ["VNM", "AAA", "FPT", "E1VFVN30"]}
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/symbols?type=HNX",
+      "json": {"symbols": ["SHS", "PVS"]}
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/symbols?type=UPCOM",
+      "json": {"symbols": ["BSR", "ACV"]}
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/symbols?type=VN30",
+      "json": {"symbols": ["VNM", "FPT"]}
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/symbols?type=VN100",
+      "json": {"symbols": ["VNM", "FPT", "AAA", "FPT"]}
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/symbols?type=HNX30",
+      "json": {"symbols": ["SHS"]}
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/symbols?type=index",
+      "json": {"symbols": ["VNINDEX", "VN30"]}
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/stock?symbol=FPT&resolution=1&from=1794787200&to=1794960000",
+      "json": {
+        "t": [1794795300, 1794795360, 1794812340, 1794881700, 1794881760, 1794898740, 1794901440],
+        "o": [50.05, 50.1, 50.15, 50.2, 50.25, 50.3, 50.35],
+        "h": [50.15, 50.2, 50.25, 50.3, 50.35, 50.4, 50.45],
+        "l": [50.0, 50.05, 50.1, 50.15, 50.2, 50.25, 50.3],
+        "c": [50.1, 50.15, 50.2, 50.25, 50.3, 50.35, 50.4],
+        "v": [1000, 1010, 1020, 1030, 1040, 1050, 1060],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/stock?symbol=FPT&resolution=1D&from=1794528000&to=1794960000",
+      "json": {
+        "t": [1794528000, 1794794400, 1794880800],
+        "o": [50.1, 50.45, 50.8],
+        "h": [50.8, 51.15, 51.5],
+        "l": [49.75, 50.1, 50.45],
+        "c": [50.45, 50.8, 51.15],
+        "v": [200000, 200010, 200020],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/stock?symbol=SHS&resolution=1D&from=1794528000&to=1794960000",
+      "json": {
+        "t": [1794528000, 1794794400, 1794880800],
+        "o": [12.3, 12.4, 12.5],
+        "h": [12.5, 12.6, 12.7],
+        "l": [12.2, 12.3, 12.4],
+        "c": [12.4, 12.5, 12.6],
+        "v": [90000, 90010, 90020],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/stock?symbol=BSR&resolution=1&from=1794787200&to=1794960000",
+      "json": {
+        "t": [
+          1794795300,
+          1794795360,
+          1794812340,
+          1794815040,
+          1794881700,
+          1794881760,
+          1794898740,
+          1794901440,
+          1794902340
+        ],
+        "o": [20.2, 20.3, 20.4, 20.5, 20.6, 20.7, 20.8, 20.9, 21.0],
+        "h": [20.4, 20.5, 20.6, 20.7, 20.8, 20.9, 21.0, 21.1, 21.2],
+        "l": [20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7, 20.8, 20.9],
+        "c": [20.3, 20.4, 20.5, 20.6, 20.7, 20.8, 20.9, 21.0, 21.1],
+        "v": [500, 510, 520, 530, 540, 550, 560, 570, 580],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/stock?symbol=BSR&resolution=1D&from=1794528000&to=1794960000",
+      "json": {
+        "t": [1794528000, 1794794400, 1794880800],
+        "o": [20.2, 20.3, 20.4],
+        "h": [20.4, 20.5, 20.6],
+        "l": [20.1, 20.2, 20.3],
+        "c": [20.3, 20.4, 20.5],
+        "v": [40000, 40010, 40020],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/derivative?symbol=VN30F1M&resolution=1&from=1794787200&to=1794960000",
+      "json": {
+        "t": [1794793500, 1794795300, 1794795360, 1794812340, 1794815040],
+        "o": [1300.1, 1300.4, 1300.7, 1301.0, 1301.3],
+        "h": [1300.7, 1301.0, 1301.3, 1301.6, 1301.9],
+        "l": [1299.8, 1300.1, 1300.4, 1300.7, 1301.0],
+        "c": [1300.4, 1300.7, 1301.0, 1301.3, 1301.6],
+        "v": [70, 80, 90, 100, 110],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/derivative?symbol=VN30F1M&resolution=1D&from=1794528000&to=1794960000",
+      "json": {
+        "t": [1794528000, 1794794400, 1794880800],
+        "o": [1300.1, 1304.3, 1308.5],
+        "h": [1308.5, 1312.7, 1316.9],
+        "l": [1295.9, 1300.1, 1304.3],
+        "c": [1304.3, 1308.5, 1312.7],
+        "v": [150000, 150010, 150020],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/index?symbol=VNINDEX&resolution=1D&from=1794528000&to=1794960000",
+      "json": {
+        "t": [1794528000, 1794794400, 1794880800],
+        "o": [1250.25, 1253.35, 1256.45],
+        "h": [1256.45, 1259.55, 1262.65],
+        "l": [1247.15, 1250.25, 1253.35],
+        "c": [1253.35, 1256.45, 1259.55],
+        "v": [700000000, 700000010, 700000020],
+        "nextTime": 0
+      }
+    },
+    {
+      "url": "https://api.dnse.com.vn/chart-api/v2/ohlcs/stock?symbol=NOPE&resolution=1&from=1794787200&to=1794960000",
+      "json": {"t": null, "o": null, "h": null, "l": null, "c": null, "v": null, "nextTime": 0}
+    }
+  ],
+  "bars": [
+    {
+      "market": "hose",
+      "symbol": "FPT",
+      "interval": "1m",
+      "start": "2026-11-16T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-16T02:16:00Z", 50050.0, 50150.0, 50000.0, 50100.0, 1000.0],
+        ["2026-11-16T02:17:00Z", 50100.0, 50200.0, 50050.0, 50150.0, 1010.0],
+        ["2026-11-16T07:00:00Z", 50150.0, 50250.0, 50100.0, 50200.0, 1020.0],
+        ["2026-11-17T02:16:00Z", 50200.0, 50300.0, 50150.0, 50250.0, 1030.0],
+        ["2026-11-17T02:17:00Z", 50250.0, 50350.0, 50200.0, 50300.0, 1040.0],
+        ["2026-11-17T07:00:00Z", 50300.0, 50400.0, 50250.0, 50350.0, 1050.0],
+        ["2026-11-17T07:45:00Z", 50350.0, 50450.0, 50300.0, 50400.0, 1060.0]
+      ]
+    },
+    {
+      "market": "hose",
+      "symbol": "FPT",
+      "interval": "1d",
+      "start": "2026-11-13T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-13T07:45:00Z", 50100.0, 50800.0, 49750.0, 50450.0, 200000.0],
+        ["2026-11-16T07:45:00Z", 50450.0, 51150.0, 50100.0, 50800.0, 200010.0],
+        ["2026-11-17T07:45:00Z", 50800.0, 51500.0, 50450.0, 51150.0, 200020.0]
+      ]
+    },
+    {
+      "market": "hnx",
+      "symbol": "SHS",
+      "interval": "1d",
+      "start": "2026-11-13T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-13T07:45:00Z", 12300.0, 12500.0, 12200.0, 12400.0, 90000.0],
+        ["2026-11-16T07:45:00Z", 12400.0, 12600.0, 12300.0, 12500.0, 90010.0],
+        ["2026-11-17T07:45:00Z", 12500.0, 12700.0, 12400.0, 12600.0, 90020.0]
+      ]
+    },
+    {
+      "market": "upcom",
+      "symbol": "BSR",
+      "interval": "1m",
+      "start": "2026-11-16T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-16T02:16:00Z", 20200.0, 20400.0, 20100.0, 20300.0, 500.0],
+        ["2026-11-16T02:17:00Z", 20300.0, 20500.0, 20200.0, 20400.0, 510.0],
+        ["2026-11-16T07:00:00Z", 20400.0, 20600.0, 20300.0, 20500.0, 520.0],
+        ["2026-11-16T07:45:00Z", 20500.0, 20700.0, 20400.0, 20600.0, 530.0],
+        ["2026-11-17T02:16:00Z", 20600.0, 20800.0, 20500.0, 20700.0, 540.0],
+        ["2026-11-17T02:17:00Z", 20700.0, 20900.0, 20600.0, 20800.0, 550.0],
+        ["2026-11-17T07:00:00Z", 20800.0, 21000.0, 20700.0, 20900.0, 560.0],
+        ["2026-11-17T07:45:00Z", 20900.0, 21100.0, 20800.0, 21000.0, 570.0],
+        ["2026-11-17T08:00:00Z", 21000.0, 21200.0, 20900.0, 21100.0, 580.0]
+      ]
+    },
+    {
+      "market": "upcom",
+      "symbol": "BSR",
+      "interval": "1d",
+      "start": "2026-11-13T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-13T08:00:00Z", 20200.0, 20400.0, 20100.0, 20300.0, 40000.0],
+        ["2026-11-16T08:00:00Z", 20300.0, 20500.0, 20200.0, 20400.0, 40010.0],
+        ["2026-11-17T08:00:00Z", 20400.0, 20600.0, 20300.0, 20500.0, 40020.0]
+      ]
+    },
+    {
+      "market": "futures",
+      "symbol": "VN30F1M",
+      "interval": "1m",
+      "start": "2026-11-16T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-16T01:46:00Z", 1300.1, 1300.7, 1299.8, 1300.4, 70.0],
+        ["2026-11-16T02:16:00Z", 1300.4, 1301.0, 1300.1, 1300.7, 80.0],
+        ["2026-11-16T02:17:00Z", 1300.7, 1301.3, 1300.4, 1301.0, 90.0],
+        ["2026-11-16T07:00:00Z", 1301.0, 1301.6, 1300.7, 1301.3, 100.0],
+        ["2026-11-16T07:45:00Z", 1301.3, 1301.9, 1301.0, 1301.6, 110.0]
+      ]
+    },
+    {
+      "market": "futures",
+      "symbol": "VN30F1M",
+      "interval": "1d",
+      "start": "2026-11-13T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-13T07:45:00Z", 1300.1, 1308.5, 1295.9, 1304.3, 150000.0],
+        ["2026-11-16T07:45:00Z", 1304.3, 1312.7, 1300.1, 1308.5, 150010.0],
+        ["2026-11-17T07:45:00Z", 1308.5, 1316.9, 1304.3, 1312.7, 150020.0]
+      ]
+    },
+    {
+      "market": "index",
+      "symbol": "VNINDEX",
+      "interval": "1d",
+      "start": "2026-11-13T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-13T07:45:00Z", 1250.25, 1256.45, 1247.15, 1253.35, 700000000.0],
+        ["2026-11-16T07:45:00Z", 1253.35, 1259.55, 1250.25, 1256.45, 700000010.0],
+        ["2026-11-17T07:45:00Z", 1256.45, 1262.65, 1253.35, 1259.55, 700000020.0]
+      ]
+    },
+    {
+      "market": "hose",
+      "symbol": "NOPE",
+      "interval": "1m",
+      "start": "2026-11-16T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": []
+    }
+  ],
+  "symbols": [
+    {
+      "market": "hose",
+      "group": null,
+      "query": null,
+      "symbols": [
+        {"symbol": "AAA", "name": "", "exchange": "HOSE", "kind": "stock", "tradable": true},
+        {
+          "symbol": "E1VFVN30",
+          "name": "",
+          "exchange": "HOSE",
+          "kind": "stock",
+          "tradable": true
+        },
+        {"symbol": "FPT", "name": "", "exchange": "HOSE", "kind": "stock", "tradable": true},
+        {"symbol": "VNM", "name": "", "exchange": "HOSE", "kind": "stock", "tradable": true}
+      ]
+    },
+    {
+      "market": "hose",
+      "group": "VN30",
+      "query": null,
+      "symbols": [
+        {"symbol": "FPT", "name": "", "exchange": "HOSE", "kind": "stock", "tradable": true},
+        {"symbol": "VNM", "name": "", "exchange": "HOSE", "kind": "stock", "tradable": true}
+      ]
+    },
+    {
+      "market": "hose",
+      "group": null,
+      "query": "fp",
+      "symbols": [{"symbol": "FPT", "name": "", "exchange": "HOSE", "kind": "stock", "tradable": true}]
+    },
+    {
+      "market": "hnx",
+      "group": "HNX30",
+      "query": null,
+      "symbols": [{"symbol": "SHS", "name": "", "exchange": "HNX", "kind": "stock", "tradable": true}]
+    },
+    {
+      "market": "hnx",
+      "group": null,
+      "query": null,
+      "symbols": [
+        {"symbol": "PVS", "name": "", "exchange": "HNX", "kind": "stock", "tradable": true},
+        {"symbol": "SHS", "name": "", "exchange": "HNX", "kind": "stock", "tradable": true}
+      ]
+    },
+    {
+      "market": "upcom",
+      "group": null,
+      "query": null,
+      "symbols": [
+        {"symbol": "ACV", "name": "", "exchange": "UPCOM", "kind": "stock", "tradable": true},
+        {"symbol": "BSR", "name": "", "exchange": "UPCOM", "kind": "stock", "tradable": true}
+      ]
+    },
+    {
+      "market": "futures",
+      "group": null,
+      "query": null,
+      "symbols": [
+        {
+          "symbol": "VN30F1M",
+          "name": "VN30 index future, nearest month",
+          "exchange": "",
+          "kind": "future",
+          "tradable": true
+        },
+        {
+          "symbol": "VN30F2M",
+          "name": "VN30 index future, second month",
+          "exchange": "",
+          "kind": "future",
+          "tradable": true
+        },
+        {
+          "symbol": "VN30F1Q",
+          "name": "VN30 index future, nearest quarter",
+          "exchange": "",
+          "kind": "future",
+          "tradable": true
+        },
+        {
+          "symbol": "VN30F2Q",
+          "name": "VN30 index future, second quarter",
+          "exchange": "",
+          "kind": "future",
+          "tradable": true
+        }
+      ]
+    },
+    {
+      "market": "index",
+      "group": null,
+      "query": null,
+      "symbols": [
+        {"symbol": "VN30", "name": "", "exchange": "", "kind": "index", "tradable": false},
+        {"symbol": "VNINDEX", "name": "", "exchange": "", "kind": "index", "tradable": false}
+      ]
+    }
+  ],
+  "rankings": [
+    {"market": "hose", "ranked": [["VNM", "", null], ["FPT", "", null], ["AAA", "", null]]},
+    {"market": "hnx", "ranked": []},
+    {"market": "upcom", "ranked": []},
+    {
+      "market": "futures",
+      "ranked": [
+        ["VN30F1M", "VN30 index future, nearest month", null],
+        ["VN30F2M", "VN30 index future, second month", null],
+        ["VN30F1Q", "VN30 index future, nearest quarter", null],
+        ["VN30F2Q", "VN30 index future, second quarter", null]
+      ]
+    },
+    {"market": "index", "ranked": []}
+  ]
+}

@@ -39,8 +39,13 @@ into `_`); a profile, dataset recipe or page is `<owner>/<name>`. A name does no
 vth shows `<owner>/<name>`, and an official entry by its name alone. Two owners may use the same
 name; one owner uses a name for one kind.
 
-A profile of `profile/equitysi/` whose name is a profile the core ships (`binance-spot` for
-`binance_spot`) has no `src/`: it is built in, its one version is the core's own.
+A profile of `profile/equitysi/` with no `src/`, whose name is a profile the core ships (`binance-spot`
+for `binance_spot`), is built in: its one version is the core's own. `binance-perp`, `vn-futures-vn30`,
+`vn-stock-hose`, `vn-stock-hnx` and `vn-stock-upcom` hold their own `src/profile.yaml`.
+
+Four sources of `dataset/equitysi/` are the core's data sources as plugins and keep their source ids:
+`binance-market-data` (`binance`), `dnse-market-data` (`dnse`), `yahoo-market-data` (`yahoo`) and
+`tradingview-market-data` (`tradingview`).
 
 ### Examples
 

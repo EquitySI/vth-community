@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "equitysi.dnse-market-data"
+version = "0.1.0"
+description = "Vietnamese stocks, VN30 futures and indices from the DNSE price board, with a realtime bar stream (no login)."
+readme = "README.md"
+license = "MIT"
+# vth reads the manifest below from the pyproject.toml that the installed package ships. It says that
+# no login is needed, so a worker may download from this source too.
+license-files = ["LICENSE", "pyproject.toml"]
+requires-python = ">=3.11"
+# Empty on purpose: the core (`vector-trading`) is already installed where this package is installed,
+# and the source needs nothing else.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+]
+
+# The source id is the one the core served: a stored dataset names it.
+[project.entry-points."vector_trading.sources"]
+dnse = "vth.community_equitysi.dnse_market_data:DnseSource"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
+[tool.vth]
+kind = "source"
+contract_revision = 1
+# The vendor does not say whether its history is adjusted, so none is claimed (README.md).
+adjusted = false
+hosts = [
+    "api.dnse.com.vn",
+    "datafeed-krx.dnse.com.vn",
+]
+# The Origin header of the live feed names the price board. No request goes there.
+origins = ["https://banggia.dnse.com.vn"]
+sends = "GET requests with no key: the symbols, the bar size and the time range you ask for, to api.dnse.com.vn; the symbols and the bar size of a live dataset to the anonymous WebSocket feed datafeed-krx.dnse.com.vn, with an Origin header that names DNSE's price board, which is never contacted."
+credentials = []
+
+# vth/ and vth/community_equitysi/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_equitysi.dnse_market_data*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "DTZ", "T20", "PT", "S"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"src/**" = ["E501", "RUF012"]  # the code is the core's, unchanged, and so are its exceptions
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+explicit_package_bases = true
+warn_return_any = true
+warn_unused_configs = true
+strict = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers"

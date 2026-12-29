@@ -3,14 +3,22 @@ front, ``plugin_datasets.install_dataset``, as ``vth plugins install equitysi/<n
 
 Each committed ``dataset.json`` is the fixture: the core checks it (``check_recipe``), resolves its
 symbols (a ``group`` is read from the source) and runs the download job into the dataset named
-like the entry. The vendor is served by ``httpx.MockTransport`` in the answer shapes the core's
-``dnse``, ``binance`` and ``yahoo`` sources read, so nothing opens a socket. Only the read of the
-recipe from git is replaced: the file is the one in this checkout.
+like the entry. The source packages of this checkout (``*-market-data``) are on disk as ``pip``
+leaves them, so they serve the source ids ``binance``, ``dnse``, ``yahoo`` and ``tradingview``. The
+vendor is served by ``httpx.MockTransport`` in the answer shapes those sources read, so nothing opens
+a socket. Only two reads are replaced: the recipe from git, which is the file in this checkout, and
+the catalog copy that lists the installed commit.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import shutil
+import sys
+import tomllib
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,11 +27,9 @@ from typing import Any
 import httpx
 import polars as pl
 import pytest
-from vector_trading.services import plugin_datasets, plugin_install
+from vector_trading.services import plugin_datasets, plugin_install, plugin_packages, sources
 from vector_trading.services.settings import load_settings
 from vector_trading.services.sources import Http
-from vector_trading.services.sources.binance import BinanceSource
-from vector_trading.services.sources.dnse import DnseSource
 
 ROOT = Path(__file__).resolve().parent.parent
 RECIPES = sorted(ROOT.glob("dataset/equitysi/*/src/dataset.json"))
@@ -36,6 +42,9 @@ CARD_HOSTS = {
 #: The VN30 group as the vendor serves it (the real list is read when the recipe runs).
 VN30 = ["ACB", "FPT", "HPG", "VCB", "VNM"]
 DAYS = 3
+SOURCE_IDS = ("binance", "dnse", "yahoo", "tradingview")
+REPOSITORY = "https://github.com/EquitySI/vth-community"
+COMMIT = "1" * 40
 
 
 def _bars(start: int, end: int, step: int) -> list[int]:
@@ -46,7 +55,7 @@ def _bars(start: int, end: int, step: int) -> list[int]:
 
 
 class Vendor:
-    """DNSE, Binance spot and Yahoo chart, each in the shape its core source reads."""
+    """DNSE, Binance spot and Yahoo chart, each in the shape its source reads."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
@@ -80,18 +89,91 @@ class Vendor:
         raise AssertionError(f"the recipe asked for {request.url}")
 
 
+def _install(site: Path, source_id: str) -> None:
+    """The package of ``source_id`` in ``site`` as ``pip`` leaves it after an install from git: its
+    code, its metadata, where it came from, and a ``RECORD`` with the hash of every file."""
+    folder = f"dataset/equitysi/{source_id}-market-data"
+    text = (ROOT / folder / "pyproject.toml").read_text(encoding="utf-8")
+    project = tomllib.loads(text)["project"]
+    name, version = project["name"], project["version"]
+    ignored = shutil.ignore_patterns("__pycache__", "*.egg-info")
+    shutil.copytree(ROOT / folder / "src", site, ignore=ignored, dirs_exist_ok=True)
+    info = site / f"{name.replace('.', '_').replace('-', '_')}-{version}.dist-info"
+    (info / "licenses").mkdir(parents=True)
+    for shipped in project["license-files"]:
+        shutil.copy(ROOT / folder / shipped, info / "licenses" / shipped)
+    points = project["entry-points"][sources.ENTRY_POINT_GROUP]
+    origin = {"url": REPOSITORY, "subdirectory": folder,
+              "vcs_info": {"vcs": "git", "commit_id": COMMIT}}  # fmt: skip
+    for file, content in {
+        "METADATA": f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n",
+        "entry_points.txt": f"[{sources.ENTRY_POINT_GROUP}]\n"
+        + "".join(f"{key} = {value}\n" for key, value in points.items()),
+        "direct_url.json": json.dumps(origin),
+    }.items():
+        (info / file).write_text(content, encoding="utf-8")
+    package = site / "vth/community_equitysi" / f"{source_id}_market_data"
+    rows = []
+    for path in sorted(p for top in (package, info) for p in top.rglob("*") if p.is_file()):
+        digest = base64.urlsafe_b64encode(hashlib.sha256(path.read_bytes()).digest())
+        rows.append(f"{path.relative_to(site)},sha256={digest.rstrip(b'=').decode()},1\n")
+    (info / "RECORD").write_text("".join(rows) + f"{info.name}/RECORD,,\n", encoding="utf-8")
+
+
+def _forget() -> dict[str, Any]:
+    """Take the ``vth`` modules out of the process, and give them back."""
+    names = [name for name in sys.modules if name == "vth" or name.startswith("vth.")]
+    return {name: sys.modules.pop(name) for name in names}
+
+
 @pytest.fixture
-def vendor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Vendor:
+def plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[sources._Sources]:
+    """``SOURCES`` as a new process builds it with the four packages installed."""
+    site = tmp_path / "site"
+    site.mkdir()
+    for source_id in SOURCE_IDS:
+        _install(site, source_id)
+
+    def cached_entry(name: str) -> SimpleNamespace:
+        folder = f"dataset/{name.replace('.', '/')}"
+        return SimpleNamespace(
+            name=name, folder=folder, versions=[SimpleNamespace(commit=COMMIT, folder=None)]
+        )
+
+    before = _forget()
+    monkeypatch.syspath_prepend(str(site))
+    monkeypatch.setattr(plugin_packages, "cached_entry", cached_entry)
+    sources.discover_sources(refresh=True)
+    listed = sources._Sources(sources._CORE)
+    monkeypatch.setattr(sources, "SOURCES", listed)
+    yield listed
+    monkeypatch.undo()
+    _forget()
+    sys.modules.update(before)
+    sources.discover_sources(refresh=True)
+
+
+@pytest.fixture
+def vendor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, plugins: sources._Sources) -> Vendor:
     served = Vendor()
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setattr(BinanceSource, "_info", {})
-    monkeypatch.setattr(DnseSource, "_cache", {})
+    monkeypatch.setattr(plugins["binance"], "_info", {})
+    monkeypatch.setattr(plugins["dnse"], "_cache", {})
 
     def http(cancel: Any, log: Any) -> Http:
         return Http(httpx.MockTransport(served), cancel=cancel, log=log, sleep=lambda _s: None)
 
     monkeypatch.setattr(plugin_datasets, "_http", http)
     return served
+
+
+def test_the_four_packages_serve_the_source_ids(plugins: sources._Sources) -> None:
+    assert sources.source_problems() == ()
+    for source_id in SOURCE_IDS:
+        module = f"vth.community_equitysi.{source_id}_market_data"
+        assert plugins[source_id].__module__ == module
+        assert type(sources.get_source(source_id)) is plugins[source_id]
+        assert not sources.needs_login(source_id)
 
 
 def test_there_are_the_four_recipes_of_the_card() -> None:

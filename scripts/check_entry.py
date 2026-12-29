@@ -698,7 +698,7 @@ def check_one(
         for line in copy.differences()
     ]
     runs = _core(entry, folder, static, result, catalog, _clone(entry, root, repository))
-    market = built_in(entry)
+    market = built_in(entry, root)
     if market is not None:
         result.notes.append(
             f"built in: the core's profile {market} (no profile.yaml in the entry)."

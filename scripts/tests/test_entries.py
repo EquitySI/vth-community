@@ -67,6 +67,24 @@ def test_locate() -> None:
         assert entries.locate(path) is None, path
 
 
+def test_a_core_profile_is_built_in_until_its_entry_has_a_file(tmp_path: Path) -> None:
+    entry = entries.locate("profile/equitysi/binance-perp/README.md")
+    assert entry is not None
+    assert entries.built_in(entry, tmp_path) == "binance_perp"
+    source = tmp_path / entry.path / "src" / "profile.yaml"
+    source.parent.mkdir(parents=True)
+    source.write_text("schema: vth.profile.v2\n", encoding="utf-8")
+    assert entries.built_in(entry, tmp_path) is None
+
+
+def test_only_binance_spot_is_still_built_in() -> None:
+    found = {e.name: entries.built_in(e) for e in map(entries.locate, (
+        f"profile/equitysi/{p.name}/README.md" for p in (ROOT / "profile/equitysi").iterdir()
+    )) if e is not None}  # fmt: skip
+    assert {name for name, market in found.items() if market} == {"binance-spot"}
+    assert entries.MOVED_PROFILES <= set(found)
+
+
 def test_every_kind_has_one_template_and_nothing_else_is_one() -> None:
     assert sorted(p.name for p in (ROOT / "_template").iterdir()) == sorted(entries.KINDS)
     for kind in entries.KINDS:
