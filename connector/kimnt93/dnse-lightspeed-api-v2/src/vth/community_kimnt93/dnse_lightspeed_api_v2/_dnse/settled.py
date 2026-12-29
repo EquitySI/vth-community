@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from decimal import Decimal
-from threading import Lock
 from typing import TYPE_CHECKING, Any, Final, NamedTuple
 
 from vector_trading.connectors.models import Fill, OrderStatus
@@ -105,12 +104,15 @@ def is_settled(row: dict[str, Any], fills: Sequence[Fill], at: datetime | None) 
 class Kept:
     """The settled orders of each account. Reads of several tasks and threads may use it at once.
 
+    It needs no lock. An order is given back only to a read whose own list has the kept line, and each
+    step takes a copy or changes one entry. What two reads at the same time do to each other is at most
+    that an order is not kept, and it is then read as one that never was.
+
     An account holds no more orders than the lists that were read last, because an order that is not
     in the list goes, and there are at most ``MAX_ACCOUNTS`` accounts.
     """
 
     def __init__(self) -> None:
-        self._lock = Lock()
         self._accounts: dict[Account, dict[Order, _Settled]] = {}
 
     def compare(
@@ -119,22 +121,20 @@ class Kept:
         """The fills of each kept order that ``rows``, the whole list, has as it was, and the numbers
         of the ones that are dropped now, because their line changed or is gone."""
         lines = {order_of(row): _line_of(row) for row in rows}
-        with self._lock:
-            before = self._accounts.pop(account, {})
-            same = {order: one for order, one in before.items() if lines.get(order) == one.line}
-            self._accounts[account] = same
-            while len(self._accounts) > MAX_ACCOUNTS:
-                del self._accounts[next(iter(self._accounts))]
-            fills = {order: one.fills for order, one in same.items()}
+        before = self._accounts.get(account, {}).copy()
+        same = {order: one for order, one in before.items() if lines.get(order) == one.line}
+        fills = {order: one.fills for order, one in same.items()}
+        self._accounts.pop(account, None)  # it is the last one that was read now
+        self._accounts[account] = same
+        for oldest in list(self._accounts)[:-MAX_ACCOUNTS]:
+            self._accounts.pop(oldest, None)
         return fills, {number for number, _ in before.keys() - fills.keys()}
 
     def keep(self, account: Account, row: dict[str, Any], fills: Iterable[Fill]) -> None:
         """Keep an order that ``is_settled``, with its line and its fills as they were read."""
-        settled = _Settled(_line_of(row), tuple(fills))
-        with self._lock:
-            orders = self._accounts.get(account)
-            if orders is not None:
-                orders[order_of(row)] = settled
+        orders = self._accounts.get(account)
+        if orders is not None:
+            orders[order_of(row)] = _Settled(_line_of(row), tuple(fills))
 
 
 #: What this process keeps, for every connector of this package.

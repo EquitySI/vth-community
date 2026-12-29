@@ -1894,17 +1894,41 @@ async def two_reads_at_the_same_time(
     assert pages == [("ok", whole)] * 4
     assert await _counted(await reader()) == (2, whole)
 
-    # What is kept is changed by one read at a time.
-    kept, account = base.settled.KEPT, next(iter(base.settled.KEPT._accounts))
-    row = dict(mock._orders[numbers[0]])
-    for change in (lambda: kept.compare(account, [row]), lambda: kept.keep(account, row, ())):
-        with kept._lock:
-            waits = Thread(target=change)
-            waits.start()
-            waits.join(0.05)
-            assert waits.is_alive()
-        waits.join(60)
-        assert not waits.is_alive()
+    # Another read keeps an order, or drops the account, in the middle of a comparison.
+    settled = base.settled
+    account = next(iter(settled.KEPT._accounts))
+    one, other = (dict(mock._orders[number]) for number in numbers[:2])
+    for meanwhile in (
+        lambda kept: kept.keep(account, other, ()),
+        lambda kept: kept.compare(account, []),
+        lambda kept: kept._accounts.clear(),
+    ):
+        kept = settled.Kept()
+        kept.compare(account, [one])
+        kept.keep(account, one, whole.fills[:1])
+
+        class Meets(tuple):  # type: ignore[type-arg]
+            """The kept line; the other read comes when it is compared."""
+
+            __hash__ = tuple.__hash__
+
+            def __eq__(self, line: object, kept: Any = kept, todo: Any = [meanwhile]) -> bool:  # noqa: B006
+                while todo:  # once
+                    todo.pop()(kept)
+                return tuple(self) == line
+
+        orders = kept._accounts[account]
+        orders[settled.order_of(one)] = settled._Settled(
+            Meets(settled._line_of(one)), whole.fills[:1]
+        )
+        try:
+            said: Any = kept.compare(account, [one, other])
+        except (RuntimeError, KeyError) as error:
+            said = error
+        assert said == ({settled.order_of(one): whole.fills[:1]}, set())
+    kept = settled.Kept()  # an account that is gone keeps nothing, and that is no error
+    kept.keep(account, one, whole.fills[:1])
+    assert kept.compare(account, [one]) == ({}, set())
 
 
 def _numbers(fill_ids: list[str]) -> list[str]:

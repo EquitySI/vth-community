@@ -254,7 +254,8 @@ one. In doubt an order is asked again. The page is the one of a read that asks f
   together with its line of the list.
 - **Where it is kept**: in memory only, one for the process, for each environment, digest of the API key and
   account number, and shared by every connector of the package, because the web makes a new connector for each
-  command. There is no file and no log line. A lock makes it safe for reads of several tasks and threads. It
+  command. There is no file and no log line. Reads of several tasks and threads may overlap: each
+  gets only orders whose line is the one in its own list. It
   holds at most the orders of the lists that were read last, of at most 64 accounts; the account that was
   read the longest ago goes first.
 - **The list is read to its end, or the read fails** (DNO-R13), for the open orders, the fills and the search of
