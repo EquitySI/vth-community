@@ -1788,12 +1788,6 @@ def test_dno_r8_an_order_leaves_after_its_own_check_only(monkeypatch: pytest.Mon
         market.band["ceilingPrice"] = 30
         await _ends(venue, connector.submit(three), *AGAIN, "POST")
 
-        # A check for the account of another key.
-        four = await checked("c-4")
-        kept = connector._checked_orders["c-4"]
-        connector._checked_orders["c-4"] = kept._replace(asked=("another key", *kept.asked[1:]))
-        await _ends(venue, connector.submit(four), *AGAIN, "POST")
-
         # Checks that nobody uses do not pile up.
         clocks.move(61)
         for number in range(200):
@@ -1802,9 +1796,16 @@ def test_dno_r8_an_order_leaves_after_its_own_check_only(monkeypatch: pytest.Mon
             assert len(connector._checked_orders) <= 61
 
         # The token ends after the check: the one refusal that ``submit`` makes alone.
-        five = await checked("c-5")
+        four = await checked("c-4")
         connector._session.expires_at = clocks.wall()
-        await _ends(venue, connector.submit(five), code="CONNECTOR_AUTH_REQUIRED")
+        await _ends(venue, connector.submit(four), code="CONNECTOR_AUTH_REQUIRED")
+
+        # A check for the account of another key is made again. DNSE does not take the key here.
+        connector = await venue.signed_in()
+        five = await checked("c-5")
+        connector._key = "another key"
+        refused = "CONNECTOR_AUTH_REQUIRED"
+        await _ends(venue, connector.submit(five), *AGAIN, "POST", code=refused)
 
     venue = Venue(Side.SANDBOX)
     market, clocks = Market(venue), HandClocks(monkeypatch, venue)
@@ -1926,6 +1927,24 @@ def test_dno_r9_a_cancel_leaves_after_its_own_check_only(monkeypatch: pytest.Mon
         for name in ("never", "1001", "dnse-1001"):
             for call in (connector.check_cancel, connector.cancel):
                 await _ends(venue, call(name), code="ORDER_UNKNOWN")
+
+        await checked("key")  # a check for the account of another key
+        key, connector._key = connector._key, "another key"
+        await _ends(venue, connector.cancel("key"), "GET", code="CONNECTOR_AUTH_FAILED")
+        connector._key = key
+        await _ends(venue, connector.cancel("key"), "GET", "DELETE")
+
+        # Orders of another process: the check was about the number and the content of that moment.
+        number, following = [str((await checked(name))["id"]) for name in ("p-1", "p-2")]
+        dearer = replace(order("x"), limit_price=Decimal(25100))
+        for name, then, code, methods in (
+            ("moved", (following, order("x")), "ok", ("GET", "DELETE")),
+            ("changed", (number, dearer), "ORDER_UNKNOWN", ("GET",)),
+        ):
+            connector.remember_orders({name: (number, order("x"))})
+            await _ends(venue, connector.check_cancel(name), "GET")
+            connector.remember_orders({name: then})
+            await _ends(venue, connector.cancel(name), *methods, code=code)
 
         await checked("late")
         connector._session.expires_at = clocks.wall()

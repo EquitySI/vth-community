@@ -14,7 +14,8 @@ import json
 import logging
 import random
 import re
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -1052,6 +1053,18 @@ async def submit_uses_only_its_own_check(
     }, seen  # fmt: skip
 
 
+@contextmanager
+def another_key(seat: Seat) -> Iterator[None]:
+    """The connector has the key of another account, one that DNSE does not take here."""
+    connector = seat.connector
+    own = connector._key, connector._secret
+    connector._key, connector._secret = "another key", "another secret"
+    try:
+        yield
+    finally:
+        connector._key, connector._secret = own
+
+
 async def an_order_leaves_after_its_own_check_only(
     desk: Desk, first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
 ) -> None:
@@ -1115,9 +1128,8 @@ async def an_order_leaves_after_its_own_check_only(
 
     # The check was made for the account of another key.
     seat = await checked()
-    kept = seat.connector._checked_orders["c-1"]
-    seat.connector._checked_orders["c-1"] = kept._replace(asked=("another key", *kept.asked[1:]))
-    await ends(seat, order, *again, "POST")
+    with another_key(seat):
+        await ends(seat, order, *again, "POST", code="CONNECTOR_AUTH_REQUIRED")
 
     # The token ends after the check: the one refusal that ``submit`` makes alone.
     seat = await checked()
@@ -1220,8 +1232,8 @@ async def a_cancel_leaves_after_its_own_check_only(
     desk: Desk, first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
 ) -> None:
     """DNO-R9 by its examples: open and filled, 60 seconds and 1 second more, a check that is used
-    twice, one that is asked again and refused, another id, a number that names another order now, a
-    token that is over."""
+    twice, one that is asked again and refused, another id, another key, a number that names another
+    order now, an order remembered anew, a token that is over."""
     clocks = HandClocks(base, patch, first.mock)
     order = desk.order("c-1")
 
@@ -1270,6 +1282,27 @@ async def a_cancel_leaves_after_its_own_check_only(
     await seat.connector.submit(replace(order, client_order_id="c-3"))
     _asked(seat)
     await ends(seat, "cancel", "c-1", code=unknown)
+
+    seat, row = await sent()
+    await ends(seat, "check_cancel", "c-1", "GET")
+    with another_key(seat):
+        await ends(seat, "cancel", "c-1", "GET", code="CONNECTOR_AUTH_FAILED")
+    await ends(seat, "cancel", "c-1", "GET", "DELETE")
+
+    # Another process sent the orders. The check was about DNSE's first number and the content then.
+    _, row = await sent()
+    number, following = str(row["id"]), str(int(row["id"]) + 1)
+    for then, code, methods in (
+        ((following, order), "ok", ("GET", "DELETE")),
+        ((number, replace(order, limit_price=Decimal(25100))), unknown, ("GET",)),
+    ):
+        seat = await _next_process(first)
+        await seat.connector.account()
+        seat.connector.remember_orders({"c-1": (number, order)})
+        _asked(seat)
+        await ends(seat, "check_cancel", "c-1", "GET")
+        seat.connector.remember_orders({"c-1": then})
+        await ends(seat, "cancel", "c-1", *methods, code=code)
 
     seat, row = await sent()
     await ends(seat, "check_cancel", "c-1", "GET")
