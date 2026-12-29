@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 import polars as pl
 import pytest
+import yaml
 from vector_trading.errors import DataError
 from vector_trading.extensions.testing import check_source
 from vector_trading.services import downloads
@@ -22,11 +23,21 @@ from vth_data_vietnam_ssi import VietnamSource
 register_source(VietnamSource)
 
 NOW = datetime.now(UTC)
+#: The market profiles are plugins of this repository, not files of the core.
+PROFILES = Path(__file__).resolve().parents[4] / "profile" / "equitysi"
 
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return load_settings({"VT_HOME": str(tmp_path)}).ensure()
+
+
+def install_profile(settings: Settings, market_id: str) -> None:
+    """Put the profile in the profiles folder, as `vth plugins install` does."""
+    source = PROFILES / market_id.replace("_", "-") / "src" / "profile.yaml"
+    setup = yaml.safe_load(source.read_text(encoding="utf-8"))["profile"]
+    target = settings.profiles_dir / f"{market_id}.yaml"
+    target.write_text(yaml.safe_dump(setup, sort_keys=False), encoding="utf-8")
 
 
 def mock_http(handler: Any, cancel: Any = None, log: Any = None) -> Http:
@@ -201,6 +212,7 @@ def test_every_market_with_a_profile_closes_when_its_last_session_ends(settings:
     markets = [m for m in VietnamSource.markets if m.profile]
     assert markets
     for market in markets:
+        install_profile(settings, market.profile)
         profile = get_profile(settings, market.profile)
         assert market.timezone == profile.timezone, market.id
         assert market.close == profile.trading_sessions[-1].split("-")[1], market.id
