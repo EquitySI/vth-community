@@ -1125,6 +1125,24 @@ def test_dno_r1_a_price_that_neither_read_has_is_equal(side: Side, listed: bool)
     run(work())
 
 
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+def test_dno_r1_a_second_answer_that_is_no_object_stops_the_read(side: Side) -> None:
+    async def work() -> None:
+        connector = await venue.signed_in()
+        venue.order()
+        for content in ("null", "[]", '"x"', "5", "<html>", ""):
+            reply = httpx.Response(200, content=content.encode())
+            venue.answer = lambda r, said=reply: said if "/executions/" in r.url.path else None
+            ended, said = await _read(connector)
+            assert ended == "VENUE_UNAVAILABLE", (content, said)
+            assert "(the second one is not an order). Nothing was stored." in str(said), content
+        venue.answer = lambda _request: None
+        assert len((await _fits(connector)).fills) == 1
+
+    venue = Venue(side)
+    run(work())
+
+
 @LISTED
 def test_dno_r1_a_read_that_does_not_fit_stores_nothing(tmp_path: Path, listed: bool) -> None:
     """Through the service: an error, and the fill journal stays. The next read, from the same cursor,
@@ -1239,6 +1257,30 @@ def test_created_date_decides_only_where_checked(
 
     venue = Venue(side)
     second = SecondRead(venue, listed)
+    run(work())
+
+
+def test_dno_r2_the_line_is_there_when_a_later_order_of_the_read_does_not_fit(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Two orders of one live read: the creation time of the first differs, the symbol of the second
+    does. The read ends with an error, and the line about the first is in the log."""
+
+    def answer(request: httpx.Request) -> httpx.Response | None:
+        second.changes = changes.get(request.url.path.rpartition("/")[2], {})
+        return second._answer(request)
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        first, later = venue.order(), venue.order()
+        changes[first] = {"createdDate": _created(venue, first, 2)}
+        changes[later] = {"symbol": "HPG"}
+        assert await _differs(connector) == "symbol"
+        assert _lines(caplog) == [_line(Side.LIVE, True, "under_1m")]
+
+    venue, changes = Venue(Side.LIVE), {}  # type: tuple[Venue, dict[str, dict[str, Any]]]
+    second = SecondRead(venue, True)
+    venue.answer = answer
     run(work())
 
 
