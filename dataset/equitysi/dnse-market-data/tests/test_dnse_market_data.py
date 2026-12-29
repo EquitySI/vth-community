@@ -95,7 +95,8 @@ def test_the_daily_bar_of_the_saved_minutes_ends_at_the_close_of_the_market(
     market: str, symbol: str, ends: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """14:45 in Vietnam for HOSE and 15:00 for UPCOM, in UTC: the daily bars the vendor serves and
-    the ones vth makes from the saved 1m answer."""
+    the ones vth makes from the saved 1m answer. The minutes of the first day stop before the close,
+    and vth leaves out the last day, which is not over at its last minute."""
     cases = {c["interval"]: c for c in SAVED["bars"] if c["symbol"] == symbol}
     assert {f"{bar.end:%H:%M}" for bar in fetched(cases["1d"])} == {ends}
 
@@ -110,8 +111,9 @@ def test_the_daily_bar_of_the_saved_minutes_ends_at_the_close_of_the_market(
         http=http(),
     )  # fmt: skip
     daily, _ = ohlcv.panel_frame(settings, {"instruments": [symbol], "interval": "1d"})
-    days = sorted({at(end).date() for end, *_ in minutes["bars"]})
-    assert [f"{end:%Y-%m-%d %H:%M}" for end in daily["datetime"]] == [f"{d} {ends}" for d in days]
+    first_day = [end for end, *_ in minutes["bars"] if end.startswith("2026-11-16")]
+    assert f"{at(first_day[-1]):%H:%M}" < ends
+    assert [f"{end:%Y-%m-%d %H:%M}" for end in daily["datetime"]] == [f"2026-11-16 {ends}"]
 
 
 def test_a_daily_bar_is_dated_at_its_day_in_vietnam() -> None:

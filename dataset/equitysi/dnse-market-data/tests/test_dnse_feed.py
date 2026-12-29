@@ -145,9 +145,13 @@ def test_more_than_300_symbols_use_one_topic_and_drop_the_others(
 )
 def test_a_refusal_of_the_broker_is_an_error(codes: dict[str, int], says: str) -> None:
     client = MqttClient("wss://feed.example", transport=lambda: Broker(**codes))
-    with pytest.raises(MqttError, match=says):
+
+    def follow() -> None:
         client.connect()
         client.subscribe(["a/b"])
+
+    with pytest.raises(MqttError, match=says):
+        follow()
 
 
 def test_the_feed_opens_only_the_socket_the_class_names(monkeypatch: pytest.MonkeyPatch) -> None:
