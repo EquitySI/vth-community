@@ -1,6 +1,6 @@
 {
   "about": "Made-up answers of the vendor, and what the core's class YahooSource made of them at core_commit (EquitySI/vth). No number here is a real price.",
-  "core_commit": "ed6181928c4a410e2a471f0739537b333a7eca36",
+  "core_commit": "0f0b474101d96bd5b8791c2d0236031fba5050ae",
   "answers": [
     {
       "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&period1=1794441600&period2=1794960000&events=div%2Csplits",

@@ -1,6 +1,6 @@
 {
   "about": "Made-up answers of the vendor, and what the core's class DnseSource made of them at core_commit (EquitySI/vth). No number here is a real price.",
-  "core_commit": "ed6181928c4a410e2a471f0739537b333a7eca36",
+  "core_commit": "0f0b474101d96bd5b8791c2d0236031fba5050ae",
   "answers": [
     {
       "url": "https://api.dnse.com.vn/chart-api/symbols?type=HOSE",
