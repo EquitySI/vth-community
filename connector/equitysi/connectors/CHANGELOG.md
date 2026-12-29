@@ -3,6 +3,15 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.2.4
+
+### Fixed
+
+- A stock order on DNSE's sandbox works again with a vth that ships no market profile. The DNSE code that this
+  package shares with the sandbox plugins read tick and lot from three profiles of vth. It now holds the same
+  values itself: 100 VND and 100 shares. Only the sandbox uses them.
+- Every request of the five connectors is the same as in 0.2.3.
+
 ## 0.2.3
 
 ### Fixed
