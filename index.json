@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 24,
-  "generated_at": "2026-12-29T20:04:36Z",
+  "revision": 25,
+  "generated_at": "2026-12-29T20:49:00Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1949,6 +1949,81 @@
         "https://query1.finance.yahoo.com",
         "https://query2.finance.yahoo.com"
       ]
+    },
+    {
+      "id": "equitysi.best-bid-ask",
+      "kind": "execution",
+      "owner": "equitysi",
+      "name": "best-bid-ask",
+      "package": "equitysi.best-bid-ask",
+      "title": "Best bid/ask",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "50e627a125821367ec9078e658cae1374cc5322b",
+          "yanked": false
+        }
+      ],
+      "summary": "Spreads an order over a time window as limit orders at the best bid or the best ask.",
+      "tags": [
+        "vth-community",
+        "execution",
+        "best-bid-ask"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "equitysi.twap",
+      "kind": "execution",
+      "owner": "equitysi",
+      "name": "twap",
+      "package": "equitysi.twap",
+      "title": "TWAP",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "50e627a125821367ec9078e658cae1374cc5322b",
+          "yanked": false
+        }
+      ],
+      "summary": "Splits an order into equal slices over a time window, with the rest on the last slice.",
+      "tags": [
+        "vth-community",
+        "execution",
+        "twap"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "equitysi.vwap",
+      "kind": "execution",
+      "owner": "equitysi",
+      "name": "vwap",
+      "package": "equitysi.vwap",
+      "title": "VWAP",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "50e627a125821367ec9078e658cae1374cc5322b",
+          "yanked": false
+        }
+      ],
+      "summary": "Splits an order over a time window in proportion to the volume of the same minutes on earlier days.",
+      "tags": [
+        "vth-community",
+        "execution",
+        "vwap"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
     }
   ]
 }
