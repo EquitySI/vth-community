@@ -212,7 +212,7 @@ answer of each kind in this shape, with made-up values.
 | An order event of the stream | has `averagePrice` and `feeRate` |
 | Executions, the price band, the list of shares | 404 |
 
-`transDate` is not read: the time and the day of an order are those of its `createdDate`.
+`transDate` is not read; the time of an order is its `createdDate`.
 
 From the sandbox guide:
 

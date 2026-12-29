@@ -1469,6 +1469,12 @@ def _is_a_seen_answer(body: Any, what: str) -> None:
         assert (what, body["code"]) == ("wrong_code", "INVALID_OTP_PASSCODE"), body
 
 
+def _is_a_seen_event(message: Any) -> None:
+    """An order event of the stream, which has the price and the fee."""
+    assert message["T"] == "eo" and {"averagePrice", "feeRate"} <= set(message["order"]), message
+    assert _NANOSECONDS.fullmatch(message["order"]["createdDate"]), message
+
+
 class SeenTape:
     """The stand-in ``mock`` with every request and its answer on ``tape``."""
 
@@ -1595,10 +1601,9 @@ async def the_sandbox_answers_in_its_real_shape(
     assert {row["transDate"][:10] for row in rows.values()} == {"2026-03-21", "2026-03-24"}
     assert details and all(rows[detail["id"]] == detail for detail in details)
 
+    _is_a_seen_event(fixture("seen_order_event")["message"])
     event = mock.order_event(number)
-    for message in (event, fixture("seen_order_event")["message"]):
-        assert message["T"] == "eo" and {"averagePrice", "feeRate"} <= set(message["order"])
-        assert _NANOSECONDS.fullmatch(message["order"]["createdDate"])
+    _is_a_seen_event(event)
     assert event["order"]["createdDate"][:23] == answer["createdDate"][:23]
 
 
