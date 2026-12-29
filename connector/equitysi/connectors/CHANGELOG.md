@@ -3,6 +3,17 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.2.5
+
+### Changed
+
+- An unknown price keeps no order from being settled on DNSE's sandbox, when the fill comes from the order detail.
+  The price stays unknown. This is in the DNSE code that this package shares with the sandbox plugins. On live an
+  order without a price is asked for at every read, as before.
+- The refusal of the sandbox's list of instruments says that a LIMIT order works for any stock with tick 100 VND and
+  lot 100, and no longer names the profiles.
+- Every request of the five connectors is the same as in 0.2.4.
+
 ## 0.2.4
 
 ### Fixed

@@ -10,6 +10,10 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Plugins page: the Connectors package installed from git with its five live connectors"}
   - {file: assets/shot-2.webp, alt: "Add account with the live Binance connector chosen: real money, API key and secret"}
 changelog:
+  "0.2.5": |-
+    A finished order of DNSE's sandbox is read once, also when DNSE gives no price of its fill: a change of the
+    DNSE code that this package shares with the sandbox plugins. Nothing changes for the five live connectors.
+    Every request is the same as in 0.2.4.
   "0.2.4": |-
     A stock order on DNSE's sandbox works again with a vth that ships no market profile: the DNSE code that
     this package shares with the sandbox plugins reads none. Nothing changes for the five live connectors.
