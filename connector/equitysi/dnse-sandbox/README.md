@@ -78,5 +78,8 @@ order request has the symbol, side, size, price and account number.
 - Prices must lie in the day's price band. Orders are for trading hours.
 - DNSE keeps no order id of yours. When no answer comes to an order, vth shows it as unknown and does not
   send it again; look for it in DNSE's sandbox.
+- DNSE's sandbox lists today's orders and those of earlier days too.
+- It gives no price and no fee of a fill, so vth shows them as unknown and reads such fills from DNSE each time. vth
+  keeps the fills that have a price.
 - The trading token ends after 8 hours; then the one-time code is asked again.
 - No real money was ever used with this connector, and it cannot use any.

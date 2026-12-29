@@ -12,9 +12,9 @@ changelog:
   "1.0.0": "The first version: the DNSE sandbox, read only."
 ---
 
-DNSE Lightspeed API v2 shows a DNSE stock account in vth: cash, buying power, holdings, today's orders and
-their fills. It follows the account's event stream, so a change shows soon after it happens. On DNSE's sandbox it
-also places and cancels orders, with test money.
+DNSE Lightspeed API v2 shows a DNSE stock account in vth: cash, buying power, holdings, orders and their fills.
+The connector offers DNSE's event stream. A vth that follows it shows a change soon after it happens; an older one
+reads the account again from time to time. On DNSE's sandbox it also places and cancels orders, with test money.
 
 ## What it connects
 
@@ -30,7 +30,8 @@ also places and cancels orders, with test money.
 - **The sandbox connector `dnse-lightspeed-api-v2-sandbox` places and cancels orders**, with test money: buy and
   sell, a limit price, for the day, in lots of 100 shares. It cancels an open order that this vth home sent.
 - No market order, no reduce-only order, no odd lot, no change of an order: vth sends none of them.
-- Both read cash, buying power, holdings, today's open orders and today's fills. Shares only: no derivatives.
+- Both read cash, buying power, holdings, open orders and the fills of the orders that DNSE lists. Shares only: no
+  derivatives.
 - The live connector also reads the list of shares, the day's price band and the best bid and offer, and follows
   them for the symbols you watch, at most 49 at a time.
 - The sandbox has no market data. vth says so; it shows no empty list and no made-up price.
@@ -137,7 +138,7 @@ It talks to the four DNSE hosts in the table above and to no other. No setting c
 | `GET /accounts/{accountNo}/positions` | holdings | yes | yes |
 | `GET /accounts/{accountNo}/ppse` | buying power | yes | yes |
 | `GET /accounts/{accountNo}/loan-packages` | the cash package that buying power needs | yes | yes |
-| `GET /accounts/{accountNo}/orders` | today's orders | yes | yes |
+| `GET /accounts/{accountNo}/orders` | the orders that DNSE lists | yes | yes |
 | `GET /accounts/{accountNo}/orders/{orderId}` | the fill of a finished order | never | yes |
 | `GET /accounts/{accountNo}/executions/{orderId}` | the fills of an order | yes | asked; the sandbox has none |
 | `GET /market/instruments` | the list of shares | yes | asked; the sandbox has none |
@@ -154,7 +155,11 @@ The full list of what DNSE offers and what vth uses is in
 ## Limits
 
 - DNSE counts requests per second, hour and day. When a count is used up, vth says so and waits; your sign-in stays.
-- DNSE lists today's orders only. vth keeps the fills it has read.
+- DNSE lists today's orders, and on the sandbox those of earlier days too.
+- On the sandbox DNSE gives no price and no fee of a fill, so vth shows them as unknown and reads such fills from
+  DNSE each time. vth keeps the fills that have a price.
+- While DNSE completes the fills of a finished order, that order and the fills after it can appear up to 2 minutes
+  later in the list of fills. Nothing else waits.
 - A holding that cannot be read is an error. It is never shown as zero or left out.
 - An event of the stream only tells vth to read the account again. No fill is taken from an event.
 - An order with a price between two steps of 100 VND or a size that is no whole lot is refused. It is never rounded.
@@ -162,4 +167,4 @@ The full list of what DNSE offers and what vth uses is in
   DNSE's sandbox before you order again.
 - The sandbox gives no list of executions, so vth books a fill when the order is finished: filled, or cancelled after
   a part.
-- This version was tested on recorded answers with made-up numbers, not on DNSE's own servers.
+- The sandbox connector was tested on DNSE's sandbox, the live one on recorded answers with made-up numbers.
