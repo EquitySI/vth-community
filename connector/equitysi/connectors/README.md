@@ -18,6 +18,8 @@ changelog:
     The fills of DNSE are read only when its two answers about an order describe the same one: the same
     number, symbol, side, size and price. Else reading them is an error that says to read again, and
     nothing is stored. An order without an answer is looked for up to 5 minutes after it was sent.
+    vth can now ask DNSE's connector before it sends whether an order or a cancel would be refused; a vth
+    that asks does not store a refused one as sent, and its order plan says the refusal.
     Every request is the same as in 0.2.2.
   "0.2.2": |-
     DNSE cancels an order, and shows a fill under your order id, only when the order at DNSE is the one

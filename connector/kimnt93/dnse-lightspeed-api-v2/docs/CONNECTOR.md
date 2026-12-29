@@ -6,7 +6,7 @@
 |---|---|
 | `src/vth/community_kimnt93/dnse_lightspeed_api_v2/live.py` | `dnse-lightspeed-api-v2`: its id, hosts and capabilities |
 | `.../sandbox.py` | `dnse-lightspeed-api-v2-sandbox`: the same for the sandbox, its one-time code step and its orders |
-| `.../key.py` | what is the live connector's own: the sign-in with the key and the secret alone, and the refusal of every order |
+| `.../key.py` | what is the live connector's own: the sign-in with the key and the secret alone, and the refusal of every order, every cancel and their checks |
 | `.../reads.py` | the requests each side may send; any other is refused before it is made |
 | `.../stream.py` | the words of DNSE's event stream |
 | `.../_dnse/` | a copy of `shared/dnse/` of EquitySI/vth-community: signing, requests, answers, errors, fills, and DNSE's stand-in for tests. `NOTES.md` there names the DNSE pages it follows |
@@ -33,7 +33,12 @@ checks the right to order, the cap and the id before the connector is asked. `re
 with `POST /accounts/{accountNo}/orders` and `DELETE /accounts/{accountNo}/orders/{orderId}`, for the sandbox, and with
 no other request.
 
-A cancel reads the order first. It is sent only when the order is open and still the one that was sent.
+`check_order` and `check_cancel` say, with `GET` requests only, whether an order or a cancel would be refused.
+`submit` and `cancel` use the same check: one that passed at most 60 seconds before for the same order, else they
+make it themselves first. Then each sends its one request. `_dnse/NOTES.md` has the details. The live connector
+refuses in both checks as in `submit` and `cancel`, with no request.
+
+A cancel is sent only when the order is open and still the one that was sent.
 
 ## The stream
 
@@ -57,7 +62,7 @@ connection and the answer to a sign-in names 100: the lower one counts, two for 
 
 | Rule | Test |
 |---|---|
-| the live connector refuses submit, cancel and enable with zero requests, also when only the core refuses | `test_live_refuses.py` |
+| the live connector refuses submit, cancel, both checks and enable with zero requests, also when only the core refuses | `test_live_refuses.py` |
 | both classes meet the core's contract | `test_contract.py` |
 | a full round sends the rows of the README's table and no other request; the live one sends `GET` only | `test_requests.py` |
 | LSO-R1: an order, a cancel and an enable reach DNSE only from the sandbox connector | `test_order_rules.py`, `test_live_refuses.py` |
@@ -74,6 +79,10 @@ connection and the answer to a sign-in names 100: the lower one counts, two for 
 | DNO-R1: both reads of an order describe the same one: number, symbol, side, quantity, price. Else the read is `VENUE_UNAVAILABLE`, nothing is stored and the cursor stays | `test_reads_describe_same_order` and `test_dno_r1_*` in `test_order_rules.py` |
 | DNO-R2: the creation time decides only in an environment where it was checked: the sandbox, never live. Elsewhere a time that differs is logged and the read goes on | `test_created_date_decides_only_where_checked` and `test_live_time_never_stops_a_read` in `test_order_rules.py` |
 | DNO-R3: an order without a known answer is looked for from its send to 5 minutes after it, on DNSE's clock | `test_find_order_has_an_upper_time_limit` and `test_dno_r3_*` in `test_order_rules.py` |
+| DNO-R7: the check refuses exactly the orders that `submit` refuses, with the same code, and sends `GET` only | `test_the_check_refuses_what_submit_refuses` and `test_dno_r7_*` in `test_order_rules.py`; `test_a_check_sends_get_only_and_changes_no_request` in `test_requests.py` |
+| DNO-R8: an order request leaves only for an order whose own check passed at most 60 seconds before | `test_submit_uses_only_its_own_check` and `test_dno_r8_*` in `test_order_rules.py` |
+| DNO-R9: a cancel request leaves only after a check that found the order open and to be the one that was sent | `test_a_cancel_follows_its_check` and `test_dno_r9_*` in `test_order_rules.py` |
+| a caller that asks the check before it stores and sends stores no refused order | `test_a_caller_that_checks_first_stores_no_refused_order` in `test_order_rules.py` |
 | a 404, a 429 and a 403 `OA-401` are named for what they are on every request | `test_requests.py` |
 | missing market data, an unknown list of holdings and an unreadable number are errors | `test_requests.py` |
 | an event starts a read and books no fill | `test_stream.py` |

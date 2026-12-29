@@ -7,6 +7,8 @@ its own, in its own suite). REMB-R1 of FINAL-5523, for DNSE, whose own number is
 order: a cancel goes out, and a fill has our id, only while that number holds the order that was sent.
 DNO-R1 to DNO-R3 of FINAL-5526, for DNSE: both reads describe the same order, a creation time never
 stops a live read, and an order without an answer is looked for from its send to 5 minutes after it.
+DNO-R7 to DNO-R9 of FINAL-5528, for DNSE: the check refuses what ``submit`` refuses, and an order and a
+cancel leave only after their own check.
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """
@@ -31,16 +33,24 @@ from _kit.record import document, record
 from _kit.rules import (
     Rules,
     SecondRead,
+    a_caller_that_checks_first_stores_no_refused_order,
+    a_cancel_follows_its_check,
+    a_cancel_leaves_after_its_own_check_only,
+    a_check_changes_no_request,
     a_live_time_never_stops_a_read,
     an_answer_that_is_no_order_does_not_fit,
     an_order_is_looked_for_5_minutes,
+    an_order_leaves_after_its_own_check_only,
     as_it_was_saved,
     each_field_alone_stops_the_read,
+    every_refusal_comes_at_the_check,
     one_line_for_one_read,
     only_the_order_that_was_sent,
     reads_describe_the_same_order,
     reduce_only_is_journaled,
     reduce_only_is_refused,
+    submit_uses_only_its_own_check,
+    the_check_refuses_what_submit_refuses,
     the_time_decides_only_where_it_was_checked,
     through_the_service_a_read_that_does_not_fit_stores_nothing,
     through_the_service_an_order_is_looked_for_5_minutes,
@@ -713,5 +723,68 @@ def test_dno_r3_through_the_service_an_order_is_looked_for_5_minutes(tmp_path: P
             await through_the_service_an_order_is_looked_for_5_minutes(
                 DNSE.desk, service, DNSE.target, mock, lambda on: lost.__setitem__(0, on)
             )
+
+    asyncio.run(work())
+
+
+# ---------------------------------------------------------------- DNO-R7 to DNO-R9
+
+
+def test_the_check_refuses_what_submit_refuses() -> None:
+    async def work() -> None:
+        await the_check_refuses_what_submit_refuses(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_dno_r7_every_refusal_of_submit_comes_at_the_check() -> None:
+    async def work() -> None:
+        await every_refusal_comes_at_the_check(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_submit_uses_only_its_own_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await submit_uses_only_its_own_check(DNSE.desk, await DNSE.signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r8_an_order_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await an_order_leaves_after_its_own_check_only(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch
+        )
+
+    asyncio.run(work())
+
+
+def test_dno_r8_a_check_changes_no_request() -> None:
+    async def work() -> None:
+        await a_check_changes_no_request(DNSE.desk, await DNSE.signed_in())
+
+    asyncio.run(work())
+
+
+def test_a_cancel_follows_its_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_cancel_follows_its_check(DNSE.desk, await DNSE.signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r9_a_cancel_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_cancel_leaves_after_its_own_check_only(
+            DNSE.desk, await DNSE.signed_in(), base, monkeypatch
+        )
+
+    asyncio.run(work())
+
+
+def test_a_caller_that_checks_first_stores_no_refused_order() -> None:
+    async def work() -> None:
+        await a_caller_that_checks_first_stores_no_refused_order(DNSE.desk, await DNSE.signed_in())
 
     asyncio.run(work())

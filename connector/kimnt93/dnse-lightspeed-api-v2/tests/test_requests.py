@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import re
 import tomllib
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from decimal import Decimal
@@ -141,6 +143,35 @@ def test_the_sandbox_sends_the_trading_token_with_the_order_and_the_cancel_only(
     rows = [row for row in ENDPOINTS if row.method != "GET"]
     assert len(rows) == 4 and len(ENDPOINTS) == 15
     assert all(row.side is Side.SANDBOX for row in rows)
+
+
+def test_a_check_sends_get_only_and_changes_no_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An order and a cancel with a check before each, and without one: the same requests in the same
+    order, byte by byte. The checks send the reads, and ``submit`` and ``cancel`` the one write each."""
+
+    async def work(checks: bool) -> list[tuple[Any, ...]]:
+        venue, numbers = Venue(Side.SANDBOX), itertools.count(1)
+        monkeypatch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=next(numbers), version=4))
+        connector = await venue.signed_in()
+        for name in ("c-1", "c-2"):
+            if checks:
+                before = len(venue.requests)
+                assert await connector.check_order(order(name)) is None
+                assert {r.method for r in venue.requests[before:]} == {"GET"}
+            await connector.submit(order(name))
+        if checks:
+            await connector.check_cancel("c-1")
+            assert venue.requests[-1].method == "GET"
+        await connector.cancel("c-1")
+        assert [(r.method, r.url.path) for r in venue.requests if r.method != "GET"][-3:] == [
+            ("POST", "/accounts/0000000001/orders"),
+            ("POST", "/accounts/0000000001/orders"),
+            ("DELETE", "/accounts/0000000001/orders/1001"),
+        ]
+        assert venue.rows() <= set(ENDPOINTS)
+        return [(r.method, str(r.url), r.headers.raw, r.content) for r in venue.requests]
+
+    assert asyncio.run(work(True)) == asyncio.run(work(False))
 
 
 def _refuses(side: Side, method: str, path: str, *, trading: bool) -> None:

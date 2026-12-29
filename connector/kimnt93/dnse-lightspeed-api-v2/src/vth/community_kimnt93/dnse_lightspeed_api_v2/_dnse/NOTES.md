@@ -227,6 +227,31 @@ a sandbox lists none, its detail.
   field.
 - The field `metadata` of an answer is never logged or stored.
 
+## The check before an order and a cancel
+
+`check_order(order)` and `check_cancel(client_order_id)` say whether the connector would send, before anything
+is sent. A vth that knows the two methods asks them before it writes an order or a cancel down as sent, for a
+dry run too. An older vth does not, and `submit` and `cancel` then check by themselves.
+
+- **One check for both callers** (DNO-R7). `_check_order` holds every refusal of an order and the reads it
+  needs, in this order: reduce-only, type and time in force, instrument, lot and price step, price band and
+  halt, account number, loan package. `_check_cancel` does the same for a cancel: the id, then one read of the
+  order, which must be the one that was sent (REMB-R1) and open. Both send `GET` only. An id that was used
+  with other content is refused with no request; a repeat of the same order passes with no request, because
+  `submit` answers it with the first acknowledgement.
+- **A check is used once, for 60 seconds** (DNO-R8, DNO-R9). A check that passed keeps the address and the body
+  of the one request it allows. The next `submit` or `cancel` of the same id takes it, and sends that request
+  with no other read, when the content, or the order and its number, are the same, the API key is the same and
+  the check passed at most 60 seconds before. In every other case it checks again first. A new check of an id
+  replaces the one before it, also when it refuses. Checks that are too old are dropped at the next check.
+- **The 60 seconds are counted on two clocks**: `now()`, the clock of every time here, and
+  `time.monotonic()`, which never goes back. The older age counts, and a check with a time in the future
+  is not used. Exactly 60 seconds still counts.
+- **The sign-in** is asked for at the check and again at the request. A token that ended in between is the one
+  refusal that `submit` or `cancel` makes alone.
+- **What the band or the order does in between** is DNSE's to decide; its answer is reported as it always was.
+- A check adds no request: the reads are those that `submit` and `cancel` make, to the same host.
+
 ## Touch
 
 `quote()` reads `GET /price/{symbol}/quotes/latest?boardId=G1`: the pinned document's
@@ -261,7 +286,7 @@ connector therefore sends `orderType: "LO"` only and refuses another type locall
 `ORDER_CONSTRAINT` before any write.
 
 `reduce_only=true` is refused locally as `ORDER_CONSTRAINT` before any request; DNSE has no
-reduce-only.
+reduce-only. Every refusal here comes at the check, before the order counts as sent.
 
 Submit body (the document's `NORMAL - STOCK` example):
 
@@ -388,8 +413,8 @@ The error body is `{"status", "code", "message"}`. Mapping:
 Only an order or a cancel that was sent has an unknown outcome when no answer comes, and only its
 message says so and says to reconcile (`Context.orders`). A sign-in, a read and a plan say that DNSE
 could not be reached, that this request ordered and cancelled nothing, and to try again. That holds for
-a read that `submit` or `cancel` makes before it sends, too. The core has reserved the order's id by
-then, so it refuses that id afterwards, as it always did.
+a read of a check too. When `submit` makes the check itself, the core has reserved the order's id by then,
+so it refuses that id afterwards, as it always did.
 
 Both venue-controlled strings (`code` and `message`) are scrubbed by one `_clean` at the response
 boundary, before the log line, `map_error()` or `details` can see them. A value is copied only

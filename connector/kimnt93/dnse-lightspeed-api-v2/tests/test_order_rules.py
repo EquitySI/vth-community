@@ -1,5 +1,5 @@
-"""The rules of an order, LSO-R1 to LSO-R11 and DNO-R1 to DNO-R3, each with its allowed and its refused
-case.
+"""The rules of an order, LSO-R1 to LSO-R11, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R9, each with its allowed
+and its refused case.
 
 They run through vth's connector service, which every command and tool uses, on scratch homes and DNSE's
 stand-in. A property runs ``CASES`` drawn cases from a fixed seed, and a failure names its case.
@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from email.utils import format_datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -1124,6 +1125,24 @@ def test_dno_r1_a_price_that_neither_read_has_is_equal(side: Side, listed: bool)
     run(work())
 
 
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+def test_dno_r1_a_second_answer_that_is_no_object_stops_the_read(side: Side) -> None:
+    async def work() -> None:
+        connector = await venue.signed_in()
+        venue.order()
+        for content in ("null", "[]", '"x"', "5", "<html>", ""):
+            reply = httpx.Response(200, content=content.encode())
+            venue.answer = lambda r, said=reply: said if "/executions/" in r.url.path else None
+            ended, said = await _read(connector)
+            assert ended == "VENUE_UNAVAILABLE", (content, said)
+            assert "(the second one is not an order). Nothing was stored." in str(said), content
+        venue.answer = lambda _request: None
+        assert len((await _fits(connector)).fills) == 1
+
+    venue = Venue(side)
+    run(work())
+
+
 @LISTED
 def test_dno_r1_a_read_that_does_not_fit_stores_nothing(tmp_path: Path, listed: bool) -> None:
     """Through the service: an error, and the fill journal stays. The next read, from the same cursor,
@@ -1241,6 +1260,30 @@ def test_created_date_decides_only_where_checked(
     run(work())
 
 
+def test_dno_r2_the_line_is_there_when_a_later_order_of_the_read_does_not_fit(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Two orders of one live read: the creation time of the first differs, the symbol of the second
+    does. The read ends with an error, and the line about the first is in the log."""
+
+    def answer(request: httpx.Request) -> httpx.Response | None:
+        second.changes = changes.get(request.url.path.rpartition("/")[2], {})
+        return second._answer(request)
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        first, later = venue.order(), venue.order()
+        changes[first] = {"createdDate": _created(venue, first, 2)}
+        changes[later] = {"symbol": "HPG"}
+        assert await _differs(connector) == "symbol"
+        assert _lines(caplog) == [_line(Side.LIVE, True, "under_1m")]
+
+    venue, changes = Venue(Side.LIVE), {}  # type: tuple[Venue, dict[str, dict[str, Any]]]
+    second = SecondRead(venue, True)
+    venue.answer = answer
+    run(work())
+
+
 def test_live_time_never_stops_a_read(caplog: pytest.LogCaptureFixture) -> None:
     """With the constant as it is shipped: drawn differences up to 400 days, and no time at all."""
     assert Environment.LIVE not in base._TIME_DECIDES
@@ -1344,4 +1387,624 @@ def test_dno_r3_through_the_service_an_order_is_looked_for_5_minutes(tmp_path: P
 
     accounts = Accounts(tmp_path)
     venue = accounts.venue
+    run(work())
+
+
+# -------------------------- DNO-R7 to DNO-R9: an order and a cancel are checked before they are sent
+
+ACCOUNTS, LIST, BAND, PACKAGES = "/accounts", "/market/instruments", "/secdef", "/loan-packages"
+CASH, MARGIN = {"id": 5757, "initialRate": 1}, {"id": 1775, "initialRate": 0.5}
+#: How a read that DNSE answers so ends; a 404 has a meaning of its own for two of the four reads.
+ENDS = {
+    "unavailable": "VENUE_UNAVAILABLE",
+    "rate_limited": "CONNECTOR_RATE_LIMITED",
+    "quota_used_up": "CONNECTOR_RATE_LIMITED",
+    "unauthorized": "CONNECTOR_AUTH_FAILED",
+    "not_found": "CONNECTOR_CONFIG",
+}
+
+
+class Market:
+    """What DNSE answers to the reads of an order. As it starts, DNSE lists every share, 25,000 VND is
+    in the price band and there is a cash package."""
+
+    def __init__(self, venue: Venue) -> None:
+        self.listed = True
+        self.band: dict[str, Any] | None = {"floorPrice": 20, "ceilingPrice": 30, "basicPrice": 25}
+        self.packages: list[dict[str, Any]] = [MARGIN, CASH]
+        #: The recorded error that a read gets, by the end of its address.
+        self.fails: dict[str, str] = {}
+        venue.answer = self._answer
+
+    def _answer(self, request: httpx.Request) -> httpx.Response | None:
+        path, symbol = request.url.path, request.url.params.get("symbol")
+        for end, name in self.fails.items():
+            if request.method == "GET" and path.endswith(end):
+                return error(name)
+        if path == LIST:
+            row = {"symbol": symbol, "marketId": "STO", "securityGroupId": "ST"}
+            rows = [row] if symbol in SYMBOLS else []
+            said: Any = {"data": rows, "total": len(rows)}
+            return httpx.Response(200, json=said) if self.listed else error("not_found")
+        if path.endswith(BAND):
+            said = {"symbol": path.split("/")[2], "boardId": "G1", **(self.band or {})}
+            return error("not_found") if self.band is None else httpx.Response(200, json=[said])
+        if path.endswith(PACKAGES):
+            return httpx.Response(200, json={"loanPackages": self.packages})
+        return None
+
+    def draw(self, rng: random.Random, price: Decimal) -> None:
+        """Another day at DNSE: the band is drawn around ``price``, and one read may fail."""
+        floor = price + rng.choice((-5000, -5000, -100, 0, 0, 100))
+        ceiling = max(floor, price + rng.choice((5000, 5000, 100, 0, 0, -100)))
+        self.listed = rng.random() < 0.7
+        self.band = {
+            "floorPrice": str(floor / 1000),
+            "ceilingPrice": str(ceiling / 1000),
+            "basicPrice": str((floor + ceiling) / 2000),
+            "securityStatus": rng.choice(["NO_HALT"] * 9 + ["HALT"]),
+            "symbolTradingSanctionStatusCode": rng.choice(["NRM"] * 8 + ["SUS", "DTL"]),
+        }
+        if rng.random() < 0.2:
+            self.band = rng.choice([None, {}, {**self.band, "ceilingPrice": None}])
+        self.packages = rng.choice([[MARGIN, CASH], [CASH], [CASH], [MARGIN], []])
+        self.fails = {}
+        if rng.random() < 0.2:
+            read = rng.choice((ACCOUNTS, LIST, BAND, PACKAGES))
+            self.fails[read] = rng.choice(list(ENDS))
+
+    def ends(self, request: OrderRequest, package: str | None) -> str:
+        """How an order with a new id ends, as DNSE's rules say; written apart from the connector."""
+
+        def wrong(read: str, *means_none: str) -> str | None:
+            name = self.fails.get(read)
+            return None if name is None or name in means_none else ENDS[name]
+
+        price, band = request.limit_price, self.band or {}
+        if request.reduce_only or price is None or request.type is not OrderType.LIMIT:
+            return "ORDER_CONSTRAINT"
+        if request.tif is not TimeInForce.DAY:
+            return "ORDER_CONSTRAINT"
+        if ended := wrong(LIST, "not_found"):
+            return ended
+        if request.qty % 100 or price % 100:
+            return "ORDER_CONSTRAINT"
+        if ended := wrong(BAND, "not_found"):
+            return ended
+        limits = [band.get(name) for name in ("floorPrice", "ceilingPrice", "basicPrice")]
+        if BAND not in self.fails and None not in limits:
+            if "HALT" in band.values() or {"SUS", "DTL"} & set(band.values()):
+                return "CONNECTOR_HALTED"
+            if not Decimal(str(limits[0])) * 1000 <= price <= Decimal(str(limits[1])) * 1000:
+                return "ORDER_REJECTED"
+        if ended := wrong(ACCOUNTS):
+            return ended
+        if package is not None:
+            return "ok" if package.isdigit() else "CONNECTOR_CONFIG"
+        return wrong(PACKAGES) or ("ok" if CASH in self.packages else "CONNECTOR_CONFIG")
+
+
+async def _said(call: Callable[[], Awaitable[Any]]) -> tuple[str, str, Any]:
+    """How a call ended: ``ok``, or the code, the words and the details of its refusal."""
+    try:
+        await call()
+    except ConnectorError as refused:
+        return refused.code, str(refused), refused.details
+    except Exception as wrong:  # an error without a code is a wrong end too
+        return type(wrong).__name__, str(wrong), None
+    return "ok", "", None
+
+
+def _asked(venue: Venue) -> list[tuple[str, str]]:
+    """The method and the address of every request since the last look."""
+    seen = [(r.method, str(r.url)) for r in venue.requests]
+    venue.requests.clear()
+    return seen
+
+
+async def _next_process(venue: Venue, first: Any, **options: str) -> Any:
+    """A connector that goes on with the stored token of ``first``: it has read nothing yet."""
+    connector = venue.connector(**options)
+    await connector.connect()
+    assert connector.restore_session(*first.export_session())
+    return connector
+
+
+def test_the_check_refuses_what_submit_refuses() -> None:
+    """Drawn orders, price bands, loan packages, used ids and failing reads. The check of one process and
+    the ``submit`` of another end alike: the code, the words, the details and the reads. An order that
+    passed its check is sent with one request."""
+    rng, names = random.Random(SEED), list(WRONG)
+    seen: set[str] = set()
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        for case in range(CASES):
+            drawn, name = draw(rng, f"case{case}"), rng.choice([*names, *[""] * len(names)])
+            drawn = WRONG[name][0](rng, drawn) if name else drawn
+            package = rng.choice([None, None, None, "5757", "cash"])
+            options = {} if package is None else {"loan_package_id": package}
+            alone, checks = [await _next_process(venue, first, **options) for _ in range(2)]
+            used = rng.choice(["", "", "", "with this content", "with other content"])
+            market.draw(rng, drawn.limit_price or Decimal(25000))
+            ended = market.ends(drawn, package)
+            if used and ended == "ok":
+                other = replace(
+                    drawn, note="another intent" if used.endswith("other content") else ""
+                )
+                for connector in (alone, checks):
+                    await connector.submit(other)
+                ended = "ok" if other == drawn else "ORDER_DUPLICATE"
+                market.fails = {read: "unavailable" for read in (ACCOUNTS, LIST, BAND, PACKAGES)}
+            repeat = bool(used) and ended == "ok"
+            _asked(venue)
+            refused = await _said(lambda c=alone, o=drawn: c.submit(o))
+            sent = _asked(venue)
+            checked = await _said(lambda c=checks, o=drawn: c.check_order(o))
+            reads = _asked(venue)
+            assert checked == refused, (case, drawn, market.__dict__)
+            assert checked[0] == ended, (case, drawn, market.__dict__)
+            assert {method for method, _ in reads} <= {"GET"}, case
+            assert reads == [request for request in sent if request[0] == "GET"], case
+            posts = [request for request in sent if request[0] != "GET"]
+            assert len(posts) == (ended == "ok" and not repeat), case
+            if ended == "ok":
+                assert (await checks.submit(drawn)).duplicate is repeat, case
+                assert _asked(venue) == posts, case
+            seen.add("repeat" if repeat else ended)
+
+    venue = Venue(Side.SANDBOX)
+    market = Market(venue)
+    run(work())
+    assert seen == {
+        "ok", "repeat", "ORDER_DUPLICATE", "ORDER_CONSTRAINT", "ORDER_REJECTED", "CONNECTOR_HALTED",
+        *ENDS.values(),
+    }  # fmt: skip
+
+
+#: Each refusal of ``submit``: what makes it, its code, and how many reads come before it.
+REFUSALS: dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, str], str, int]] = {
+    "reduce-only": ({"reduce_only": True}, {}, {}, "ORDER_CONSTRAINT", 0),
+    "market": ({"type": OrderType.MARKET, "limit_price": None}, {}, {}, "ORDER_CONSTRAINT", 0),
+    "good-till-cancelled": ({"tif": TimeInForce.GTC}, {}, {}, "ORDER_CONSTRAINT", 0),
+    "no-such-share": ({"symbol": "VN30F1M"}, {}, {}, "CONNECTOR_CONFIG", 1),
+    "150-shares": ({"qty": Decimal(150)}, {}, {}, "ORDER_CONSTRAINT", 1),
+    "25050-dong": ({"limit_price": Decimal(25050)}, {}, {}, "ORDER_CONSTRAINT", 1),
+    "halted": ({}, {"band": {"floorPrice": 20, "ceilingPrice": 30, "basicPrice": 25,
+                             "securityStatus": "HALT"}}, {}, "CONNECTOR_HALTED", 2),
+    "above-the-band": ({"limit_price": Decimal(30100)}, {}, {}, "ORDER_REJECTED", 2),
+    "below-the-band": ({"limit_price": Decimal(19900)}, {}, {}, "ORDER_REJECTED", 2),
+    "no-such-sub-account": ({}, {}, {"account_no": "none"}, "CONNECTOR_CONFIG", 3),
+    "package-option": ({}, {}, {"loan_package_id": "cash"}, "CONNECTOR_CONFIG", 3),
+    "no-cash-package": ({}, {"packages": [MARGIN]}, {}, "CONNECTOR_CONFIG", 4),
+    "package-without-a-number": (
+        {}, {"packages": [{"id": "x", "initialRate": 1}]}, {}, "ValueError", 4,
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", REFUSALS)
+def test_dno_r7_every_refusal_of_submit_comes_at_the_check(name: str) -> None:
+    changes, day, options, code, reads = REFUSALS[name]
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        for attribute, value in day.items():
+            setattr(market, attribute, value)
+        said = []
+        for call in ("check_order", "submit"):
+            connector = await _next_process(venue, first, **options)
+            _asked(venue)
+            said.append(
+                await _said(lambda c=connector, n=call: getattr(c, n)(order("c-1", **changes)))
+            )
+            assert [method for method, _ in _asked(venue)] == ["GET"] * reads, call
+        assert said[0] == said[1]
+        assert said[0][0] == code
+
+    venue = Venue(Side.SANDBOX)
+    market = Market(venue)
+    run(work())
+
+
+@pytest.mark.parametrize("call", ["check_order", "submit", "check_cancel", "cancel"])
+def test_dno_r7_without_a_token_a_check_asks_for_the_code_and_sends_nothing(call: str) -> None:
+    async def work() -> None:
+        connector = await _next_process(venue, await venue.signed_in())
+        venue.mock.clock.advance(LIFE)
+        _asked(venue)
+        asked = "c-1" if "cancel" in call else ORDER
+        assert await outcome(getattr(connector, call)(asked)) == "CONNECTOR_AUTH_REQUIRED"
+        assert connector.next_step().id == "otp"
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+    assert venue.requests == []
+
+
+class HandClocks:
+    """The two clocks of a connector, moved by hand: the one it tells the time by, and the monotonic one."""
+
+    def __init__(self, patch: pytest.MonkeyPatch, venue: Venue) -> None:
+        self.wall, self.ticks = venue.mock.clock, 1000.0
+        patch.setattr(base, "time", SimpleNamespace(monotonic=lambda: self.ticks))
+
+    def move(self, wall: float, ticks: float | None = None) -> None:
+        """Time goes on by ``wall`` seconds; with ``ticks`` the other clock goes on by another number."""
+        self.wall.advance(timedelta(seconds=wall))
+        self.ticks += wall if ticks is None else ticks
+
+
+async def _ends(venue: Venue, call: Awaitable[Any], *methods: str, code: str = "ok") -> None:
+    """The call ends so and sends exactly these requests."""
+    _asked(venue)
+    assert await outcome(call) == code
+    assert [method for method, _ in _asked(venue)] == list(methods)
+
+
+#: The reads of an order in a process that knows the account and the loan package of the symbol.
+AGAIN = ("GET", "GET")
+
+
+def test_submit_uses_only_its_own_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drawn checks and orders of two ids at a time, with time between them, a clock that is set and a
+    band that moves. An order whose own latest check passed at most 60 seconds before is one request and
+    no read. Every other one is checked again, and sent only when that check passes."""
+    rng = random.Random(SEED)
+    seen: set[str] = set()
+    contents = [ORDER, order("c-1", limit_price=Decimal(27000)), order("c-1", qty=Decimal(200))]
+
+    async def work() -> None:
+        first = connector = await venue.signed_in()
+        held: dict[str, tuple[OrderRequest, datetime, float]] = {}
+        sent: dict[str, OrderRequest] = {}
+        names = ["first", "second"]
+        for case in range(CASES):
+            if case % 100 == 0:  # the token lives 8 hours, and a new process knows no check
+                first._session.expires_at = clocks.wall() + LIFE
+                connector = await _next_process(venue, first)
+                held, sent = {}, {}
+            if rng.random() < 0.3:
+                assert market.band is not None
+                market.band["ceilingPrice"] = rng.choice((26, 30))
+            if rng.random() < 0.1:
+                clocks.move(rng.choice((-90, -30, -1, 30, 61)), 0)
+            clocks.move(rng.choice((0, 0, 0, 1, 29, 30, 59, 60, 60.000001, 61)))
+            slot = rng.randrange(2)
+            if names[slot] in sent and rng.random() < 0.7:  # most ids are used once
+                names[slot] = f"id{case}"
+            name = names[slot]
+            drawn = replace(rng.choice(contents), client_order_id=name)
+            if name in held and rng.random() < 0.7:  # most checks are about the order that follows
+                drawn = held[name][0]
+            wanted, checks = market.ends(drawn, None), rng.random() < 0.5
+            checked = held.pop(name, None)
+            _asked(venue)
+            ended = await outcome(
+                connector.check_order(drawn) if checks else connector.submit(drawn)
+            )
+            methods = [method for method, _ in _asked(venue)]
+            if name in sent:
+                assert ended == ("ok" if sent[name] == drawn else "ORDER_DUPLICATE"), case
+                assert methods == [], case
+                seen.add("used id")
+                continue
+            if checks:
+                assert (ended, set(methods)) == (wanted, {"GET"}), case
+                if ended == "ok":
+                    held[name] = (drawn, clocks.wall(), clocks.ticks)
+                continue
+            fresh = False
+            if checked is not None:
+                age = (clocks.wall() - checked[1]).total_seconds()
+                fresh = 0 <= age <= 60 and clocks.ticks - checked[2] <= 60 and checked[0] == drawn
+                if checked[0] != drawn:
+                    seen.add("other content")
+                elif age in (60.0, 60.000001):
+                    seen.add(str(age))
+            if fresh:
+                assert (ended, methods) == ("ok", ["POST"]), (case, drawn, checked)
+                seen.add("sent at once" if wanted == "ok" else "the band moved")
+            else:
+                assert (ended, methods[0]) == (wanted, "GET"), (case, drawn, checked)
+                assert methods.count("POST") == (wanted == "ok"), (case, drawn, checked)
+                seen.add("checked again")
+            if ended == "ok":
+                sent[name] = drawn
+
+    venue = Venue(Side.SANDBOX)
+    market, clocks = Market(venue), HandClocks(monkeypatch, venue)
+    run(work())
+    assert seen == {
+        "used id", "other content", "60.0", "60.000001", "sent at once", "the band moved", "checked again",
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("wall", "ticks", "reads"),
+    [
+        (0, 0, ()), (59, 59, ()), (60, 60, ()), (60.000001, 60.000001, AGAIN), (61, 61, AGAIN),
+        (30, 30, ()), (-1, 0, AGAIN), (-30, 61, AGAIN), (30, 61, AGAIN), (61, 0, AGAIN),
+    ],
+    ids=str,
+)  # fmt: skip
+def test_dno_r8_a_check_holds_for_60_seconds_on_both_clocks(
+    monkeypatch: pytest.MonkeyPatch, wall: float, ticks: float, reads: tuple[str, ...]
+) -> None:
+    async def work() -> None:
+        connector = await _next_process(venue, await venue.signed_in())
+        await _ends(venue, connector.check_order(ORDER), *["GET"] * 4)
+        clocks.move(wall, ticks)
+        await _ends(venue, connector.submit(ORDER), *reads, "POST")
+
+    venue = Venue(Side.SANDBOX)
+    Market(venue)
+    clocks = HandClocks(monkeypatch, venue)
+    run(work())
+
+
+def test_dno_r8_an_order_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The refused case of the rule first: checked at 25,000, sent at 99,000, above the band."""
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+
+        async def checked(name: str) -> OrderRequest:
+            await connector.check_order(order(name))
+            return order(name)
+
+        one = await checked("c-1")
+        above = replace(one, limit_price=Decimal(99000))
+        await _ends(venue, connector.submit(above), *AGAIN, code="ORDER_REJECTED")
+        await _ends(venue, connector.submit(one), *AGAIN, "POST")  # the check is used up
+        await _ends(venue, connector.submit(one))  # a repeat of the order that was sent
+        await _ends(venue, connector.check_order(one))
+        await _ends(venue, connector.check_order(above), code="ORDER_DUPLICATE")
+
+        for case, changes in enumerate(
+            (
+                {"qty": Decimal(200)},
+                {"side": Way.SELL},
+                {"limit_price": Decimal(25100)},
+                {"note": "x"},
+            )
+        ):
+            other = replace(await checked(f"other{case}"), **changes)
+            await _ends(venue, connector.submit(other), *AGAIN, "POST")
+        await checked("this")
+        await _ends(venue, connector.submit(order("that")), *AGAIN, "POST")
+
+        # DNSE refuses the order: the next one of the id is checked again.
+        two = await checked("c-2")
+        venue.mock.reject_next_order_with_code("OA-003")
+        await _ends(venue, connector.submit(two), "POST", code="ORDER_REJECTED")
+        await _ends(venue, connector.submit(two), *AGAIN, "POST")
+
+        # The latest answer counts: the band moved, and the second check refused.
+        three = await checked("c-3")
+        assert market.band is not None
+        market.band["ceilingPrice"] = 24
+        await _ends(venue, connector.check_order(three), *AGAIN, code="ORDER_REJECTED")
+        market.band["ceilingPrice"] = 30
+        await _ends(venue, connector.submit(three), *AGAIN, "POST")
+
+        # Checks that nobody uses do not pile up.
+        clocks.move(61)
+        for number in range(200):
+            await checked(f"dry{number}")
+            clocks.move(1)
+            assert len(connector._checked_orders) <= 61
+
+        # The token ends after the check: the one refusal that ``submit`` makes alone.
+        four = await checked("c-4")
+        connector._session.expires_at = clocks.wall()
+        await _ends(venue, connector.submit(four), code="CONNECTOR_AUTH_REQUIRED")
+
+        # A check for the account of another key is made again. DNSE does not take the key here.
+        connector = await venue.signed_in()
+        five = await checked("c-5")
+        connector._key = "another key"
+        refused = "CONNECTOR_AUTH_REQUIRED"
+        await _ends(venue, connector.submit(five), *AGAIN, "POST", code=refused)
+
+    venue = Venue(Side.SANDBOX)
+    market, clocks = Market(venue), HandClocks(monkeypatch, venue)
+    run(work())
+
+
+def test_a_cancel_follows_its_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drawn orders in drawn states, with the content that was sent or another one, some unknown here,
+    in the process that sent them or a new one. A cancel at most 60 seconds after a check that passed is
+    one request; every other one reads the order first and is sent only when that check passes."""
+    rng = random.Random(SEED)
+    ends: set[str] = set()
+
+    async def work() -> None:
+        first = sender = await venue.signed_in()
+        for case in range(CASES):
+            if case % 50 == 0:
+                first._session.expires_at = clocks.wall() + LIFE
+                sender = await _next_process(venue, first)
+            drawn = draw(rng, f"case{case}")
+            number = str((await sender.submit(drawn)).venue_order_id)
+            row, connector = venue.mock._orders[number], sender
+            known = rng.random() < 0.9
+            later = not known or rng.random() < 0.3
+            if later:
+                connector = await _next_process(venue, first)
+            if later and known:
+                connector.remember_orders({drawn.client_order_id: (number, drawn)})
+            sent_as = {name: row[name] for name in ("symbol", "side", "quantity", "price")}
+
+            def at_dnse(row: Any = row, sent_as: Any = sent_as) -> bool:
+                """DNSE's order gets a drawn state and content; whether it can be cancelled."""
+                others = {
+                    "symbol": "SHS",
+                    "side": "NS" if sent_as["side"] == "NB" else "NB",
+                    "quantity": sent_as["quantity"] + 100,
+                    "price": sent_as["price"] + 100,
+                }
+                changed = rng.sample(list(others), rng.choice([0, 0, 0, 1, 2]))
+                status = rng.choice([*OPEN, *OPEN, *testing.VENUE_STATUSES])
+                row.update(
+                    {**sent_as, **{name: others[name] for name in changed}, "orderStatus": status}
+                )
+                return status in OPEN and not changed
+
+            name, good, passed = drawn.client_order_id, known and at_dnse(), False
+            reads = ["GET"] * (1 + later) if known else []
+            if rng.random() < 0.8:
+                ended = "ok" if good else "ORDER_UNKNOWN"
+                await _ends(venue, connector.check_cancel(name), *reads, code=ended)
+                passed, reads = good, reads[:1]
+            away = rng.choice((0, 1, 59, 60, 60.000001, 61))
+            clocks.move(away)
+            if rng.random() < 0.3:
+                good = known and at_dnse()  # it changed after the check
+            if passed and away <= 60:
+                await _ends(venue, connector.cancel(name), "DELETE")
+                ends.add("at once")
+                continue
+            ended = "ok" if good else "ORDER_UNKNOWN"
+            await _ends(venue, connector.cancel(name), *reads, *["DELETE"] * good, code=ended)
+            ends.add(ended)
+
+    venue = Venue(Side.SANDBOX)
+    clocks = HandClocks(monkeypatch, venue)
+    run(work())
+    assert ends == {"at once", "ok", "ORDER_UNKNOWN"}
+
+
+@pytest.mark.parametrize("status", testing.VENUE_STATUSES)
+def test_dno_r9_the_check_passes_for_an_open_order_only(status: str) -> None:
+    async def work() -> None:
+        connector = await venue.signed_in()
+        number = str((await connector.submit(ORDER)).venue_order_id)
+        venue.mock._orders[number]["orderStatus"] = status
+        if status in OPEN:
+            await _ends(venue, connector.check_cancel("c-1"), "GET")
+            await _ends(venue, connector.cancel("c-1"), "DELETE")
+        else:
+            for call in (connector.check_cancel, connector.cancel):
+                await _ends(venue, call("c-1"), "GET", code="ORDER_UNKNOWN")
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+def test_dno_r9_a_cancel_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        connector = await venue.signed_in()
+
+        async def checked(name: str) -> dict[str, Any]:
+            number = str((await connector.submit(order(name))).venue_order_id)
+            await _ends(venue, connector.check_cancel(name), "GET")
+            return venue.mock._orders[number]
+
+        await checked("twice")
+        await _ends(venue, connector.cancel("twice"), "DELETE")
+        await _ends(
+            venue, connector.cancel("twice"), "GET", code="ORDER_UNKNOWN"
+        )  # it is cancelled
+
+        for seconds, reads in ((60, ()), (60.000001, ("GET",)), (61, ("GET",))):
+            await checked(f"after {seconds}")
+            clocks.move(seconds)
+            await _ends(venue, connector.cancel(f"after {seconds}"), *reads, "DELETE")
+
+        await checked("this")
+        that = await checked("that")
+        await _ends(venue, connector.cancel("this"), "DELETE")
+        that["orderStatus"] = "Filled"  # the latest answer counts
+        for call in (connector.check_cancel, connector.cancel):
+            await _ends(venue, call("that"), "GET", code="ORDER_UNKNOWN")
+
+        row = await checked("before")
+        venue.mock._next_order = row["id"]  # DNSE gives the number again
+        await connector.submit(order("after"))
+        await _ends(venue, connector.cancel("before"), code="ORDER_UNKNOWN")
+
+        for name in ("never", "1001", "dnse-1001"):
+            for call in (connector.check_cancel, connector.cancel):
+                await _ends(venue, call(name), code="ORDER_UNKNOWN")
+
+        await checked("key")  # a check for the account of another key
+        key, connector._key = connector._key, "another key"
+        await _ends(venue, connector.cancel("key"), "GET", code="CONNECTOR_AUTH_FAILED")
+        connector._key = key
+        await _ends(venue, connector.cancel("key"), "GET", "DELETE")
+
+        # Orders of another process: the check was about the number and the content of that moment.
+        number, following = [str((await checked(name))["id"]) for name in ("p-1", "p-2")]
+        dearer = replace(order("x"), limit_price=Decimal(25100))
+        for name, then, code, methods in (
+            ("moved", (following, order("x")), "ok", ("GET", "DELETE")),
+            ("changed", (number, dearer), "ORDER_UNKNOWN", ("GET",)),
+        ):
+            connector.remember_orders({name: (number, order("x"))})
+            await _ends(venue, connector.check_cancel(name), "GET")
+            connector.remember_orders({name: then})
+            await _ends(venue, connector.cancel(name), *methods, code=code)
+
+        await checked("late")
+        connector._session.expires_at = clocks.wall()
+        await _ends(venue, connector.cancel("late"), code="CONNECTOR_AUTH_REQUIRED")
+
+    venue = Venue(Side.SANDBOX)
+    clocks = HandClocks(monkeypatch, venue)
+    run(work())
+
+
+class NextCore:
+    """vth's connector service as it calls a connector that has both checks (FINAL-7201): the check while
+    only ``GET`` may leave, then the line in the journal, then the order or the cancel. A dry run ends
+    after the check."""
+
+    def __init__(self, venue: Venue, connector: Any) -> None:
+        self.venue, self.connector = venue, connector
+        self.journal: list[str] = []
+
+    async def _check(self, call: Awaitable[Any]) -> None:
+        before = len(self.venue.requests)
+        try:
+            assert await call is None
+        finally:
+            assert {request.method for request in self.venue.requests[before:]} <= {"GET"}
+
+    async def submit(self, request: OrderRequest, *, dry_run: bool = False) -> None:
+        await self._check(self.connector.check_order(request))
+        if not dry_run:
+            self.journal.append(request.client_order_id)
+            await self.connector.submit(request)
+
+    async def cancel(self, client_order_id: str) -> None:
+        await self._check(self.connector.check_cancel(client_order_id))
+        self.journal.append(f"cancel {client_order_id}")
+        await self.connector.cancel(client_order_id)
+
+
+def test_a_caller_that_checks_first_stores_no_refused_order() -> None:
+    """The plugin with ``NextCore``: a refused order or cancel is in no journal, a dry run sends nothing,
+    and an order and a cancel are each one write after their reads."""
+    rng = random.Random(SEED)
+
+    async def work() -> None:
+        core = NextCore(venue, await venue.signed_in())
+        for name, (change, _) in WRONG.items():
+            for dry_run in (True, False):
+                refused = core.submit(change(rng, order(name)), dry_run=dry_run)
+                assert await outcome(refused) == "ORDER_CONSTRAINT", name
+        assert await outcome(core.cancel("lot")) == "ORDER_UNKNOWN"
+        assert core.journal == [] and venue.writes("POST") == []
+        await core.submit(ORDER, dry_run=True)
+        assert core.journal == [] and venue.writes("POST") == []
+        await _ends(venue, core.submit(ORDER), *AGAIN, "POST")
+        await _ends(venue, core.cancel("c-1"), "GET", "DELETE")
+        await core.submit(order("c-2"))
+        venue.mock.fill("1002")
+        await _ends(venue, core.cancel("c-2"), "GET", code="ORDER_UNKNOWN")
+        assert core.journal == ["c-1", "cancel c-1", "c-2"]
+
+    venue = Venue(Side.SANDBOX)
+    Market(venue)
     run(work())

@@ -17,6 +17,9 @@ package version follows Semantic Versioning.
   number, symbol, side, quantity and price. Else the read is `VENUE_UNAVAILABLE`, nothing is stored and the
   cursor stays. A creation time that differs is logged.
 - A DNSE order without a known answer is looked for from its send to 5 minutes after it, on DNSE's clock.
+- DNSE says before anything is sent whether it would refuse an order or a cancel (`check_order` and
+  `check_cancel`), with `GET` requests only. A vth that asks does not store a refused one as sent, and its
+  dry run says the refusal. An order and a cancel leave only after their own check, at most 60 seconds old.
 - Every request of the five connectors is the same as in 0.2.2.
 
 ## 0.2.2

@@ -1,5 +1,5 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R3 on this package's connector
-(`_kit/rules.py`)."""
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R9 on this package's
+connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
 
@@ -18,14 +18,22 @@ from vector_trading.connectors.models import Environment
 from _kit.rules import (
     Rules,
     SecondRead,
+    a_caller_that_checks_first_stores_no_refused_order,
+    a_cancel_follows_its_check,
+    a_cancel_leaves_after_its_own_check_only,
+    a_check_changes_no_request,
     a_live_time_never_stops_a_read,
     an_answer_that_is_no_order_does_not_fit,
     an_order_is_looked_for_5_minutes,
+    an_order_leaves_after_its_own_check_only,
     each_field_alone_stops_the_read,
+    every_refusal_comes_at_the_check,
     now_holds,
     one_line_for_one_read,
     only_the_order_that_was_sent,
     reads_describe_the_same_order,
+    submit_uses_only_its_own_check,
+    the_check_refuses_what_submit_refuses,
     the_time_decides_only_where_it_was_checked,
     through_the_service_a_read_that_does_not_fit_stores_nothing,
     through_the_service_an_order_is_looked_for_5_minutes,
@@ -195,6 +203,69 @@ def test_dno_r2_one_line_of_six_fields_for_one_read(
 def test_find_order_has_an_upper_time_limit() -> None:
     async def work() -> None:
         await an_order_is_looked_for_5_minutes(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
+
+
+# ---------------------------------------------------------------- DNO-R7 to DNO-R9
+
+
+def test_the_check_refuses_what_submit_refuses() -> None:
+    async def work() -> None:
+        await the_check_refuses_what_submit_refuses(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
+
+
+def test_dno_r7_every_refusal_of_submit_comes_at_the_check() -> None:
+    async def work() -> None:
+        await every_refusal_comes_at_the_check(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
+
+
+def test_submit_uses_only_its_own_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await submit_uses_only_its_own_check(DESKS["dnse"], await _signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r8_an_order_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await an_order_leaves_after_its_own_check_only(
+            DESKS["dnse"], await _signed_in(), base, monkeypatch
+        )
+
+    asyncio.run(work())
+
+
+def test_dno_r8_a_check_changes_no_request() -> None:
+    async def work() -> None:
+        await a_check_changes_no_request(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
+
+
+def test_a_cancel_follows_its_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_cancel_follows_its_check(DESKS["dnse"], await _signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r9_a_cancel_leaves_after_its_own_check_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_cancel_leaves_after_its_own_check_only(
+            DESKS["dnse"], await _signed_in(), base, monkeypatch
+        )
+
+    asyncio.run(work())
+
+
+def test_a_caller_that_checks_first_stores_no_refused_order() -> None:
+    async def work() -> None:
+        await a_caller_that_checks_first_stores_no_refused_order(DESKS["dnse"], await _signed_in())
 
     asyncio.run(work())
 
