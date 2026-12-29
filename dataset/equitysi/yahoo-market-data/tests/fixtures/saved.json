@@ -1,0 +1,170 @@
+{
+  "about": "Made-up answers of the vendor, and what the core's class YahooSource made of them at core_commit (EquitySI/vth). No number here is a real price.",
+  "core_commit": "ed6181928c4a410e2a471f0739537b333a7eca36",
+  "answers": [
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&period1=1794441600&period2=1794960000&events=div%2Csplits",
+      "json": {
+        "chart": {
+          "result": [
+            {
+              "meta": {"gmtoffset": -18000},
+              "timestamp": [1794493800, 1794580200, 1794839400, 1794925800],
+              "indicators": {
+                "quote": [
+                  {
+                    "open": [100.5, 101.25, null, 102],
+                    "high": [102, 103, null, 104.5],
+                    "low": [99.75, 101, null, 101.5],
+                    "close": [101.25, 102.5, null, 104],
+                    "volume": [5000, 6000, null, 7000]
+                  }
+                ]
+              }
+            }
+          ],
+          "error": null
+        }
+      }
+    },
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/^N225?interval=1d&period1=1794441600&period2=1794960000&events=div%2Csplits",
+      "json": {
+        "chart": {
+          "result": [
+            {
+              "meta": {"gmtoffset": 32400},
+              "timestamp": [1794441600, 1794528000],
+              "indicators": {
+                "quote": [
+                  {
+                    "open": [500, 505],
+                    "high": [510, 515],
+                    "low": [495, 500],
+                    "close": [505, 512],
+                    "volume": [0, null]
+                  }
+                ]
+              }
+            }
+          ],
+          "error": null
+        }
+      }
+    },
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1m&period1=1794839400&period2=1794839580&events=div%2Csplits",
+      "json": {
+        "chart": {
+          "result": [
+            {
+              "meta": {"gmtoffset": -18000},
+              "timestamp": [1794839400, 1794839460, 1794839520],
+              "indicators": {
+                "quote": [
+                  {
+                    "open": [101, 101.2, 101.3],
+                    "high": [101.5, null, 101.75],
+                    "low": [100.5, 101, 101.25],
+                    "close": [101.2, 101.3, 101.6],
+                    "volume": [10, 20, 30]
+                  }
+                ]
+              }
+            }
+          ],
+          "error": null
+        }
+      }
+    },
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NOPE?interval=1d&period1=1794441600&period2=1794960000&events=div%2Csplits",
+      "json": {"chart": {"result": null, "error": {"code": "Not Found"}}}
+    },
+    {
+      "url": "https://query2.finance.yahoo.com/v1/finance/search?q=apple&quotesCount=25&newsCount=0",
+      "json": {
+        "quotes": [
+          {
+            "symbol": "AAPL",
+            "shortname": "Apple Inc.",
+            "exchDisp": "NASDAQ",
+            "quoteType": "EQUITY"
+          },
+          {"symbol": "APC.F", "longname": "Apple Inc. in Frankfurt", "exchange": "FRA"},
+          {"shortname": "no symbol"}
+        ],
+        "news": []
+      }
+    }
+  ],
+  "bars": [
+    {
+      "market": "global",
+      "symbol": "AAPL",
+      "interval": "1d",
+      "start": "2026-11-12T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-13T00:00:00Z", 100.5, 102.0, 99.75, 101.25, 5000.0],
+        ["2026-11-14T00:00:00Z", 101.25, 103.0, 101.0, 102.5, 6000.0],
+        ["2026-11-18T00:00:00Z", 102.0, 104.5, 101.5, 104.0, 7000.0]
+      ]
+    },
+    {
+      "market": "global",
+      "symbol": "^N225",
+      "interval": "1d",
+      "start": "2026-11-12T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": [
+        ["2026-11-13T00:00:00Z", 500.0, 510.0, 495.0, 505.0, 0.0],
+        ["2026-11-14T00:00:00Z", 505.0, 515.0, 500.0, 512.0, 0.0]
+      ]
+    },
+    {
+      "market": "global",
+      "symbol": "AAPL",
+      "interval": "1m",
+      "start": "2026-11-16T14:30:00Z",
+      "end": "2026-11-16T14:33:00Z",
+      "bars": [
+        ["2026-11-16T14:31:00Z", 101.0, 101.5, 100.5, 101.2, 10.0],
+        ["2026-11-16T14:33:00Z", 101.3, 101.75, 101.25, 101.6, 30.0]
+      ]
+    },
+    {
+      "market": "global",
+      "symbol": "NOPE",
+      "interval": "1d",
+      "start": "2026-11-12T00:00:00Z",
+      "end": "2026-11-18T00:00:00Z",
+      "bars": []
+    }
+  ],
+  "symbols": [
+    {
+      "market": "global",
+      "group": null,
+      "query": "apple",
+      "symbols": [
+        {
+          "symbol": "AAPL",
+          "name": "Apple Inc.",
+          "exchange": "NASDAQ",
+          "kind": "equity",
+          "tradable": true
+        },
+        {
+          "symbol": "APC.F",
+          "name": "Apple Inc. in Frankfurt",
+          "exchange": "FRA",
+          "kind": "stock",
+          "tradable": true
+        }
+      ]
+    },
+    {"market": "global", "group": null, "query": null, "symbols": []}
+  ],
+  "rankings": [{"market": "global", "ranked": []}]
+}
