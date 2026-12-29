@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from email.utils import format_datetime, parsedate_to_datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, ClassVar, cast
 from urllib.parse import parse_qsl
@@ -105,7 +106,16 @@ VENUE_STATUSES: dict[str, OrderStatus] = {
 
 def fixture(name: str) -> dict[str, Any]:
     """Load ``fixtures/<name>.json`` (a sanitized request/response pair)."""
-    return cast("dict[str, Any]", json.loads((FIXTURES / f"{name}.json").read_text("utf-8")))
+    return cast("dict[str, Any]", json.loads(_text(name)))
+
+
+@lru_cache
+def _text(name: str) -> str:
+    return (FIXTURES / f"{name}.json").read_text("utf-8")
+
+
+def _iso(moment: datetime) -> str:
+    return moment.isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def _signature_fields(header: str | None) -> dict[str, str] | None:
@@ -162,7 +172,8 @@ class DnseMock:
 
     By default it answers like the pinned document. ``as_seen=True`` makes it answer as DNSE's
     sandbox did in the live test: 404 for ``/market/instruments``, ``/price/...`` and
-    ``/executions``, and the holdings its own fills made, listed under ``deals``.
+    ``/executions``, the holdings its own fills made, listed under ``deals``, and an order list that
+    names no number of pages.
     """
 
     def __init__(
@@ -190,6 +201,10 @@ class DnseMock:
         self._next_order = 1001
         self._sequence = 0
         self._connector: DnseBase | None = None
+        #: What the order list says about its length, on every page.
+        self.counts: tuple[str, ...] = () if as_seen else ("totalPages", "totalRecords")
+        #: Shares of an order that its executions and its detail do not show yet, by its number.
+        self.late: dict[str, int] = {}
 
     # ------------------------------------------------------------------ ContractTransport surface
 
@@ -273,6 +288,33 @@ class DnseMock:
             modifiedDate=at,
         )
         self._executions.setdefault(str(venue_order_id), []).append(report)
+
+    def past_order(self, at: datetime, *parts: int, **fields: Any) -> str:
+        """An order whose last change was at ``at``, which may be days ago; its number.
+
+        It is BUY ACB at 25,000 and filled in ``parts``, a second apart and the last one at ``at``.
+        ``fields`` replace those of its row: a cancelled one names its ``quantity`` and its state.
+        """
+        number, done = self._next_order, sum(parts)
+        self._next_order += 1
+        reports = self._executions[str(number)] = []
+        for index, part in enumerate(parts, 1):
+            stamp = _iso(at - timedelta(seconds=len(parts) - index))
+            report = dict(fixture("execution")["response"]["body"]["reports"][0])
+            report.update(
+                lastQuantity=part, fillQuantity=sum(parts[:index]), lastPrice=25000,
+                averagePrice=25000, createdDate=stamp, modifiedDate=stamp,
+            )  # fmt: skip
+            reports.append(report)
+        row = dict(fixture("order")["detail"])
+        row.update(
+            id=number, side="NB", symbol="ACB", price=25000, quantity=done, fillQuantity=done,
+            averagePrice=25000 if done else 0, orderStatus="Filled", leaveQuantity=0,
+            transDate=at.date().isoformat(), createdDate=_iso(at - timedelta(minutes=1)),
+            modifiedDate=_iso(at),
+        )  # fmt: skip
+        self._orders[str(number)] = {**row, **fields}
+        return str(number)
 
     def order(self, venue_order_id: str) -> dict[str, Any]:
         """The current venue row of one order (a copy)."""
@@ -409,8 +451,7 @@ class DnseMock:
         )
 
     def _stamp(self, offset_us: int = 0) -> str:
-        moment = self.clock() + timedelta(microseconds=offset_us)
-        return moment.isoformat(timespec="microseconds").replace("+00:00", "Z")
+        return _iso(self.clock() + timedelta(microseconds=offset_us))
 
     def _venue_id(self, client_order_id: str) -> str:
         if self._connector is not None:
@@ -571,21 +612,21 @@ class DnseMock:
         return self._reply(200, self._created_body(row))
 
     def _order_book_reply(self, params: dict[str, str]) -> httpx.Response:
-        size = int(params.get("pageSize", "100"))
+        size, page = int(params.get("pageSize", "100")), int(params.get("pageIndex", "0"))
         rows = [
             row
             for row in self._orders.values()
             if row.get("marketType") == "STOCK" and row.get("orderCategory") == "NORMAL"
         ]
         rows.sort(key=lambda row: int(row["id"]))
+        counts = {"totalPages": max(1, -(-len(rows) // size)), "totalRecords": len(rows)}
         return self._reply(
             200,
             {
-                "orders": rows,
-                "pageIndex": int(params.get("pageIndex", "0")),
+                "orders": rows[page * size : (page + 1) * size],
+                "pageIndex": page,
                 "pageSize": size,
-                "totalPages": 1,
-                "totalRecords": len(rows),
+                **{name: counts[name] for name in self.counts},
             },
         )
 
@@ -593,6 +634,10 @@ class DnseMock:
         row = self._orders.get(order_id)
         if row is None:
             return self._error("not_found")
+        late = self.late.get(order_id, 0)
+        if late:  # it is behind the list: fewer shares, and not yet cancelled or expired
+            status = "Filled" if row["orderStatus"] == "Filled" else "PartiallyFilled"
+            row = {**row, "fillQuantity": row["fillQuantity"] - late, "orderStatus": status}
         return self._reply(200, row)
 
     def _cancel_order(self, order_id: str) -> httpx.Response:
@@ -612,6 +657,7 @@ class DnseMock:
         row = self._orders.get(order_id)
         if row is None:
             return self._error("not_found")
+        late = self.late.get(order_id, 0)
         body = dict(fixture("execution")["response"]["body"])
         body.update(
             id=int(row["id"]),
@@ -620,7 +666,11 @@ class DnseMock:
             price=row["price"],
             quantity=row["quantity"],
             createdDate=row["createdDate"],
-            reports=list(self._executions.get(order_id, [])),
+            reports=[
+                report
+                for report in self._executions.get(order_id, [])
+                if not late or report["fillQuantity"] <= row["fillQuantity"] - late
+            ],
         )
         return self._reply(200, body)
 

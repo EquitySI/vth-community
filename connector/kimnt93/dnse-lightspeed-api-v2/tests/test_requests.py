@@ -29,7 +29,7 @@ from vector_trading.connectors.errors import (
 from vector_trading.connectors.models import Environment
 from venue import CLASSES, CODE, FIELDS, LIVE, ORDER, SANDBOX, Venue, error, order, sign_in
 
-from vth.community_kimnt93.dnse_lightspeed_api_v2._dnse import testing
+from vth.community_kimnt93.dnse_lightspeed_api_v2._dnse import base, testing
 from vth.community_kimnt93.dnse_lightspeed_api_v2.reads import ENDPOINTS, Endpoint, Side
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -172,6 +172,34 @@ def test_a_check_sends_get_only_and_changes_no_request(monkeypatch: pytest.Monke
         return [(r.method, str(r.url), r.headers.raw, r.content) for r in venue.requests]
 
     assert asyncio.run(work(True)) == asyncio.run(work(False))
+
+
+@BOTH
+def test_a_read_that_leaves_orders_out_sends_only_requests_of_a_full_read(
+    side: Side, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second read of the fills sends the first request of the first one, the order list, byte by
+    byte, and nothing else. No request is new."""
+    monkeypatch.setattr(base.settled, "KEPT", base.settled.Kept())
+    monkeypatch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=1, version=4))
+
+    async def work() -> list[list[tuple[Any, ...]]]:
+        connector = await venue.signed_in()
+        for hours in (3, 2, 1):
+            venue.mock.past_order(venue.mock.clock() - timedelta(hours=hours), 100)
+        reads = []
+        for _ in range(2):
+            venue.requests.clear()
+            assert len((await connector.fills_since(None)).fills) == 3
+            assert venue.rows() <= {row for row in ENDPOINTS if side in row.side}
+            reads.append([(r.method, str(r.url), r.headers.raw, r.content) for r in venue.requests])
+        return reads
+
+    venue = Venue(side)
+    first, second = asyncio.run(work())
+    assert len(first) == (4 if side is Side.LIVE else 7)
+    assert second == first[:1]
+    assert "/orders?" in second[0][1]
 
 
 def _refuses(side: Side, method: str, path: str, *, trading: bool) -> None:

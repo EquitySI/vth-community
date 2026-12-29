@@ -20,6 +20,11 @@ package version follows Semantic Versioning.
 - DNSE says before anything is sent whether it would refuse an order or a cancel (`check_order` and
   `check_cancel`), with `GET` requests only. A vth that asks does not store a refused one as sent, and its
   dry run says the refusal. An order and a cancel leave only after their own check, at most 60 seconds old.
+- A read of DNSE's fills asks only for the orders that can have a new one. The fills of an order that is
+  final, add up and did not change for 2 minutes stay in memory while its line of the order list stays the
+  same. The fills that are returned are the same.
+- DNSE's order list is read to its end, or the read is `VENUE_UNAVAILABLE`, also when DNSE names no number of
+  pages.
 - Every request of the five connectors is the same as in 0.2.2.
 
 ## 0.2.2

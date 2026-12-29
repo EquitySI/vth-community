@@ -227,6 +227,43 @@ a sandbox lists none, its detail.
   field.
 - The field `metadata` of an answer is never logged or stored.
 
+## Which orders a read of the fills asks for
+
+`fills_since` reads the order list every time and asks DNSE for the fills of the orders that can have a new
+one. In doubt an order is asked again. The page is the one of a read that asks for every order (DNO-R10).
+
+- **A settled order** (DNO-R11, `settled.py`). All of this holds: its state in the list is final (filled,
+  cancelled, rejected or expired); the fills that were read add up to its `fillQuantity`, and a filled order has
+  `fillQuantity` equal to `quantity`; both reads describe the same order (DNO-R1); its `modifiedDate` is at
+  least 2 minutes old, `GRACE`, on DNSE's clock at that read. Exactly 2 minutes is old enough. DNSE's clock is
+  the `Date` header of its answers: without one, or more than 5 minutes from this machine's clock, no order is
+  settled. An order whose two creation times differ (DNO-R2), or with a fill that has no price, is not settled
+  either.
+- **What is kept**: the fills as they were read, under DNSE's name, and the line of the list: number,
+  `createdDate`, `modifiedDate`, state, side, symbol, quantity, price, `fillQuantity` and `averagePrice` when
+  there is one. No fill is made from the list alone, and the name of a fill is worked out at each read.
+- **The list decides.** A settled order whose line is the same, letter by letter, is answered from memory with
+  no request. When a kept field differs, or the order is not in the list any more, what was kept is dropped.
+- **Asked at every read**: a final order whose fills are short, one inside the 2 minutes, an open order with a
+  filled quantity and an order in an unknown state.
+- **With a cursor**, also in a new process, a final order whose `modifiedDate` is at least 2 minutes before the
+  time in the cursor is not asked: each of its fills is at or before that time, and the cursor leaves it out.
+  One that was kept and whose line changed is asked all the same.
+- **Assumed, not documented**: DNSE gives no execution a later time than the `modifiedDate` of its order. The
+  grace time covers 2 minutes of it. And what DNSE says about the fills of a settled order changes only
+  together with its line of the list.
+- **Where it is kept**: in memory only, one for the process, for each environment, digest of the API key and
+  account number, and shared by every connector of the package, because the web makes a new connector for each
+  command. There is no file and no log line. Reads of several tasks and threads may overlap: each
+  gets only orders whose line is the one in its own list. It
+  holds at most the orders of the lists that were read last, of at most 64 accounts; the account that was
+  read the longest ago goes first.
+- **The list is read to its end, or the read fails** (DNO-R13), for the open orders, the fills and the search of
+  an order. DNSE's sandbox names no number of pages: a full page (100 orders) is then followed by the next one,
+  until a page is not full. A page that repeats an order already read, more than 100 pages, a page that is no
+  list of orders and a `totalRecords` above the orders that were read are `VENUE_UNAVAILABLE`. An order is
+  its number with its `createdDate`, because DNSE may give a number again on another day.
+
 ## The check before an order and a cancel
 
 `check_order(order)` and `check_cancel(client_order_id)` say whether the connector would send, before anything
@@ -452,6 +489,11 @@ numbers are the ones to count on.
   DNSE does not know. An account whose `api_version` option is wrong can therefore read as a used-up
   quota: check that option when a new key says so on its first request. A 401 with this code stays a
   refused key.
+- **A read of the fills** makes one request for each page of the order list and one or, where the sandbox lists
+  no executions, two for each order that can have a new fill (DNO-R12, "Which orders a read of the fills asks
+  for"). 24 orders that finished 10 minutes apart: at most 50 requests, then at most 2 for the next read in the
+  same process, and at most 4 in a new process that has the last cursor. A new process without a cursor asks for
+  every order once.
 - The connector does not count its requests and has no rate limiter of its own.
 
 ## Permission requirements

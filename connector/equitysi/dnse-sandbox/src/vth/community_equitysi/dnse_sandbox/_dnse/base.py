@@ -79,7 +79,7 @@ from vector_trading.connectors.models import (
 from vector_trading.connectors.reconcile_text import RECONCILE_WITH
 from vector_trading.connectors.venues import VenueBase
 
-from . import wire
+from . import settled, wire
 from .wire import (
     ALGORITHM,
     DATE_HEADER,
@@ -184,7 +184,7 @@ CHALLENGE_TTL = timedelta(minutes=2)
 FILLS_PAGE_SIZE = 50
 _ORDERS_PAGE_SIZE = 100
 _INSTRUMENTS_PAGE_SIZE = 100
-#: More orders of one day than this are not read: the answer is taken for a damaged one.
+#: An order list of more pages than this is not read: the answer is taken for a damaged one.
 _MAX_BOOK_PAGES = 100
 #: DNSE's day, whose orders its order book lists.
 _VENUE_ZONE = timezone(timedelta(hours=7))
@@ -1198,12 +1198,14 @@ class DnseBase(VenueBase):
         logger.info("dnse account %s: cancel sent for %s", self.config.account, client_order_id)
 
     async def _order_book(self, *, whole: bool = False) -> list[dict[str, Any]]:
-        """Today's NORMAL STOCK orders. With ``whole`` a page that cannot be read, a missing one
-        and a changing list are errors, so that an order which is not listed is not there."""
+        """The NORMAL STOCK orders that DNSE lists, to the end of the list, or an error (DNO-R13). With
+        ``whole`` a list that is not there and any other count of the orders are errors too, so that an
+        order which is not listed is not there."""
         account_no = await self._account_no_or_fetch()
         rows: list[dict[str, Any]] = []
-        page = 0
-        while True:
+        seen: set[settled.Order] = set()
+        page, more = 0, True
+        while more:
             payload = await self._call(
                 "GET",
                 f"/accounts/{account_no}/orders",
@@ -1214,14 +1216,13 @@ class DnseBase(VenueBase):
                     "pageSize": _ORDERS_PAGE_SIZE,
                 },
             )
-            if whole:
-                _require_whole(payload, page, len(rows))
-            listed = payload.get("orders") if isinstance(payload, dict) else None
-            rows.extend(row for row in listed or [] if isinstance(row, dict))
-            pages = int(payload.get("totalPages", 1)) if isinstance(payload, dict) else 1
+            listed, more = _book_page(payload, page, len(rows), whole=whole)
+            rows.extend(listed)
+            seen.update(settled.order_of(row) for row in listed)
+            if len(seen) != len(rows):
+                raise VenueUnavailable("DNSE's order book changed while it was read. Retry later.")
             page += 1
-            if not listed or page >= pages:
-                return rows
+        return rows
 
     async def find_order(self, order: OrderRequest, sent_at: datetime) -> OrderState | None:
         """The order in today's order book, found by its content; ``None`` when it is not there.
@@ -1337,11 +1338,12 @@ class DnseBase(VenueBase):
         return sorted(open_states, key=lambda state: (state.updated_at, state.venue_order_id or ""))
 
     async def fills_since(self, cursor: str | None) -> FillsPage:
-        """Fills of today's orders strictly after ``cursor`` (``dnse1|<at>|<fill id>``).
+        """Fills of the listed orders strictly after ``cursor`` (``dnse1|<at>|<fill id>``).
 
-        A sandbox that lists no executions of an order gives its one fill from the order detail,
-        once the order is final (``wire.order_fill``). When the order book and that second answer do
-        not describe the same order there is no page, and the cursor stays (DNO-R1).
+        Only an order that can have a new fill is asked for (``_fills_of_the_book``). A sandbox that
+        lists no executions of an order gives its one fill from the order detail, once the order is
+        final (``wire.order_fill``). When the order book and that second answer do not describe the
+        same order there is no page, and the cursor stays (DNO-R1).
         """
         self._require_session()
         after: tuple[str, str] | None = None
@@ -1349,7 +1351,7 @@ class DnseBase(VenueBase):
             after = parse_cursor(cursor)
         differing: list[tuple[timedelta, str, str]] = []
         try:
-            fills = await self._fills_of_today(differing)
+            fills = await self._fills_of_the_book(after, differing)
         finally:
             self._log_created_dates(differing)
         ordered = sorted(fills, key=wire.fill_key)
@@ -1360,31 +1362,69 @@ class DnseBase(VenueBase):
             return FillsPage((), cursor)
         return FillsPage(tuple(page), fills_cursor(page[-1]))
 
-    async def _fills_of_today(self, differing: list[tuple[timedelta, str, str]]) -> list[Fill]:
-        """The fills of every order in the book; ``differing`` takes what ``_same_order`` found."""
-        account_no = await self._account_no_or_fetch()
+    async def _fills_of_the_book(
+        self, after: tuple[str, str] | None, differing: list[tuple[timedelta, str, str]]
+    ) -> list[Fill]:
+        """The fills of the orders in the book; ``differing`` takes what ``_same_order`` found.
+
+        A settled order whose line of the book did not change is answered from memory. With a cursor a
+        final order that did not change since 2 minutes before it is left out: each of its fills is
+        older than the cursor. Every other order is asked for, one whose line changed too (DNO-R10).
+        """
+        number = await self._account_no_or_fetch()
+        account = settled.Account(self.config.environment, self._key_mark(), number)
+        cursor_at = None if after is None else settled.moment(after[0])
+        rows = await self._order_book()
+        kept, dropped = settled.KEPT.compare(account, rows)
         fills: list[Fill] = []
-        for row in await self._order_book():
+        for row in rows:
             if wire.dec(row.get("fillQuantity", 0), "fillQuantity") <= 0:
                 continue
-            venue_order_id = str(row.get("id"))
-            client_order_id = self._row_client_id(row)
-            try:
-                payload = await self._call(
-                    "GET",
-                    f"/accounts/{account_no}/executions/{venue_order_id}",
-                    params={"marketType": "STOCK", "orderCategory": "NORMAL"},
-                    missing_on_sandbox=True,
-                )
-            except _NotOnSandbox:
-                detail = await self._order(account_no, venue_order_id)
-                differing.extend(self._same_order(row, detail, "detail"))
-                fill = self._order_fill(detail, venue_order_id, client_order_id)
-                fills.extend([] if fill is None else [fill])
+            order = settled.order_of(row)
+            if order in kept:
+                read: tuple[Fill, ...] = kept[order]
+            elif settled.is_old(row, cursor_at) and order[0] not in dropped:
                 continue
-            differing.extend(self._same_order(row, payload, "executions"))
-            fills.extend(wire.parse_fills(payload, client_order_id))
+            else:
+                read = await self._fills_of(account, row, differing)
+            name = self._row_client_id(row)  # worked out at each read, never kept
+            fills.extend(replace(fill, client_order_id=name) for fill in read)
         return fills
+
+    async def _fills_of(
+        self,
+        account: settled.Account,
+        row: dict[str, Any],
+        differing: list[tuple[timedelta, str, str]],
+    ) -> tuple[Fill, ...]:
+        """Ask DNSE for the fills of one order of the book, under DNSE's own name; keep them when the
+        order is settled (DNO-R11)."""
+        venue_order_id, asked = str(row.get("id")), self.now()
+        name = f"dnse-{venue_order_id}"
+        try:
+            payload = await self._call(
+                "GET",
+                f"/accounts/{account.number}/executions/{venue_order_id}",
+                params={"marketType": "STOCK", "orderCategory": "NORMAL"},
+                missing_on_sandbox=True,
+            )
+        except _NotOnSandbox:
+            detail = await self._order(account.number, venue_order_id)
+            different = self._same_order(row, detail, "detail")
+            fill = self._order_fill(detail, venue_order_id, name)
+            fills: tuple[Fill, ...] = () if fill is None else (fill,)
+        else:
+            different = self._same_order(row, payload, "executions")
+            fills = tuple(wire.parse_fills(payload, name))
+        differing.extend(different)
+        if not different and settled.is_settled(row, fills, self._at_dnse(asked)):
+            settled.KEPT.keep(account, row, fills)
+        return fills
+
+    def _at_dnse(self, moment: datetime) -> datetime | None:
+        """``moment`` on DNSE's clock; ``None`` without a measured difference of the two clocks."""
+        skew = self._last_skew
+        return None if skew is None or abs(skew) > _MAX_SKEW else moment + skew
 
     def _same_order(
         self, row: dict[str, Any], answer: Any, read: str
@@ -1590,23 +1630,35 @@ def _unreadable_book() -> VenueUnavailable:
     return VenueUnavailable("DNSE's order book cannot be read. Retry later.")
 
 
-def _require_whole(payload: Any, page: int, before: int) -> None:
-    """Refuse a page of the order book after which an order could be missing.
+def _book_page(
+    payload: Any, page: int, before: int, *, whole: bool
+) -> tuple[list[dict[str, Any]], bool]:
+    """The orders of one page of the order book, and whether another page follows.
 
-    ``before`` counts the orders of the earlier pages. DNSE says how many pages and orders there
-    are; without the number of pages a full page may have a next one.
+    ``before`` counts the orders of the earlier pages. DNSE may say how many pages there are; when it
+    does not, a full page is followed by the next one. A page after which an order could be missing is
+    an error. ``null`` is a list without orders, but not with ``whole``.
     """
-    listed = payload.get("orders") if isinstance(payload, dict) else None
+    if not isinstance(payload, dict) or "orders" not in payload:
+        raise _unreadable_book()
+    listed = payload["orders"]
+    if listed is None and not whole:
+        listed = []
     if not isinstance(listed, list) or not all(isinstance(row, dict) for row in listed):
         raise _unreadable_book()
-    pages = payload.get("totalPages", 1 if len(listed) < _ORDERS_PAGE_SIZE else None)
-    if type(pages) is not int or not 0 <= pages <= _MAX_BOOK_PAGES:
+    count, pages = before + len(listed), payload.get("totalPages")
+    if pages is not None and (type(pages) is not int or not 0 <= pages <= _MAX_BOOK_PAGES):
         raise _unreadable_book()
-    if page + 1 < pages:
+    if listed and page >= (pages or _MAX_BOOK_PAGES):
+        raise _unreadable_book()
+    more = page + 1 < pages if pages else len(listed) >= _ORDERS_PAGE_SIZE
+    total = payload.get("totalRecords", count)
+    if more:
         if not listed:
             raise _unreadable_book()
-    elif payload.get("totalRecords", before + len(listed)) != before + len(listed):
+    elif total != count if whole else type(total) is int and total > count:
         raise _unreadable_book()
+    return listed, more
 
 
 def _is_stock(symbol: str) -> bool:
