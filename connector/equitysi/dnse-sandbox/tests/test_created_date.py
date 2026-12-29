@@ -185,6 +185,7 @@ class Recorded:
 
     def __init__(self) -> None:
         self.mock = stand_in(DESKS["dnse"], testing, Environment.SANDBOX)
+        self.mock.as_seen = True  # the list and the detail in the shape that the sandbox sent
         self.second = SecondRead(self.mock, listed=False)
         self.tape: list[tuple[str, str]] = []
         self.number = self.order()

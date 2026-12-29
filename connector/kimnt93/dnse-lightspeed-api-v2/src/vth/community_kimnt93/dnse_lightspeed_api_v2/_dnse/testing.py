@@ -8,7 +8,9 @@ vendor SDK builds them, requires ``trading-token`` on order writes and keeps jus
 execution state to behave like the venue. It never opens a socket.
 
 The recorded 200/400/500 shapes come from the pinned ``dnse-openapi-2026-09-15.yaml`` examples;
-identities, account numbers and the trading token were replaced with obvious placeholders.
+identities, account numbers and the trading token were replaced with obvious placeholders. The files
+``fixtures/seen_*.json`` have the shapes in which DNSE's sandbox answers, with made-up values
+(NOTES.md, "What the sandbox answers"); ``DnseMock(as_seen=True)`` answers in them.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import json
 import random
 import re
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from email.utils import format_datetime, parsedate_to_datetime
@@ -72,6 +74,8 @@ __all__ = [
     "fixture",
     "nothing_is_passed",
     "the_account_command_names_a_missing_field",
+    "the_sandbox_answers_in_its_real_shape",
+    "the_sandbox_through_the_service",
     "the_three_orders",
     "through_the_service_without_an_answer",
 ]
@@ -121,6 +125,56 @@ def _text(name: str) -> str:
 
 def _iso(moment: datetime) -> str:
     return moment.isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def _in_utc(value: Any) -> datetime | None:
+    """The time in UTC; ``None`` for what is no time, or one that UTC has no date for."""
+    at = _moment(value)
+    try:
+        return None if at is None else at.astimezone(UTC)
+    except OverflowError:
+        return None
+
+
+def _seen_time(value: Any, decimals: int) -> Any:
+    """A time as the sandbox writes it, with 3 or 9 decimals; what is no time stays as it is."""
+    at = _in_utc(value)
+    if at is None:
+        return value
+    fraction = f"{at.microsecond:06d}000"[:decimals]
+    return f"{at:%Y-%m-%dT%H:%M:%S}.{fraction}Z"
+
+
+def _seen_fields(row: dict[str, Any], like: dict[str, Any], decimals: int) -> dict[str, Any]:
+    """The fields of the recorded order ``like``, with the values of ``row``."""
+    shown = {name: row[name] for name in like if name in row}
+    for name in ("createdDate", "modifiedDate"):
+        if name in shown:
+            shown[name] = _seen_time(shown[name], decimals)
+    return shown
+
+
+def _seen_order(row: dict[str, Any]) -> dict[str, Any]:
+    """A row of the sandbox's order list, which is its order detail too: 16 fields, without the price
+    and the fee of a fill. ``transDate`` is the UTC day on which DNSE took the order."""
+    shown = _seen_fields(row, fixture("seen_order_detail")["response"]["body"], 3)
+    created = _in_utc(row.get("createdDate"))
+    if created is not None:
+        shown["transDate"] = f"{created:%Y-%m-%d}T00:00:00.000Z"
+    return shown
+
+
+def _seen_holding(like: dict[str, Any], order: dict[str, Any]) -> dict[str, Any]:
+    """The holding that the fill of ``order`` made, at the price of the fill."""
+    price, shares = order["averagePrice"] or order["price"], order["fillQuantity"]
+    return {
+        **like,
+        "id": order["id"],
+        "symbol": order["symbol"],
+        **dict.fromkeys(("accumulateQuantity", "tradeQuantity", "openQuantity"), shares),
+        **dict.fromkeys(("costPrice", "averageCostPrice", "marketPrice", "breakEvenPrice"), price),
+        "unrealizedProfit": 0,
+    }
 
 
 def _signature_fields(header: str | None) -> dict[str, str] | None:
@@ -175,10 +229,13 @@ class MockClock:
 class DnseMock:
     """The DNSE sandbox venue behind ``httpx.MockTransport(mock.handler)``.
 
-    By default it answers like the pinned document. ``as_seen=True`` makes it answer as DNSE's
-    sandbox did in the live test: 404 for ``/market/instruments``, ``/price/...`` and
-    ``/executions``, the holdings its own fills made, listed under ``deals``, and an order list that
-    names no number of pages.
+    It has two forms. ``as_seen=False`` answers like the pinned document: a fill has a price and a fee.
+    ``as_seen=True`` answers like DNSE's sandbox, in the fields of ``fixtures/seen_*.json``: no
+    executions and no market data (404), an order without the price and the fee of its fill, the holdings
+    its own fills made, listed under ``deals``. The orders of every day are listed in both. The answer to
+    a cancel, the list of accounts and the buying power are the document's in both.
+
+    ``_orders`` holds the whole rows in either form; the form decides what an answer shows of them.
     """
 
     def __init__(
@@ -206,8 +263,8 @@ class DnseMock:
         self._next_order = 1001
         self._sequence = 0
         self._connector: DnseBase | None = None
-        #: What the order list says about its length, on every page.
-        self.counts: tuple[str, ...] = () if as_seen else ("totalPages", "totalRecords")
+        #: What the order list says about its length, on every page; ``None``: what its form says.
+        self.counts: tuple[str, ...] | None = None
         #: Shares of an order that its executions and its detail do not show yet, by its number.
         self.late: dict[str, int] = {}
         #: What the order list and the order detail say of an order in place of its row, by number.
@@ -364,7 +421,7 @@ class DnseMock:
             return self._error(kind)
 
         if self.as_seen and (path.startswith(("/market/", "/price/")) or "/executions/" in path):
-            return self._error("not_found")
+            return self._seen("not_found")
         if request.method == "GET":
             if path == "/accounts":
                 return self._reply(200, fixture("accounts")["response"]["body"])
@@ -374,11 +431,11 @@ class DnseMock:
             if len(parts) == 3 and parts[0] == "accounts":
                 section = parts[2]
                 if section == "balances":
-                    return self._reply(200, fixture("balances")["response"]["body"])
+                    return self._recorded("balances")
                 if section == "positions":
                     return self._positions_reply()
                 if section == "loan-packages":
-                    return self._reply(200, fixture("loan_packages")["response"]["body"])
+                    return self._recorded("loan_packages")
                 if section == "ppse":
                     return self._ppse_reply(dict(parse_qsl(query, keep_blank_values=True)))
                 if section == "orders":
@@ -463,6 +520,27 @@ class DnseMock:
             int(entry["status"]), entry["body"], cast("dict[str, str]", entry.get("headers"))
         )
 
+    def _seen(self, name: str) -> httpx.Response:
+        """One recorded answer of the sandbox."""
+        recorded = fixture(f"seen_{name}")["response"]
+        return self._reply(recorded["status"], recorded["body"])
+
+    def _recorded(self, name: str) -> httpx.Response:
+        """The recorded answer ``name`` in the form of this stand-in."""
+        if self.as_seen:
+            return self._seen(name)
+        return self._reply(200, fixture(name)["response"]["body"])
+
+    def shown(self, row: dict[str, Any]) -> dict[str, Any]:
+        """``row`` as the order list and the order detail show it."""
+        return _seen_order(row) if self.as_seen else row
+
+    def order_event(self, venue_order_id: str) -> dict[str, Any]:
+        """The message of the sandbox's event stream about one order: it has a price and a fee."""
+        row, message = self.order(venue_order_id), fixture("seen_order_event")["message"]
+        rate = message["order"]["feeRate"]
+        return {**message, "order": _seen_fields({**row, "feeRate": rate}, message["order"], 9)}
+
     def _stamp(self, offset_us: int = 0) -> str:
         return _iso(self.clock() + timedelta(microseconds=offset_us))
 
@@ -520,23 +598,15 @@ class DnseMock:
     # ------------------------------------------------------------------ account
 
     def _positions_reply(self) -> httpx.Response:
-        body = fixture("positions")["response"]["body"]
-        body = dict(body)
         if self.as_seen:
-            template = body.pop("positions")[0]
+            body = fixture("seen_holdings")["response"]["body"]
             deals = [
-                {
-                    **template,
-                    "id": order["id"],
-                    "symbol": order["symbol"],
-                    "openQuantity": order["fillQuantity"],
-                    "costPrice": order["averagePrice"],
-                    "marketPrice": order["averagePrice"],
-                }
+                _seen_holding(body["deals"][0], order)
                 for order in self._orders.values()
                 if order["fillQuantity"]
             ]
             return self._reply(200, {**body, "deals": deals, "total": len(deals)})
+        body = dict(fixture("positions")["response"]["body"])
         body["positions"] = [
             row for row in body["positions"] if row.get("marketType") in (None, "STOCK")
         ]
@@ -555,13 +625,16 @@ class DnseMock:
         if payload.get("otpType") not in self._registered_otp:
             return self._error("otp_not_registered")
         if payload.get("passcode") != OTP_CODE:
-            return self._error("bad_passcode")
+            return self._seen("wrong_code") if self.as_seen else self._error("bad_passcode")
         self.tokens_minted += 1
         return self._reply(200, {"tradingToken": TOKEN})
 
     # ------------------------------------------------------------------ orders
 
     def _created_body(self, order: dict[str, Any]) -> dict[str, Any]:
+        if self.as_seen:
+            answer = fixture("seen_order_answer")["response"]["body"]
+            return {**_seen_fields(order, answer, 9), "id": str(order["id"])}
         body = dict(fixture("order")["response"]["body"])
         body.update(
             id=str(order["id"]),
@@ -610,7 +683,7 @@ class DnseMock:
             price=price,
             quantity=quantity,
             loanPackageId=loan_package,
-            orderStatus="PendingNew",
+            orderStatus="Pending" if self.as_seen else "PendingNew",
             priceSecure=price,
             leaveQuantity=quantity,
             fillQuantity=0,
@@ -633,13 +706,15 @@ class DnseMock:
         ]
         rows.sort(key=lambda row: int(row["id"]))
         counts = {"totalPages": max(1, -(-len(rows) // size)), "totalRecords": len(rows)}
+        said = self.counts
+        if said is None:
+            said = () if self.as_seen else ("totalPages", "totalRecords")
         answer = self._reply(
             200,
             {
-                "orders": rows[page * size : (page + 1) * size],
-                "pageIndex": page,
-                "pageSize": size,
-                **{name: counts[name] for name in self.counts},
+                "orders": [self.shown(row) for row in rows[page * size : (page + 1) * size]],
+                **({} if self.as_seen else {"pageIndex": page, "pageSize": size}),
+                **{name: counts[name] for name in said},
             },
         )
         happens, self.meanwhile = self.meanwhile, None
@@ -655,7 +730,7 @@ class DnseMock:
         if late:  # it is behind the list: fewer shares, and not yet cancelled or expired
             status = "Filled" if row["orderStatus"] == "Filled" else "PartiallyFilled"
             row = {**row, "fillQuantity": row["fillQuantity"] - late, "orderStatus": status}
-        return self._reply(200, {**row, **self.in_detail.get(order_id, {})})
+        return self._reply(200, self.shown({**row, **self.in_detail.get(order_id, {})}))
 
     def _cancel_order(self, order_id: str) -> httpx.Response:
         row = self._orders.get(order_id)
@@ -856,7 +931,7 @@ class LateFills:
     def look(self) -> None:
         """Keep the order list as the next read gets it."""
         self._rows = [
-            {**row, **self.mock.in_list.get(number, {})}
+            self.mock.shown({**row, **self.mock.in_list.get(number, {})})
             for number, row in self.mock._orders.items()
         ]
 
@@ -874,7 +949,8 @@ class LateFills:
                     (r["modifiedDate"], r["fillQuantity"]) for r in self.mock._executions[number]
                 ]
             else:
-                fills = [(row["modifiedDate"], row["fillQuantity"])] if final else []
+                stamp = _iso(cast("datetime", _moment(self.mock.shown(row)["modifiedDate"])))
+                fills = [(stamp, row["fillQuantity"])] if final else []
             open_and_late = not final and number in self.mock.late
             found += [((at, f"{number}-{t}"), number) for at, t in fills if not open_and_late]
         return found
@@ -925,7 +1001,8 @@ class LateFills:
                     said["fillQuantity"],
                 )
                 short = finished if not final else not finished or total != target
-                shown = [] if short or not final else [(said["modifiedDate"], total, total)]
+                stamp = _iso(cast("datetime", _moment(said["modifiedDate"])))
+                shown = [] if short or not final else [(stamp, total, total)]
                 changed = changed if final else _moment(said["modifiedDate"])
             fills += [(stamp, f"{number}-{total}") for stamp, total, _ in shown]
             if short:
@@ -966,7 +1043,8 @@ def nothing_is_passed(before: str | None, page: WantedPage) -> None:
 
 
 class ContractCase(ConnectorContract):  # type: ignore[misc, unused-ignore]
-    """The core contract suite over ``DnseSandbox`` and ``DnseMock``."""
+    """The core contract suite over ``DnseSandbox`` and ``DnseMock``, in the form of DNSE's document: the
+    suite reads the list of shares, which DNSE's sandbox does not have."""
 
     connector_class: type[Any] = DnseSandbox
     _contract_mock: DnseMock
@@ -1335,6 +1413,274 @@ async def through_the_service_without_an_answer(
                 assert (await _ended(repeat))[0] == again, (what, at)
                 assert line.sent() == (0 if again != "ok" else sent), (what, at)
             at += 1
+
+
+# ------------------------------------------------------------------ the shape of the sandbox's answers
+
+#: The fields that DNSE's sandbox sent on 28 December 2026 (NOTES.md, "What the sandbox answers"), written
+#: here a second time, apart from ``fixtures/seen_*.json``.
+_ORDER_ROW = frozenset(
+    "id accountNo symbol side orderType orderStatus price quantity fillQuantity leaveQuantity "
+    "canceledQuantity loanPackageId marketType transDate createdDate modifiedDate".split()
+)
+_ORDER_ANSWER = frozenset(
+    "id accountNo symbol side orderType orderStatus price quantity loanPackageId marketType "
+    "orderCategory transDate createdDate modifiedDate".split()
+)
+_HOLDING = frozenset(
+    "id accountNo symbol side status loanPackageId accumulateQuantity tradeQuantity closedQuantity "
+    "openQuantity costPrice marketPrice breakEvenPrice createdDate modifiedDate averageCostPrice "
+    "averageClosePrice realizedProfit unrealizedProfit investorId".split()
+)
+_MILLISECONDS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
+_NANOSECONDS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z")
+
+
+def _is_a_seen_row(row: dict[str, Any]) -> None:
+    """One order of the list, or the order detail."""
+    assert set(row) == _ORDER_ROW, row
+    assert type(row["id"]) is int, row
+    assert _MILLISECONDS.fullmatch(row["createdDate"]), row
+    assert row["transDate"] == f"{row['createdDate'][:10]}T00:00:00.000Z", row
+
+
+def _is_a_seen_answer(body: Any, what: str) -> None:
+    """``body`` has exactly the fields of the table for ``what``."""
+    if what == "orders":
+        assert set(body) == {"orders"}, body
+        for row in body["orders"]:
+            _is_a_seen_row(row)
+    elif what == "order_detail":
+        _is_a_seen_row(body)
+    elif what == "order_answer":
+        assert set(body) == _ORDER_ANSWER, body
+        assert (type(body["id"]), body["orderStatus"]) == (str, "Pending"), body
+        assert _NANOSECONDS.fullmatch(body["createdDate"]), body
+        assert body["transDate"] == body["createdDate"][:10], body
+    elif what == "holdings":
+        assert set(body) == {"deals", "pageIndex", "pageNumber", "pageSize", "total"}, body
+        for row in body["deals"]:
+            assert set(row) == _HOLDING, row
+            assert row["side"] == "BUY", row
+    elif what == "loan_packages":
+        assert set(body) == {"loanPackages"} and body["loanPackages"], body
+    elif what == "balances":
+        assert set(body) == {"stock", "derivative"}, body
+    else:
+        assert (what, body["code"]) == ("wrong_code", "INVALID_OTP_PASSCODE"), body
+
+
+def _is_a_seen_event(message: Any) -> None:
+    """An order event of the stream, which has the price and the fee."""
+    assert message["T"] == "eo" and {"averagePrice", "feeRate"} <= set(message["order"]), message
+    assert _NANOSECONDS.fullmatch(message["order"]["createdDate"]), message
+
+
+class SeenTape:
+    """The stand-in ``mock`` with every request and its answer on ``tape``."""
+
+    def __init__(self, mock: DnseMock) -> None:
+        self.mock = mock
+        self.tape: list[tuple[str, str, int, Any]] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        said = self.mock.handler(request)
+        body = said.json() if said.content else None
+        self.tape.append((request.method, request.url.path, said.status_code, body))
+        return said
+
+    def said(self, method: str, pattern: str) -> list[tuple[int, Any]]:
+        """The answers to one kind of request, with their status."""
+        return [
+            (status, body)
+            for verb, path, status, body in self.tape
+            if verb == method and re.fullmatch(pattern, path)
+        ]
+
+
+def _signed(method: str, path: str) -> httpx.Request:
+    """A signed request of the fixed clock's time, for what no connector asks the sandbox."""
+    date, nonce = format_datetime(MockClock()(), usegmt=True), "0" * 32
+    signature = sign(API_SECRET, method, path, date, nonce)
+    fields = (
+        ("keyId", API_KEY),
+        ("algorithm", "hmac-sha256"),
+        ("headers", "(request-target) x-aux-date"),
+        ("signature", signature),
+        ("nonce", nonce),
+    )
+    headers = {
+        "X-API-Key": API_KEY,
+        "X-Aux-Date": date,
+        "X-Signature": "Signature " + ",".join(f'{name}="{value}"' for name, value in fields),
+        "version": API_VERSION,
+    }
+    return httpx.Request(method, f"https://{SANDBOX_HOST}{path}", headers=headers)
+
+
+async def the_sandbox_answers_in_its_real_shape(
+    connector_class: type[Any], mock: DnseMock, order: OrderRequest
+) -> None:
+    """Each answer of the table, at the stand-in and in the recorded files, has exactly the fields that
+    were seen; and ``connector_class`` reads each of them.
+
+    The order is sent at 18:30 UTC, when the day in Vietnam is the next one. ``mock`` is the stand-in of
+    the plugin's own tests.
+    """
+    files = ("orders", "order_detail", "order_answer", "holdings", "loan_packages", "balances")
+    for name in files:
+        assert fixture(f"seen_{name}")["response"]["status"] == 200
+        _is_a_seen_answer(fixture(f"seen_{name}")["response"]["body"], name)
+    for path in (
+        "/market/instruments",
+        "/price/ACB/secdef",
+        f"/accounts/{ACCOUNT_NO}/executions/1",
+    ):
+        assert mock.handler(_signed("GET", path)).status_code == 404, path
+
+    mock.clock.advance(timedelta(hours=15, minutes=30))
+    days_ago = mock.past_order(mock.clock() - timedelta(days=3), 100)
+    line = SeenTape(mock)
+    config = ConnectorConfig(
+        connector_id=connector_class.id,
+        account="main",
+        environment=Environment.SANDBOX,
+        fields={"api_key": API_KEY, "api_secret": API_SECRET},
+    )
+    async with httpx.AsyncClient(
+        base_url=connector_class.base_urls[Environment.SANDBOX],
+        transport=httpx.MockTransport(line.handler),
+    ) as http:
+        connector = connector_class(config, http=http, clock=mock.clock)
+        await connector.connect()
+        await connector.auth({"api_key": API_KEY, "api_secret": API_SECRET})
+        code, _ = await _ended(connector.auth({**_CODE, "passcode": "000000"}))
+        assert (code, connector.authenticated) == ("CONNECTOR_AUTH_FAILED", False)
+        await connector.auth(dict(_CODE))
+        ack = await connector.submit(order)
+        number = str(ack.venue_order_id)
+        assert ack.status is OrderStatus.PENDING
+        (still_open,) = await connector.open_orders()
+        assert (still_open.venue_order_id, still_open.status) == (number, OrderStatus.PENDING)
+        mock.clock.advance(timedelta(seconds=10))
+        mock.fill(number)
+        page = await connector.fills_since(None)
+        assert [(fill.fill_id, fill.price, fill.fee) for fill in page.fills] == [
+            (f"{one}-{shares}", None, None)
+            for one, shares in ((days_ago, 100), (number, order.qty))
+        ]
+        account = await connector.account()
+        assert account.cash == Decimal(90_000_000)  # of ``stock``, not of ``derivative``
+        assert [held.symbol for held in account.positions] == [order.symbol] * len(
+            account.positions
+        )
+        assert sum(held.qty for held in account.positions) == 100 + order.qty
+
+    wrong, right = line.said("POST", "/registration/trading-token")
+    assert (wrong[0], right[0]) == (400, 200)
+    _is_a_seen_answer(wrong[1], "wrong_code")
+    ((status, answer),) = line.said("POST", rf"{_NUMBER}/orders")
+    assert status == 200
+    _is_a_seen_answer(answer, "order_answer")
+    assert (answer["id"], answer["transDate"]) == (number, "2026-03-24")
+    for name, path in (
+        ("orders", "orders"),
+        ("holdings", "positions"),
+        ("balances", "balances"),
+        ("loan_packages", "loan-packages"),
+        ("order_detail", "orders/[^/]+"),
+    ):
+        answers = line.said("GET", rf"{_NUMBER}/{path}")
+        assert answers, name
+        for status, body in answers:
+            assert status == 200, name
+            _is_a_seen_answer(body, name)
+    executions = line.said("GET", rf"{_NUMBER}/executions/[^/]+")
+    assert executions and {status for status, _ in executions} == {404}
+    rows = {row["id"]: row for row in line.said("GET", rf"{_NUMBER}/orders")[-1][1]["orders"]}
+    details = [body for _, body in line.said("GET", rf"{_NUMBER}/orders/[^/]+")]
+    assert {row["transDate"][:10] for row in rows.values()} == {"2026-03-21", "2026-03-24"}
+    assert details and all(rows[detail["id"]] == detail for detail in details)
+
+    _is_a_seen_event(fixture("seen_order_event")["message"])
+    event = mock.order_event(number)
+    _is_a_seen_event(event)
+    assert event["order"]["createdDate"][:23] == answer["createdDate"][:23]
+
+
+async def the_sandbox_through_the_service(
+    process: Callable[[], Any],
+    add: Callable[[Any], None],
+    steps: Sequence[dict[str, str] | None],
+    enable: Callable[[Any], None],
+    target: str,
+    order: OrderRequest,
+    tape: SeenTape,
+) -> None:
+    """A user's day at the sandbox through the service that every vth command uses, on answers in the
+    real shape: a wrong code and a right one, the account, an order, a fill without a price, a cancel, and
+    a list that has orders of two days. ``process`` gives the service of a new vth process on one home.
+    """
+    mock, name = tape.mock, order.client_order_id
+    yesterday = mock.past_order(mock.clock() - timedelta(days=1), 100)
+
+    async def shown(service: Any, cursor: str | None = None) -> tuple[list[Any], str | None, int]:
+        """The fills of one read, its cursor and how often DNSE was asked about one order."""
+        tape.tape.clear()
+        page = await service.fills(target, cursor)
+        rows = [
+            [row["fill_id"], row["client_order_id"], Decimal(row["qty"]), row["price"], row["fee"]]
+            for row in page["fills"]
+        ]
+        return rows, page["cursor"], len(tape.said("GET", rf"{_NUMBER}/orders/[^/]+"))
+
+    async with process() as service:
+        add(service)
+        for inputs in steps[:-1]:
+            await service.auth(target, inputs)
+        code, said = await _ended(service.auth(target, {**_CODE, "passcode": "000000"}))
+        assert (code, "one-time code" in str(said)) == ("CONNECTOR_AUTH_FAILED", True), said
+        enable(service)
+        refused, _ = await _ended(service.submit(target, order, dry_run=False))
+        assert (refused, tape.said("POST", rf"{_NUMBER}/orders")) == ("CONNECTOR_AUTH_REQUIRED", [])
+        assert (await service.auth(target, steps[-1]))["authenticated"]
+
+        snapshot = await service.account_snapshot(target)
+        assert Decimal(snapshot["cash"]) == Decimal(90_000_000)
+        assert [Decimal(held["qty"]) for held in snapshot["positions"]] == [Decimal(100)]
+
+        assert await service.open_orders(target) == []
+        first = (await service.submit(target, order, dry_run=False))["ack"]
+        assert first["status"] == "PENDING"
+        number = first["venue_order_id"]
+        (row,) = await service.open_orders(target)
+        assert (row["client_order_id"], row["venue_order_id"]) == (name, number)
+        old = [f"{yesterday}-100", f"dnse-{yesterday}", Decimal(100), None, None]
+        assert (await shown(service))[0] == [old]
+
+        mock.clock.advance(timedelta(minutes=5))
+        mock.fill(number)
+        mine = [f"{number}-{order.qty}", name, order.qty, None, None]
+        rows, cursor, asked = await shown(service)
+        assert (rows, asked) == ([old, mine], 2)
+        mock.clock.advance(timedelta(minutes=5))
+        assert await shown(service) == (rows, cursor, 2)  # without a price it is asked for again
+        assert (await shown(service, cursor))[:2] == ([], cursor)
+        assert service.fill_journal(target).read() == ([], 0)  # vth keeps the fills with a price
+        code, _ = await _ended(service.cancel(target, name))
+        assert (code, tape.said("DELETE", ".*")) == ("ORDER_UNKNOWN", [])
+
+        other = replace(order, client_order_id=f"{name}-2")
+        await service.submit(target, other, dry_run=False)
+        assert [r["client_order_id"] for r in await service.open_orders(target)] == [f"{name}-2"]
+        await service.cancel(target, f"{name}-2")
+        assert len(tape.said("DELETE", rf"{_NUMBER}/orders/[^/]+")) == 1
+        assert await service.open_orders(target) == []
+        listed = tape.said("GET", rf"{_NUMBER}/orders")[-1][1]["orders"]
+        assert [row["transDate"][:10] for row in listed] == ["2026-03-23"] + ["2026-03-24"] * 2
+    async with process() as service:
+        assert await shown(service) == (rows, cursor, 2)
+        assert service.fill_journal(target).read() == ([], 0)
 
 
 # ------------------------------------------------------------------ a cash figure DNSE does not send

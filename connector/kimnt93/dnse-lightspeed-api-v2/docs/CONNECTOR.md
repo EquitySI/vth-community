@@ -104,12 +104,18 @@ connection and the answer to a sign-in names 100: the lower one counts, two for 
 | DNO-R16: a fill that comes later is returned once by a read from before it | `test_a_later_fill_is_booked_once` in `test_order_rules.py` |
 | DNO-R17: a waiting order delays the read of the fills only | `test_only_the_fills_wait` in `test_order_rules.py`; `test_a_page_that_ends_early_sends_the_requests_of_a_whole_one` in `test_requests.py` |
 | DNO-R18: a fill from the order detail is returned only for an order that is finished in the order list, with the quantity the list names: `quantity` when filled, else `fillQuantity` | `test_the_detail_and_the_list_name_one_quantity` and `test_dno_r18_*` in `test_order_rules.py` |
-| DNO-R19: an execution of an open order is in the page only up to the quantity of the list, for less than 2 minutes after its own time | `test_an_open_order_gives_what_the_list_names` in `test_order_rules.py` |
+| DNO-R19: an execution of an open order is in the page only up to the quantity of the list, for less than 2 minutes after its own time | `test_an_open_order_gives_what_the_list_names` and `test_dno_r19_*` in `test_order_rules.py` |
 | a caller that asks the check before it stores and sends stores no refused order | `test_a_caller_that_checks_first_stores_no_refused_order` in `test_order_rules.py` |
 | a 404, a 429 and a 403 `OA-401` are named for what they are on every request | `test_requests.py` |
 | missing market data, an unknown list of holdings and an unreadable number are errors | `test_requests.py` |
+| the sandbox connector reads each answer in the shape that DNSE's sandbox sent, with exactly its fields | `test_the_sandbox_answers_in_its_real_shape` and the other tests of `test_seen_answers.py` |
 | an event starts a read and books no fill | `test_stream.py` |
 | install, add, sign in, read, follow the stream, order, cancel and remove, in a new process | `test_functional.py` |
+
+The tests of the sandbox connector run on answers in the shape that DNSE's sandbox sent (`_dnse/NOTES.md`, "What the
+sandbox answers"), where a fill has no price and no fee. A test that needs the price of a fill, its executions or times
+with microseconds uses the form of DNSE's document and says so: `prices=True`, or a list of executions. The core's
+contract suite uses that form too, because it reads the list of shares.
 
 No test opens a connection to another machine, and every key and number in them is made up.
 

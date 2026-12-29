@@ -72,6 +72,12 @@ cancel waits, and no request is new.
 | DNO-R19 | an execution of an open order is in the page only up to the quantity of the list, for less than 2 minutes after its own time | `test_an_open_order_gives_what_the_list_names` |
 | SPL-R9 | every copy equals its source in `shared/` | `scripts/tests/test_vendor.py` |
 
+`tests/test_seen_answers.py` runs the connector, alone and through vth's connector service, on answers in the shape that
+DNSE's sandbox sent (`_dnse/NOTES.md`, "What the sandbox answers"): `test_the_sandbox_answers_in_its_real_shape` checks
+that each has exactly the fields that were seen. The other tests of the rules run on the same shape, where a fill has no
+price and no fee. Those that need more use the form of DNSE's document: they are in `DOCUMENT` of `tests/test_rules.py`,
+with what they need, or they are about the list of executions.
+
 `tests/test_contract.py` runs the core's contract suite on the class, `tests/test_functional.py` installs the
 package and uses it through vth in a new process, and `tests/test_sandbox_proof.py` is the walk of
 [SANDBOX_PROOF.md](SANDBOX_PROOF.md) on recorded answers. `tests/test_created_date.py` is the step `B18-CREATED`

@@ -1,4 +1,7 @@
-"""The plugin installed in a new Python process and used through vth's connector service."""
+"""The plugin installed in a new Python process and used through vth's connector service.
+
+The stand-in answers in the form of DNSE's document: the walk reads the list of shares, which the sandbox
+does not have. `test_seen_answers.py` goes through the service on the sandbox's own shapes."""
 
 from __future__ import annotations
 

@@ -92,10 +92,10 @@ def draw(rng: random.Random, client_order_id: str, **changes: Any) -> OrderReque
     return replace(good, **changes)
 
 
-def homes(tmp_path: Path, size: int) -> Iterator[tuple[Accounts, range]]:
+def homes(tmp_path: Path, size: int, **how: Any) -> Iterator[tuple[Accounts, range]]:
     """A new home for every ``size`` cases: the core reads the journals again for each order."""
     for first in range(0, CASES, size):
-        yield Accounts(tmp_path / f"home{first}"), range(first, min(first + size, CASES))
+        yield Accounts(tmp_path / f"home{first}", **how), range(first, min(first + size, CASES))
 
 
 async def submit(service: ConnectorService, request: OrderRequest, target: str = "") -> Any:
@@ -773,10 +773,12 @@ def test_r9_an_account_that_never_gave_a_code_sends_nothing(tmp_path: Path, call
 
 
 class Partly:
-    """Fills an order at DNSE in parts. ``listed`` says whether DNSE lists the executions."""
+    """Fills an order at DNSE in parts. ``listed`` says whether DNSE lists the executions, which only its
+    document has. The accounts of its tests have ``prices=True``: vth books no fill without a price."""
 
     def __init__(self, accounts: Accounts, listed: bool) -> None:
         self.mock = accounts.venue.mock
+        assert not self.mock.as_seen
         if listed:
             accounts.venue.answer = self._executions
 
@@ -829,7 +831,7 @@ def test_r10_drawn_parts_add_up_to_what_dnse_filled(tmp_path: Path, listed: bool
     rng = random.Random(SEED)
 
     async def work() -> None:
-        for accounts, cases in homes(tmp_path, 5):
+        for accounts, cases in homes(tmp_path, 5, prices=True):
             dnse, filled = Partly(accounts, listed), {}
             service = accounts.process()
             await accounts.sign_in(service)
@@ -908,7 +910,7 @@ def test_r10_drawn_parts_add_up_with_the_stream(tmp_path: Path, listed: bool) ->
             assert sorted(shown()) == sorted(fill["fill_id"] for fill in _fills(service))
 
     async def work() -> None:
-        for accounts, cases in homes(tmp_path, 5):
+        for accounts, cases in homes(tmp_path, 5, prices=True):
             await one_home(accounts, cases)
 
     run(work())
@@ -980,10 +982,13 @@ NOT_THE_SAME = re.compile(
 
 
 class SecondRead:
-    """DNSE's second answer about an order, its executions or its detail, with ``changes`` in it."""
+    """DNSE's second answer about an order, its executions or its detail, with ``changes`` in it.
+
+    With ``listed`` every answer has the form of DNSE's document, the only one that lists executions."""
 
     def __init__(self, venue: Venue, listed: bool) -> None:
         self.mock, self.listed = venue.mock, listed
+        self.mock.as_seen = self.mock.as_seen and not listed
         self.changes: dict[str, Any] = {}
         venue.answer = self._answer
 
@@ -1186,7 +1191,7 @@ def test_dno_r1_a_read_that_does_not_fit_stores_nothing(tmp_path: Path, listed: 
             assert _journal(service) == {"c-1": 100, "c-2": 100}
             assert len(_fills(service)) == 2
 
-    accounts = Accounts(tmp_path)
+    accounts = Accounts(tmp_path, prices=True)  # vth stores a fill only with its price
     second = SecondRead(accounts.venue, listed)
     run(work())
 
@@ -2068,9 +2073,10 @@ async def _count(venue: Venue, connector: Any, cursor: str | None = None) -> tup
     return count, page
 
 
-def _side(listed: bool, side: Side = Side.SANDBOX) -> Venue:
-    """The sandbox, with or without a list of the executions, or the live side, which has one."""
-    venue = Venue(side)
+def _side(listed: bool, side: Side = Side.SANDBOX, *, prices: bool = False) -> Venue:
+    """The sandbox, with or without a list of the executions, or the live side, which has one. The sandbox
+    without one answers in its real shape, or with ``prices`` in that of DNSE's document."""
+    venue = Venue(side, prices=prices)
     if listed:
         SecondRead(venue, listed)
     return venue
@@ -2104,7 +2110,7 @@ def test_old_orders_cost_no_requests(
         count, again = await read(page.cursor)
         assert (count <= 4, again.fills, again.cursor) == (True, (), page.cursor), count
 
-    venue = _side(listed, side)
+    venue = _side(listed, side, prices=True)  # vth keeps only what has a price
     run(work())
 
 
@@ -2188,7 +2194,7 @@ def test_the_fills_are_those_of_a_full_read(listed: bool, new_process: Callable[
             left_out += len(all_of_them) - len(asked)
 
     testing_cursor = base.fills_cursor
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     run(work())
     assert left_out > CASES
 
@@ -2229,7 +2235,7 @@ def test_only_a_settled_order_is_kept(listed: bool, new_process: Callable[[], No
                     mock.clock.advance(timedelta(seconds=1))
                     age += 1
 
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     run(work())
 
 
@@ -2265,7 +2271,7 @@ def test_dno_r11_the_examples(
             await _fits(await _next_process(venue, first))
             assert _orders_asked(venue) == asked
 
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     run(work())
 
 
@@ -2300,7 +2306,7 @@ def test_dno_r11_without_a_measured_clock_difference_nothing_is_kept(
             await _fits(await _next_process(venue, first))
             assert _orders_asked(venue) == ([] if kept and ahead == 300 else [number]), age
 
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     inner = venue.answer
     run(work())
 
@@ -2325,7 +2331,7 @@ def test_dno_r12_a_final_order_2_minutes_before_the_cursor_is_not_asked(
         assert (page.fills, page.cursor) == ((), cursor)
         assert _orders_asked(venue) == [*[older] * asked, still_open, last]
 
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     run(work())
 
 
@@ -2343,7 +2349,7 @@ def test_dno_r10_a_kept_order_that_changed_is_asked_also_before_the_cursor(liste
             await _fits(await _next_process(venue, first), cursor)
             assert _orders_asked(venue) == wanted
 
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     run(work())
 
 
@@ -2444,7 +2450,7 @@ def test_dno_r10_two_reads_at_the_same_time(listed: bool, new_process: Callable[
             thread.join(60)
         assert pages == [("ok", whole)] * 2
 
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     run(work())
 
 
@@ -2519,7 +2525,7 @@ def in_a_new_process(home: str, listed: bool, cursor: str) -> None:
     """What the new Python process of the next test does: it prints the count and the page."""
 
     async def work() -> None:
-        accounts = Accounts(Path(home))
+        accounts = Accounts(Path(home), prices=True)
         Partly(accounts, listed)
         _of_three_days(accounts)
         async with accounts.process() as service:
@@ -2551,7 +2557,7 @@ def test_dno_r12_through_the_service_old_orders_are_asked_once(
             assert (count <= 2, page["fills"]) == (True, first[1]["fills"]), count
         return first
 
-    accounts = Accounts(tmp_path)
+    accounts = Accounts(tmp_path, prices=True)
     Partly(accounts, listed)
     numbers = _of_three_days(accounts)
     count, page = asyncio.run(work())
@@ -2748,7 +2754,7 @@ def test_an_order_is_waited_for_at_most_two_minutes(
             assert _incomplete_lines(caplog) == ([] if waits else [line]), (case, age, ahead)
             seen.add((waits, known, bool(unreadable), name == "ours"))
 
-    venue = _side(listed, side)
+    venue = _side(listed, side, prices=True)  # its times have microseconds, too
     run(work())
     assert len(seen) >= 9, seen
 
@@ -2865,6 +2871,37 @@ def test_dno_r14_a_cursor_past_the_place_of_the_order_stays(listed: bool) -> Non
     run(work())
 
 
+@pytest.mark.parametrize("apart", [-1, -0.5, 0.5, 1])
+@pytest.mark.parametrize("state", ["Filled", "PartiallyFilled"], ids=["finished", "open-in-the-list"])
+def test_dno_r14_the_place_is_the_createdDate_of_the_list(state: str, apart: float) -> None:
+    """The order detail has another ``createdDate`` than the list, by at most the second of DNO-R2: earlier
+    or later. The page ends before the one of the list. A fill from just before it is in the page, and one
+    from the same moment or just after it is not."""
+
+    async def work() -> None:
+        first, mock = await venue.signed_in(), venue.mock
+        created = mock.clock() - timedelta(seconds=30)
+        near = timedelta(seconds=abs(apart) / 2)
+        before, same, after = (mock.past_order(created + at, 100) for at in (-near, near * 0, near))
+        waits = mock.past_order(mock.clock(), 200, createdDate=testing._iso(created))
+        mock.in_list = {waits: {"orderStatus": state, "fillQuantity": 100}}
+        said = testing._iso(created + timedelta(seconds=apart))
+        mock.in_detail = {waits: {"createdDate": said}}
+        if state == "Filled":  # the detail is behind the list
+            mock.late = {waits: 100}
+        page = await _fits(await _later(venue, first))
+        assert _ids(page) == [f"{before}-100"]
+        assert page.cursor == base.fills_cursor(page.fills[-1])
+        assert page.incomplete == (f"dnse-{waits}",)
+        mock.late, mock.in_list = {}, {}
+        page = await _fits(await _later(venue, first), page.cursor)
+        assert _ids(page) == [f"{same}-100", f"{after}-100", f"{waits}-200"]
+        assert page.incomplete == ()
+
+    venue = _side(False)
+    run(work())
+
+
 @LISTED
 def test_dno_r15_an_order_that_finishes_while_dnse_answers_waits(listed: bool) -> None:
     """Each answer about the order takes 4 seconds and the order finishes just before the last one. Its
@@ -2967,7 +3004,7 @@ def test_a_later_fill_is_booked_once(listed: bool, new_process: Callable[[], Non
                 passed += 1
                 assert _ids(page) == []
 
-    venue = _side(listed)
+    venue = _side(listed, prices=True)  # vth keeps only what has a price
     run(work())
     assert 10 < passed < CASES // 8 - 10
 
@@ -3220,6 +3257,30 @@ def test_an_open_order_gives_what_the_list_names(
     assert len(seen) == 6, seen
 
 
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+def test_dno_r19_one_share_above_the_list(side: Side) -> None:
+    """The list names 60 shares of an open order, and its executions add up to 60 and then to 61: the page
+    has the 60 and ends before the one share. The next read, with a list that names 61, returns it."""
+
+    async def work() -> None:
+        first, mock = await venue.signed_in(), venue.mock
+        now = mock.clock()
+        number = mock.past_order(now, 60, 1, quantity=200, orderStatus="PartiallyFilled")
+        later = mock.past_order(now + timedelta(microseconds=1), 100)
+        mock.in_list[number] = {"fillQuantity": 60}
+        page = await _fits(await _later(venue, first))
+        assert (_ids(page), page.incomplete) == ([f"{number}-60"], ())
+        assert page.cursor == base.fills_cursor(page.fills[-1])
+        mock.clock.advance(timedelta(seconds=1))
+        mock.in_list[number] = {"fillQuantity": 61}
+        page = await _fits(await _later(venue, first), page.cursor)
+        assert (_ids(page), page.incomplete) == ([f"{number}-61", f"{later}-100"], ())
+        assert [fill.qty for fill in page.fills] == [Decimal(1), Decimal(100)]
+
+    venue = _side(True, side)
+    run(work())
+
+
 #: What the three orders of the examples give at each time, in seconds after 10:00:00: the orders whose
 #: fills are in the page of a read without a cursor, whether 1002 is named, and the journal after it.
 THE_READS = ((120, "1", True, "1"), (190, "13", True, "13"), (300, "123", False, "123"))
@@ -3236,7 +3297,7 @@ def the_three_orders_in_a_new_process(home: str, listed: bool, seconds: int) -> 
     """What each new Python process of the next test does: it prints the page and the journal."""
 
     async def work() -> None:
-        accounts = Accounts(Path(home))
+        accounts = Accounts(Path(home), prices=True)
         Partly(accounts, listed)
         testing.the_three_orders(accounts.venue.mock)
         accounts.clock.advance(timedelta(seconds=seconds))
@@ -3257,7 +3318,7 @@ def test_dno_r14_through_the_service_the_three_orders(
     said: list[Any] = []
 
     async def in_one_process() -> None:
-        accounts = Accounts(tmp_path)
+        accounts = Accounts(tmp_path, prices=True)
         Partly(accounts, listed)
         testing.the_three_orders(accounts.venue.mock)
         async with accounts.process() as service:
