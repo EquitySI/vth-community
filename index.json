@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 22,
-  "generated_at": "2026-12-29T05:34:40Z",
+  "revision": 23,
+  "generated_at": "2026-12-29T15:13:37Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -11,7 +11,7 @@
       "package": "vector-trading-connectors",
       "title": "Venue connectors",
       "tier": "official",
-      "latest": "0.2.2",
+      "latest": "0.2.3",
       "versions": [
         {
           "version": "0.1.0",
@@ -42,6 +42,11 @@
         {
           "version": "0.2.2",
           "commit": "883e9285756e5df6df5b44f07120bb53a45c46f7",
+          "yanked": false
+        },
+        {
+          "version": "0.2.3",
+          "commit": "9da21534a8f081d9f78afd7133df068965196895",
           "yanked": false
         }
       ],
@@ -1701,7 +1706,7 @@
       "package": "equitysi.dnse-sandbox",
       "title": "DNSE sandbox",
       "tier": "official",
-      "latest": "2.0.2",
+      "latest": "2.0.3",
       "versions": [
         {
           "version": "2.0.0",
@@ -1716,6 +1721,11 @@
         {
           "version": "2.0.2",
           "commit": "883e9285756e5df6df5b44f07120bb53a45c46f7",
+          "yanked": false
+        },
+        {
+          "version": "2.0.3",
+          "commit": "9da21534a8f081d9f78afd7133df068965196895",
           "yanked": false
         }
       ],
@@ -1775,11 +1785,16 @@
       "package": "kimnt93.dnse-lightspeed-api-v2",
       "title": "DNSE Lightspeed API v2",
       "tier": "community",
-      "latest": "2.1.0",
+      "latest": "2.1.1",
       "versions": [
         {
           "version": "2.1.0",
           "commit": "e123dc80cfc46c72abfacad700e3bf6c1b10b413",
+          "yanked": false
+        },
+        {
+          "version": "2.1.1",
+          "commit": "9da21534a8f081d9f78afd7133df068965196895",
           "yanked": false
         }
       ],
