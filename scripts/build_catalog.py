@@ -12,8 +12,11 @@ one its manifest states (``pyproject.toml``, ``src/vth-plugin.json``, ``src/prof
   last one of the first-parent history of ``REF`` that touched the entry's folder: on ``main`` the
   squash or merge commit that released it, or the last commit of a rebase merge, which holds the
   README's note for the version too. It is looked up once, when the version is first listed;
-* ``profile/equitysi/<name>/``, where ``<name>`` with ``-`` read as ``_`` is a profile the core
-  ships, is a built-in profile: one version ``{"version": "1.0.0", "built_in": <market_id>}``;
+* ``profile/equitysi/<name>/`` with no ``src/profile.yaml``, where ``<name>`` with ``-`` read as
+  ``_`` is a profile the core ships, is a built-in profile: one version
+  ``{"version": "1.0.0", "built_in": <market_id>}``. When a profile of ``entries.MOVED_PROFILES``
+  gets its own file, its first release takes the place of that version, because the core reads no
+  line that holds both. For any other name the change is refused;
 * an entry with no manifest there releases nothing and keeps the versions of its line. The versions
   released before the code moved to ``src/`` also name the ``folder`` they had at their commit.
 
@@ -25,7 +28,7 @@ them), the ``hosts`` and ``permissions`` of its manifest, and ``repository`` and
 when the front matter has them. All of it is read at the commit of ``latest``, so a line shows what
 an install gives; a built-in profile is read at ``REF``.
 
-It keeps every version of the existing ``index.json`` as it is (a version is only ever appended; a
+It keeps every other version of the existing ``index.json`` as it is (a version is only appended; a
 pull request may flip ``yanked``), recomputes ``latest``, adds one to ``revision`` and sets
 ``generated_at``. The result is parsed by the core's ``parse_catalog``, which reads the manifest of
 every version at its commit, before it is written; nothing is written when nothing but ``revision``
@@ -57,6 +60,7 @@ from entries import (
     BUILT_IN_VERSION,
     KINDS,
     LISTING,
+    MOVED_PROFILES,
     PACKAGE_KINDS,
     PROJECT,
     ROOT,
@@ -162,7 +166,8 @@ def find(tree: Tree, folder: str, kind: str) -> Found:
             ids.check_js_name(name)
     except ConfigError as exc:
         found.problems.append(f"{folder}: {exc}")
-    found.built_in = built_in_profile(owner, name) if kind == "profile" else None
+    if kind == "profile" and tree.read(found.manifest) is None:
+        found.built_in = built_in_profile(owner, name)
     if found.built_in is not None:
         found.version = BUILT_IN_VERSION
         return found
@@ -278,6 +283,20 @@ def listing(
     return checked.entry.title, out, more
 
 
+def kept_versions(found: Found, old: dict[str, Any]) -> list[dict[str, Any]]:
+    """The versions of the old line that stay: all of them, but not the built-in version of a
+    profile that now releases its own file. ``Failed`` when that profile is not in
+    ``MOVED_PROFILES``."""
+    versions: list[dict[str, Any]] = copy.deepcopy(old.get("versions", []))
+    if found.built_in is not None or found.version is None:
+        return versions
+    if not any("built_in" in version for version in versions):
+        return versions
+    if found.name not in MOVED_PROFILES:
+        raise Failed(f"{found.path}: the profile is built in, so it holds no {found.manifest}.")
+    return [version for version in versions if "built_in" not in version]
+
+
 CommitOf = Callable[[Found], str | None]
 #: The files of the repository at a commit.
 TreeAt = Callable[[str], Tree]
@@ -287,9 +306,9 @@ def build_line(
     tree: Tree, found: Found, old: dict[str, Any], commit_of: CommitOf, at: TreeAt,
     missing: list[str],
 ) -> dict[str, Any]:  # fmt: skip
-    """The line of ``found``: the old line's versions kept as they are, and one appended when the
+    """The line of ``found``: the old line's versions (``kept_versions``), and one appended when the
     entry states a version that is not listed (``missing`` names it when it has no commit)."""
-    versions: list[dict[str, Any]] = copy.deepcopy(old.get("versions", []))
+    versions = kept_versions(found, old)
     known = {str(v.get("version")) for v in versions}
     if found.package is None and "package" in old:  # its pyproject.toml is not at the root
         found.package = str(old["package"])
