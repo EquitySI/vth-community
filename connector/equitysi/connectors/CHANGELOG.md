@@ -25,6 +25,10 @@ package version follows Semantic Versioning.
   same. The fills that are returned are the same.
 - DNSE's order list is read to its end, or the read is `VENUE_UNAVAILABLE`, also when DNSE names no number of
   pages.
+- A page of DNSE's fills is complete up to its cursor. While the fills of a finished order do not add up, the
+  page ends before that order, for less than 2 minutes after its last change. Then the read goes on. The page
+  names the order in the new key `incomplete`, which is there only when an order is named. The executions of an
+  open order are returned up to the filled quantity of the order list, and the rest with a later read.
 - Every request of the five connectors is the same as in 0.2.2.
 
 ## 0.2.2

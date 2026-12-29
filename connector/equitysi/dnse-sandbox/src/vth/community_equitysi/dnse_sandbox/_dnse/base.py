@@ -199,6 +199,8 @@ _TIME_DECIDES: frozenset[Environment] = frozenset({Environment.SANDBOX})
 _FIND_WITHIN = timedelta(minutes=5)
 #: An order or a cancel uses its check for this long after the check passed (DNO-R8, DNO-R9).
 _CHECK_HOLDS = timedelta(seconds=60)
+#: In place of a time that is not looked at.
+_NO_TIME = "1970-01-01T00:00:00Z"
 _ORDER_ID = re.compile(r"[0-9A-Za-z_-]{1,64}")
 _SYMBOL = re.compile(r"[A-Z0-9]{1,32}")
 
@@ -948,8 +950,10 @@ class DnseBase(VenueBase):
         """The client id of one order of the book, or ``dnse-<id>`` when it is not the one sent."""
         venue_order_id = str(row.get("id"))
         name = self._client_id(venue_order_id)
+        # Its times say nothing about which order it is, and one that cannot be read is no error here.
+        content = {**row, "modifiedDate": _NO_TIME}
         if name in self._remembered and not self._is_remembered(
-            name, wire.order_state(row, name, self._clean)
+            name, wire.order_state(content, name, self._clean)
         ):
             return f"dnse-{venue_order_id}"
         return name
@@ -1344,6 +1348,10 @@ class DnseBase(VenueBase):
         lists no executions of an order gives its one fill from the order detail, once the order is
         final (``wire.order_fill``). When the order book and that second answer do not describe the
         same order there is no page, and the cursor stays (DNO-R1).
+
+        The page is complete up to its cursor: it ends before a finished order whose fills do not add
+        up yet, for less than 2 minutes, and ``incomplete`` names that order, also after them
+        (``settled.read_of``, DNO-R14 to DNO-R19).
         """
         self._require_session()
         after: tuple[str, str] | None = None
@@ -1351,56 +1359,65 @@ class DnseBase(VenueBase):
             after = parse_cursor(cursor)
         differing: list[tuple[timedelta, str, str]] = []
         try:
-            fills = await self._fills_of_the_book(after, differing)
+            reads = await self._fills_of_the_book(after, differing)
         finally:
             self._log_created_dates(differing)
-        ordered = sorted(fills, key=wire.fill_key)
+        ordered = sorted((fill for _, read in reads for fill in read.fills), key=wire.fill_key)
         if after is not None:
             ordered = [fill for fill in ordered if wire.fill_key(fill) > after]
+        ends = min((read.ends for _, read in reads if read.ends is not None), default=None)
+        if ends is not None:
+            ordered = [fill for fill in ordered if fill.at < ends]
         page = ordered[: self._fills_page_size()]
-        if not page:
-            return FillsPage((), cursor)
-        return FillsPage(tuple(page), fills_cursor(page[-1]))
+        self._log_incomplete([read for _, read in reads if read.short and read.ends is None])
+        incomplete = tuple(sorted({name for name, read in reads if read.short}))
+        return wire.DnseFillsPage(
+            tuple(page), fills_cursor(page[-1]) if page else cursor, incomplete
+        )
 
     async def _fills_of_the_book(
         self, after: tuple[str, str] | None, differing: list[tuple[timedelta, str, str]]
-    ) -> list[Fill]:
-        """The fills of the orders in the book; ``differing`` takes what ``_same_order`` found.
+    ) -> list[tuple[str, settled.Read]]:
+        """The fills of the orders in the book, each order with the name this home knows it by;
+        ``differing`` takes what ``_same_order`` found.
 
         A settled order whose line of the book did not change is answered from memory. With a cursor a
         final order that did not change since 2 minutes before it is left out: each of its fills is
-        older than the cursor. Every other order is asked for, one whose line changed too (DNO-R10).
+        older than the cursor. Every other order is asked for, one whose line changed too (DNO-R10),
+        and a filled one of which the list has no quantity yet.
         """
         number = await self._account_no_or_fetch()
         account = settled.Account(self.config.environment, self._key_mark(), number)
         cursor_at = None if after is None else settled.moment(after[0])
         rows = await self._order_book()
         kept, dropped = settled.KEPT.compare(account, rows)
-        fills: list[Fill] = []
+        reads: list[tuple[str, settled.Read]] = []
         for row in rows:
-            if wire.dec(row.get("fillQuantity", 0), "fillQuantity") <= 0:
+            if not settled.can_have_fills(row):
                 continue
             order = settled.order_of(row)
             if order in kept:
-                read: tuple[Fill, ...] = kept[order]
+                read = settled.Read(kept[order])
             elif settled.is_old(row, cursor_at) and order[0] not in dropped:
                 continue
             else:
                 read = await self._fills_of(account, row, differing)
             name = self._row_client_id(row)  # worked out at each read, never kept
-            fills.extend(replace(fill, client_order_id=name) for fill in read)
-        return fills
+            fills = tuple(replace(fill, client_order_id=name) for fill in read.fills)
+            reads.append((name, read._replace(fills=fills)))
+        return reads
 
     async def _fills_of(
         self,
         account: settled.Account,
         row: dict[str, Any],
         differing: list[tuple[timedelta, str, str]],
-    ) -> tuple[Fill, ...]:
+    ) -> settled.Read:
         """Ask DNSE for the fills of one order of the book, under DNSE's own name; keep them when the
         order is settled (DNO-R11)."""
         venue_order_id, asked = str(row.get("id")), self.now()
         name = f"dnse-{venue_order_id}"
+        detail: dict[str, Any] | None = None
         try:
             payload = await self._call(
                 "GET",
@@ -1411,7 +1428,7 @@ class DnseBase(VenueBase):
         except _NotOnSandbox:
             detail = await self._order(account.number, venue_order_id)
             different = self._same_order(row, detail, "detail")
-            fill = self._order_fill(detail, venue_order_id, name)
+            fill = self._order_fill(row, detail, name)
             fills: tuple[Fill, ...] = () if fill is None else (fill,)
         else:
             different = self._same_order(row, payload, "executions")
@@ -1419,7 +1436,8 @@ class DnseBase(VenueBase):
         differing.extend(different)
         if not different and settled.is_settled(row, fills, self._at_dnse(asked)):
             settled.KEPT.keep(account, row, fills)
-        return fills
+        # The order may have finished after it was asked for, so its age counts from the answer.
+        return settled.read_of(row, detail, fills, self._at_dnse(self.now()))
 
     def _at_dnse(self, moment: datetime) -> datetime | None:
         """``moment`` on DNSE's clock; ``None`` without a measured difference of the two clocks."""
@@ -1461,15 +1479,28 @@ class DnseBase(VenueBase):
             len(differing),
         )
 
+    def _log_incomplete(self, reads: list[settled.Read]) -> None:
+        """One line for a read that goes on past ``reads``, orders whose fills are not all there: these
+        five fields and nothing else."""
+        if not reads:
+            return
+        logger.warning(
+            "event=dnse_fills_incomplete connector=%s environment=%s clock=%s orders=%d",
+            self.id,
+            self.config.environment.value.lower(),
+            "known" if all(read.clock for read in reads) else "unknown",
+            len(reads),
+        )
+
     def _order_fill(
-        self, detail: dict[str, Any], venue_order_id: str, client_order_id: str
+        self, row: dict[str, Any], detail: dict[str, Any], client_order_id: str
     ) -> Fill | None:
         """The fill of a finished order from its own detail; an unreadable one is an error."""
         try:
-            return wire.order_fill(detail, venue_order_id, client_order_id)
+            return wire.order_fill(row, detail, client_order_id)
         except ValueError as problem:
             raise VenueUnavailable(
-                f"the fill of DNSE order {venue_order_id} cannot be read from its detail: "
+                f"the fill of DNSE order {row.get('id')} cannot be read from its detail: "
                 f"{problem} No number is guessed. Check the order at DNSE."
             ) from None
 

@@ -187,7 +187,8 @@ Seen in the live test of 2026-12-23. These rules read the connector's environmen
   in `open_orders` and gives no fill yet, because a fill id must not change its quantity. The fill
   carries `source: "order"`; without a price in the answer its price is `null`, "unknown". The fee is
   computed from `feeRate` as for an execution. A `fillQuantity` above the order's quantity, another
-  order's id or a value that is not a number is an error.
+  order's id or a value that is not a number is an error. The order list decides whether the fill is
+  returned (DNO-R18, "A page is complete up to its cursor").
 
 From the sandbox guide:
 
@@ -245,7 +246,7 @@ one. In doubt an order is asked again. The page is the one of a read that asks f
 - **The list decides.** A settled order whose line is the same, letter by letter, is answered from memory with
   no request. When a kept field differs, or the order is not in the list any more, what was kept is dropped.
 - **Asked at every read**: a final order whose fills are short, one inside the 2 minutes, an open order with a
-  filled quantity and an order in an unknown state.
+  filled quantity, an order in an unknown state and a filled order whose `fillQuantity` in the list is still 0.
 - **With a cursor**, also in a new process, a final order whose `modifiedDate` is at least 2 minutes before the
   time in the cursor is not asked: each of its fills is at or before that time, and the cursor leaves it out.
   One that was kept and whose line changed is asked all the same.
@@ -263,6 +264,46 @@ one. In doubt an order is asked again. The page is the one of a read that asks f
   until a page is not full. A page that repeats an order already read, more than 100 pages, a page that is no
   list of orders and a `totalRecords` above the orders that were read are `VENUE_UNAVAILABLE`. An order is
   its number with its `createdDate`, because DNSE may give a number again on another day.
+
+## A page is complete up to its cursor
+
+DNSE may show a finished order before all of its fills. The page of `fills_since` then ends before that order, for
+less than 2 minutes, and names it. The code is `settled.read_of`; `GRACE`, the sum of the fills and DNSE's clock
+are those of the section above. Nothing sleeps, and no request is new: the next read asks again.
+
+- **A waiting order** (DNO-R14). Its state in the list is final: filled, cancelled or expired, or rejected with a
+  `fillQuantity` above 0. Its fills do not add up: to `quantity` for a filled order, also while the list says
+  `fillQuantity` 0, and to `fillQuantity` for every other one. Its `modifiedDate` is less than 2 minutes old.
+- **Where the page ends**: before the `createdDate` of the waiting order, the oldest one when there are several. The
+  cursor is that of the last fill returned. Without a fill the page is empty and returns the cursor it was given.
+- **The 2 minutes** (DNO-R15) count for each order from its own `modifiedDate`, on DNSE's clock at the moment of its
+  answer. At exactly 2 minutes the read goes on. DNSE's `Date` has whole seconds, so a time up to 1 second ahead
+  counts as now; one further ahead is not waited for. Neither is an order when the clock difference is not known,
+  or when its `createdDate` or `modifiedDate` is missing or cannot be read.
+- **After them** the page has all other fills and those of this order that DNSE gave. No fill and no quantity is
+  made up. The order is asked again at later reads. Its fill comes with the next read without a cursor, and with
+  one from a cursor before the fill (DNO-R16).
+- **The mark.** `wire.DnseFillsPage` is the core's `FillsPage` with the field `incomplete`: the client order ids of
+  the orders that were asked for and that are waited for, or whose 2 minutes are over, in alphabetical order. The
+  document has the key only when an order is named. A caller that adds up fills reads it to know that more can come.
+- **From the order detail** (DNO-R18), where DNSE lists no executions. A fill comes only for an order that is
+  finished in the list, with the quantity the list names: `quantity` when filled, else `fillQuantity`. An order that
+  is open in the list and finished in the detail gives no fill in this read, also when the quantities are equal. It
+  waits, with the 2 minutes counted from the `modifiedDate` of the detail, and is named.
+- **Executions of an order that is open in the list** (DNO-R19) are in the page up to the `fillQuantity` of the list,
+  by the running total. The page ends before the first one above it. It is held back for less than 2 minutes after
+  its own time, and not when the clock difference is not known or its time is more than 1 second ahead. The order
+  is not named.
+- **The list decides** also in these cases. A detail that still calls the order open gives no fill, whatever its
+  quantity: the order does not add up. A list of several pages counts as one list. An order that is open in the
+  list and in the second answer is never waited for, also when its executions are fewer than the list names.
+- **What does not wait** (DNO-R17): the open orders, the account, the search of an order, an order and a cancel.
+- **The log line**, level warning, at most one for a read, in the local log only, and only when an order is named
+  that is not waited for: `event=dnse_fills_incomplete connector=<id> environment=<sandbox|live>
+  clock=<known|unknown> orders=<count>`. `orders` counts the named orders that are not waited for. It has no other
+  field.
+- **Assumed, not documented**: DNSE gives no fill an earlier time than the `createdDate` of its order, and the
+  `modifiedDate` of a finished order does not move.
 
 ## The check before an order and a cancel
 

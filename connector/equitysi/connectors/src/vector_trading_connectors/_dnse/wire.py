@@ -41,6 +41,7 @@ from vector_trading.connectors.errors import (
 from vector_trading.connectors.models import (
     Environment,
     Fill,
+    FillsPage,
     Instrument,
     OrderState,
     OrderStatus,
@@ -64,6 +65,7 @@ __all__ = [
     "SANDBOX_HOST",
     "TICK_SIZE",
     "Band",
+    "DnseFillsPage",
     "OrderFill",
     "TradingSession",
     "amount",
@@ -74,6 +76,7 @@ __all__ = [
     "fills_cursor",
     "instrument",
     "is_open",
+    "listed_quantity",
     "loads",
     "map_status",
     "order_fill",
@@ -86,6 +89,7 @@ __all__ = [
     "position",
     "position_rows",
     "require_same_order",
+    "running_total",
     "sign",
     "unlisted",
 ]
@@ -603,6 +607,19 @@ def fill_id(venue_order_id: str, cumulative: Decimal) -> str:
     return f"{venue_order_id}-{cumulative.normalize():f}"
 
 
+def running_total(fill: Fill) -> Decimal:
+    """The cumulative quantity in the id of a fill."""
+    return Decimal(fill.fill_id.rpartition("-")[2])
+
+
+def listed_quantity(row: dict[str, Any]) -> Decimal:
+    """What the fills of the finished order in ``row``, a row of the order book, must add up to:
+    ``quantity`` when it is filled, else ``fillQuantity``."""
+    whole = map_status(row.get("orderStatus")) is OrderStatus.FILLED
+    name = "quantity" if whole else "fillQuantity"
+    return dec(row.get(name), name)
+
+
 def parse_fills(payload: dict[str, Any], client_order_id: str) -> list[Fill]:
     """The fills of one ``/executions/{orderId}`` answer: every report that added quantity."""
     venue_order_id = str(payload.get("id"))
@@ -657,16 +674,34 @@ class OrderFill(Fill):
         return {**super().to_dict(), "source": "order"}
 
 
+@dataclass(frozen=True)
+class DnseFillsPage(FillsPage):
+    """A page of fills that names the orders whose fills are not all there yet.
+
+    ``incomplete`` holds their client order ids. The document has the key only when there is one;
+    otherwise it is the core's. A vth that does not know the field reads the page without it.
+    """
+
+    incomplete: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        """The page document, with ``incomplete`` when an order is named."""
+        document: dict[str, Any] = super().to_dict()
+        return {**document, "incomplete": list(self.incomplete)} if self.incomplete else document
+
+
 def order_fill(
-    detail: dict[str, Any], venue_order_id: str, client_order_id: str
+    row: dict[str, Any], detail: dict[str, Any], client_order_id: str
 ) -> OrderFill | None:
     """The one fill of a finished order, from its detail; ``None`` while the order can still trade.
 
     The detail carries only totals, so a fill per partial step would count the same shares twice:
     the order is reported once, when it is final, with everything it filled at its average price.
-    A detail of another order, more filled than ordered, or a value that is not a number is a
-    ``ValueError``.
+    ``row``, its row of the order book, decides: ``None`` also while the order is open there, or
+    while the detail has another quantity than the one it names (DNO-R18). A detail of another
+    order, more filled than ordered, or a value that is not a number is a ``ValueError``.
     """
+    venue_order_id = str(row.get("id"))
     if str(detail.get("id")) != venue_order_id:
         raise ValueError("the order detail is of another order.")
     filled = dec(detail.get("fillQuantity"), "fillQuantity")
@@ -675,6 +710,8 @@ def order_fill(
         raise ValueError("DNSE field 'fillQuantity' is outside the order quantity.")
     status = map_status(detail.get("orderStatus"))
     if is_open(status) or filled == 0:
+        return None
+    if is_open(map_status(row.get("orderStatus"))) or filled != listed_quantity(row):
         return None
     if status is OrderStatus.FILLED and filled != ordered:
         return None  # the totals have not caught up with the status yet
