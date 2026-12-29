@@ -33,6 +33,9 @@ install-js:
 # five data sources.
 CONNECTORS := connector/equitysi/connectors
 ICEBERG := execution/equitysi/iceberg
+# The three algorithms that leave the core as plugins. Their gate is a part of `make check-iceberg` and
+# reads their `src/`: do not install them here, or the core refuses the copy that check_entry.py makes.
+ALGORITHMS := $(addprefix execution/equitysi/,twap vwap best-bid-ask)
 DATA := $(addprefix dataset/equitysi/,okx bybit hyperliquid dex vietnam-ssi)
 # The four data sources that leave the core as plugins. Their gate is the one of the packages above.
 MARKET_DATA := $(addprefix dataset/equitysi/,$(addsuffix -market-data,binance dnse yahoo tradingview))
@@ -129,6 +132,10 @@ check-connectors:
 check-iceberg:
 	env -u VT_HOME -u VT_ALPHAS_DIR -u VT_CONNECTORS PYTEST_ADDOPTS="-o pythonpath=tests" \
 		$(MAKE) -C $(ICEBERG) check
+	for d in $(ALGORITHMS); do \
+		(cd $$d && ruff check . && ruff format --check . && mypy src && \
+			env -u VT_HOME -u VT_ALPHAS_DIR -u VT_CONNECTORS pytest -q) || exit 1; \
+	done
 
 check-data:
 	for d in $(DATA) $(MARKET_DATA); do $(MAKE) -C $$d check || exit 1; done
