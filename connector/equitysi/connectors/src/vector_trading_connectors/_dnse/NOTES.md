@@ -252,6 +252,36 @@ a sandbox lists none, its detail.
   field.
 - The field `metadata` of an answer is never logged or stored.
 
+## The order that was sent
+
+DNSE's order body has no client id, so an order of this home is found by DNSE's number, and DNSE may give a
+number again on another day.
+
+- **The name** (DNO-R4, REMB-R1). An order of DNSE has this home's id when its number, its content (symbol, side,
+  quantity, price) and, where the time decides, its send time fit: `createdDate` is at most 5 minutes before
+  or after the send. Exactly 5 minutes fits, 1 second more does not. The day follows from the time. Any other
+  order is `dnse-<number>` in `open_orders`, `fills_since` and `find_order`, its fills are returned under that
+  name, and no read stops because of it.
+- **The send time** is the time of DNSE's acknowledgement as vth stored it, in whole seconds
+  (`remember_send_times`, which vth calls before `remember_orders`). The process that sent the order takes the
+  time of its own acknowledgement, in whole seconds too, so that the next process gives the same name.
+- **The clocks.** `createdDate` is on DNSE's clock and the send time on this one. The measured difference moves the
+  limit on its own side outward and never narrows the other. Without a `Date` in the answers, or with more
+  than 5 minutes between the clocks, nothing is widened.
+- **A cancel** (DNO-R5) reads the order first and goes out only for an open order that has this home's id by the same
+  rule. Any other is `ORDER_UNKNOWN`, nothing was cancelled, and no cancel request is sent.
+- **Without a time** (DNO-R6) number and content decide: an older vth that gives no send times, an audit row
+  without one, and an answer without `createdDate`. A `createdDate` that is there and cannot be read is in doubt:
+  where the time decides, the order is not this home's.
+- **Where the time decides**: in the environments of `_TIME_DECIDES`, so on the sandbox alone. On live number and
+  content decide, and a time that does not fit is only logged.
+- **The log line**, level warning, at most one for a call, in the local log only:
+  `event=dnse_send_time_differs connector=<id> environment=<sandbox|live> call=<orders|fills|find|cancel>
+  apart=<under_1h|same_day|other_day> orders=<count>`. `apart` is that of the largest difference, a day is one
+  at DNSE (UTC+7), and `orders` counts the orders that differ. It has no other field.
+- **What it cannot tell**: an equal order under the same number and within the 5 minutes is taken for the one
+  that was sent. A number given on two days belongs to the later order of this home.
+
 ## Which orders a read of the fills asks for
 
 `fills_since` reads the order list every time and asks DNSE for the fills of the orders that can have a new
@@ -338,7 +368,7 @@ dry run too. An older vth does not, and `submit` and `cancel` then check by them
 - **One check for both callers** (DNO-R7). `_check_order` holds every refusal of an order and the reads it
   needs, in this order: reduce-only, type and time in force, instrument, lot and price step, price band and
   halt, account number, loan package. `_check_cancel` does the same for a cancel: the id, then one read of the
-  order, which must be the one that was sent (REMB-R1) and open. Both send `GET` only. An id that was used
+  order, which must be the one that was sent (DNO-R5) and open. Both send `GET` only. An id that was used
   with other content is refused with no request; a repeat of the same order passes with no request, because
   `submit` answers it with the first acknowledgement.
 - **A check is used once, for 60 seconds** (DNO-R8, DNO-R9). A check that passed keeps the address and the body
@@ -612,8 +642,8 @@ buying power were not recorded: `DnseMock` gives the document's in both kinds.
 - **Client ids of other processes.** DNSE's order body has no client-supplied id. The service gives
   the connector the orders this home sent, from the account's order audit (`remember_orders`), so a new
   process names and cancels them. The link is DNSE's order id; the name is used only while the order
-  under that id still has the symbol, side, quantity and price that were sent, in the process that
-  sent it too (REMB-R1). An order sent from elsewhere is `dnse-<venue id>` and cannot be cancelled by a
+  under that id still has the symbol, side, quantity and price that were sent and, on the sandbox, was
+  created near its send, in the process that sent it too ("The order that was sent"). An order sent from elsewhere is `dnse-<venue id>` and cannot be cancelled by a
   client id. This holds on both environments.
 - **An order whose answer was lost** (`find_order`). It has no DNSE id here, so it is looked for by
   content in the order book: every page of it, NORMAL STOCK orders with the symbol, side, quantity and

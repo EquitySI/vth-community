@@ -1,5 +1,5 @@
-"""The rules of an order, LSO-R1 to LSO-R11, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R19, each with its allowed
-and its refused case.
+"""The rules of an order, LSO-R1 to LSO-R11 and DNO-R1 to DNO-R19, each with its allowed and its
+refused case.
 
 They run through vth's connector service, which every command and tool uses, on scratch homes and DNSE's
 stand-in. A property runs ``CASES`` drawn cases from a fixed seed, and a failure names its case.
@@ -20,9 +20,10 @@ import threading
 import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from email.utils import format_datetime
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -31,6 +32,7 @@ import httpx
 import pytest
 from test_stream import GUIDE_SIGNED_IN, GUIDE_WELCOME, Line
 from test_stream import order as order_message
+from vector_trading.connectors import service as service_module
 from vector_trading.connectors import stream
 from vector_trading.connectors.errors import (
     ORDERS_REFUSED,
@@ -48,7 +50,7 @@ from vector_trading.connectors.models import (
 )
 from vector_trading.connectors.models import Side as Way
 from vector_trading.connectors.service import AccountRef, ConnectorService
-from venue import CLASSES, CODE, FIELDS, ORDER, Accounts, Venue, error, order
+from venue import CLASSES, CODE, FIELDS, ORDER, SANDBOX, Accounts, Venue, error, order
 
 from vth.community_kimnt93.dnse_lightspeed_api_v2._dnse import base, testing
 from vth.community_kimnt93.dnse_lightspeed_api_v2.reads import Side
@@ -3353,3 +3355,941 @@ def test_dno_r14_through_the_service_the_three_orders(
         assert page["cursor"].endswith(f"|{ids[-1]}")
         assert page.get("incomplete") == (["dnse-1002"] if named else None), seconds
         assert sorted(tuple(one) for one in stored) == [fills[number] for number in booked], seconds
+
+
+# ------------------ DNO-R4 to DNO-R6: an order is named by its number, its day and its send time
+
+
+def _utc(text: str) -> datetime:
+    """A time of DNSE's day, UTC+7, as ``28 10:00:00`` of December 2026."""
+    day, _, clock = text.partition(" ")
+    return datetime.fromisoformat(f"2026-12-{day}T{clock}+07:00").astimezone(UTC)
+
+
+async def _goes_on(read: Callable[[], Awaitable[Any]]) -> Any:
+    """What the read returns: the rule about the send time stops no read, whatever DNSE says."""
+    try:
+        return await read()
+    except Exception as stopped:
+        raise AssertionError(f"the read was stopped: {stopped!r}") from stopped
+
+
+class SentOrder:
+    """One order of this home at DNSE's stand-in, which then says another creation time or content of it.
+
+    ``later`` asks in new processes: a connector that has the stored sign-in, and the order and its send
+    time from vth. Without it the connector that sent the order is asked.
+    """
+
+    def __init__(self, venue: Venue, sender: Any) -> None:
+        self.venue, self.sender = venue, sender
+        self.name, self.number, self.sent = "", "", ORDER
+        self.sent_at = venue.mock.clock()
+
+    async def submit(self, name: str) -> None:
+        """Send ``ORDER`` as ``name``: the only order that DNSE has now."""
+        self.sender._session.expires_at = self.venue.mock.clock() + LIFE
+        self.venue.mock._orders.clear()
+        self.name, self.sent = name, order(name)
+        ack = await self.sender.submit(self.sent)
+        self.number, self.sent_at = ack.venue_order_id, ack.submitted_at
+
+    def says(self, created: Any, **changes: Any) -> None:
+        """From now on DNSE says this of the order: ``created`` is a time, or what stands for one."""
+        if isinstance(created, datetime):
+            created = created.astimezone(UTC).isoformat(timespec="milliseconds")
+            created = created.replace("+00:00", "Z")
+        row = self.venue.mock._orders[self.number]
+        row.update({"createdDate": created, **changes})
+
+    async def asked_by(self, *, later: bool) -> Any:
+        """The connector that is asked."""
+        self.sender._session.expires_at = self.venue.mock.clock() + LIFE
+        if not later:
+            return self.sender
+        connector = await _next_process(self.venue, self.sender)
+        connector.remember_send_times({self.name: self.sent_at})
+        connector.remember_orders({self.name: (self.number, self.sent)})
+        return connector
+
+    async def names(self, connector: Any, *, find: bool = True) -> set[str]:
+        """The names that the reads give the order: open, filled and, with ``find``, looked for by its id."""
+        row = self.venue.mock._orders[self.number]
+        row.update(orderStatus="New", fillQuantity=0)
+        (state,) = await _goes_on(connector.open_orders)
+        row.update(orderStatus="Filled", fillQuantity=row["quantity"])
+        (fill,) = (await _goes_on(lambda: connector.fills_since(None))).fills
+        assert fill.fill_id == f"{self.number}-{row['quantity']}"  # its fill is there in any case
+        found = await connector.find_order(self.sent, self.sent_at) if find else None
+        row.update(orderStatus="New", fillQuantity=0)
+        said = {state.client_order_id, fill.client_order_id}
+        if found is None:  # the order that DNSE has is not the one that is looked for
+            return said
+        assert found.venue_order_id == self.number
+        return said | {found.client_order_id}
+
+
+def test_an_order_is_named_by_number_day_and_send_time(new_process: Callable[[], None]) -> None:
+    """Drawn creation times around the send, drawn clocks of DNSE, and the content that was sent or another
+    one, in the process that sent the order and in a new one. The order has our id when its content is
+    that of the order and DNSE created it at most 5 minutes before or after the send. A clock of DNSE
+    that is ahead moves the later limit, one that is behind the earlier one."""
+    rng = random.Random(SEED)
+    others = {"symbol": "HPG", "side": "NS", "quantity": 200, "price": 25100}
+    seen = set()
+
+    async def work() -> None:
+        sent = SentOrder(venue, await venue.signed_in())
+        # The example of the rule: 28 December 10:00:00, created 2 seconds later or on the next day.
+        venue.mock.clock._now = _utc("28 10:00:00")
+        await sent.submit("c-1")
+        assert (sent.number, sent.sent_at) == ("1001", _utc("28 10:00:00"))
+        for later in (False, True):
+            sent.says(_utc("28 10:00:02"))
+            assert await sent.names(await sent.asked_by(later=later)) == {"c-1"}
+            sent.says(_utc("29 09:15:00"))
+            assert await sent.names(await sent.asked_by(later=later)) == {"dnse-1001"}
+
+        for case in range(CASES):
+            if case % 50 == 0:
+                sent.sender = await _next_process(venue, sent.sender)
+            await sent.submit(f"case{case}")
+            new_process()
+            away = rng.choice([0, 0, rng.randint(-300, 300)])
+            venue.mock.ahead = timedelta(seconds=away)
+            first, last = -300 + min(0, away), 300 + max(0, away)
+            apart = rng.choice(
+                [
+                    first,
+                    first - 1,
+                    last,
+                    last + 1,
+                    rng.randint(-900, 900),
+                    rng.randint(-90000, 90000),
+                ]
+            )
+            changed = rng.sample(list(others), rng.choice([0, 0, 0, 1, 2]))
+            created = sent.sent_at + timedelta(seconds=apart)
+            sent.says(created, **{name: others[name] for name in changed})
+            ours = first <= apart <= last and not changed
+            later = rng.random() < 0.5
+            names = await sent.names(await sent.asked_by(later=later))
+            assert names == {sent.name if ours else f"dnse-{sent.number}"}, (
+                case,
+                away,
+                apart,
+                later,
+            )
+            seen.add((ours, later))
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+    assert seen == {(ours, later) for ours in (True, False) for later in (True, False)}
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["one-process", "a-new-one"])
+@pytest.mark.parametrize(
+    ("ahead", "first", "last"),
+    [
+        (0, -300, 300),
+        (240, -300, 540),
+        (-240, -540, 300),
+        (300, -300, 600),
+        (-300, -600, 300),
+        (None, -300, 300),  # DNSE's answers have no Date
+        (301, -300, 300),  # more than 5 minutes is no measurement of the clocks
+        (-301, -300, 300),
+    ],
+)
+def test_dno_r4_exactly_5_minutes_and_one_second_more(
+    ahead: int | None, first: int, last: int, later: bool
+) -> None:
+    """``ahead``: how far DNSE's clock is ahead of ours. No read is stopped by the rule."""
+
+    async def work() -> None:
+        sent = SentOrder(venue, await venue.signed_in())
+        venue.mock.ahead = None if ahead is None else timedelta(seconds=ahead)
+        for apart, ours in (
+            (first, True),
+            (first - 0.001, False),
+            (first - 1, False),
+            (last, True),
+            (last + 0.001, False),
+            (last + 1, False),
+            (0, True),
+        ):
+            await sent.submit(f"at {apart}")
+            sent.says(sent.sent_at + timedelta(seconds=apart))
+            asked = await sent.asked_by(later=later)
+            names = await sent.names(asked, find=ahead is None or abs(ahead) <= 300)
+            assert names == {sent.name if ours else f"dnse-{sent.number}"}, apart
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["one-process", "a-new-one"])
+@pytest.mark.parametrize(
+    ("sent_at", "created", "ours"),
+    [
+        ("28 20:00:00", "28 20:00:02", True),  # taken in the evening for the next day
+        ("28 23:58:00", "29 00:01:00", True),  # the day follows from the time
+        ("28 20:00:00", "29 09:00:00", False),
+        ("28 09:15:00", "28 14:15:00", False),  # the same day is not enough
+    ],
+)
+def test_dno_r4_the_day_follows_from_the_send_time(
+    sent_at: str, created: str, ours: bool, later: bool
+) -> None:
+    """Read on 29 December at 09:30. There is no rule "sent today"."""
+
+    async def work() -> None:
+        clock = venue.mock.clock
+        clock._now = _utc(sent_at)
+        sent = SentOrder(venue, await venue.signed_in())
+        await sent.submit("c-1")
+        sent.says(_utc(created))
+        clock._now = _utc("29 09:30:00")
+        connector = await sent.asked_by(later=later)
+        assert await sent.names(connector, find=False) == {"c-1" if ours else "dnse-1001"}
+        code, methods = ("ok", ["DELETE"]) if ours else ("ORDER_UNKNOWN", [])
+        _asked(venue)
+        assert await outcome(connector.cancel("c-1")) == code
+        assert [method for method, _ in _asked(venue) if method != "GET"] == methods
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+def test_dno_r4_a_number_that_dnse_gave_again() -> None:
+    """``c-1`` and ``c-2``, equal orders of two days with number 1001. The number is that of the last one,
+    in the process that sent both and in a new one, and it names only the order of its own day."""
+
+    async def work() -> None:
+        first = connector = await venue.signed_in()
+        times = {}
+        for name in ("c-1", "c-2"):
+            venue.mock._orders.clear()
+            venue.mock._next_order = 1001
+            venue.mock.clock.advance(timedelta(days=1))
+            connector._session.expires_at = venue.mock.clock() + LIFE
+            ack = await connector.submit(order(name))
+            assert ack.venue_order_id == "1001"
+            times[name] = ack.submitted_at
+        later = await _next_process(venue, first)
+        later.remember_send_times(times)
+        later.remember_orders({"c-2": ("1001", order("c-2"))})  # vth gives the last owner alone
+        row = venue.mock._orders["1001"]
+        for connector in (first, later):
+            for day, name in (("c-2", "c-2"), ("c-1", "dnse-1001")):
+                row["createdDate"] = times[day].isoformat().replace("+00:00", "Z")
+                (state,) = await connector.open_orders()
+                assert state.client_order_id == name
+                assert await outcome(connector.check_cancel("c-1")) == "ORDER_UNKNOWN"
+                wanted = "ok" if name == "c-2" else "ORDER_UNKNOWN"
+                assert await outcome(connector.check_cancel("c-2")) == wanted
+        assert venue.writes("DELETE") == []
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+def test_dno_r4_a_lost_order_is_found_under_the_number_of_an_older_one() -> None:
+    """``c-1`` of yesterday had number 1001. ``c-2`` is equal, its answer was lost, and DNSE gave it the
+    number again: the order of the book is ``c-2``."""
+
+    async def work() -> None:
+        sent = SentOrder(venue, await venue.signed_in())
+        await sent.submit("c-1")
+        venue.mock.clock.advance(timedelta(days=1))
+        now = venue.mock.clock()
+        sent.says(now)
+        for later in (False, True):
+            connector = await sent.asked_by(later=later)
+            state = await connector.find_order(order("c-2"), now)
+            assert (state.client_order_id, state.venue_order_id) == ("c-2", "1001")
+            assert await connector.find_order(order("c-3", qty=Decimal(200)), now) is None
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+def test_dno_r4_one_order_that_does_not_fit_stops_no_other(
+    side: Side, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Six orders of this home in one read, with creation times that fit, that do not, that are not there
+    and that cannot be read. Each read ends well and gives all of them. A time that cannot be read is in
+    doubt: where the time decides, the order is not named ours."""
+    out_of_the_calendar = "9999-12-31T23:59:59Z"
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        now = venue.mock.clock()
+        day_before = (now - timedelta(days=1)).isoformat().replace("+00:00", "Z")
+        said = [_iso(now), day_before, None, "yesterday", out_of_the_calendar, _iso(now)]
+        numbers = [venue.order(filled=False) for _ in said]
+        sent = {f"c-{n}": (n, order(f"c-{n}", limit_price=Decimal(23000))) for n in numbers}
+        for number, created in zip(numbers, said, strict=True):
+            venue.mock._orders[number]["createdDate"] = created
+        fit = {numbers[0], numbers[2], numbers[5]} if side is Side.SANDBOX else set(numbers)
+        connector = await _later(venue, first)
+        connector.remember_send_times(dict.fromkeys(sent, now))
+        connector.remember_orders(sent)
+        wanted = {n: f"c-{n}" if n in fit else f"dnse-{n}" for n in numbers}
+        for read in (connector.open_orders, lambda: connector.fills_since(None)):
+            caplog.clear()
+            page = await _goes_on(read)
+            states = getattr(page, "fills", page)
+            named = {
+                getattr(s, "venue_order_id", None) or s.fill_id.split("-")[0]: s.client_order_id
+                for s in states
+            }
+            assert named == wanted
+            call = "orders" if states is page else "fills"
+            assert _send_time_lines(caplog) == [_send_time_line(side, call, "other_day", 2)]
+            for number in numbers:
+                venue.mock.fill(number)
+
+    def _iso(moment: datetime) -> str:
+        return moment.isoformat().replace("+00:00", "Z")
+
+    venue = Venue(side)
+    run(work())
+
+
+def test_dno_r4_the_name_in_memory_follows_the_send_time(new_process: Callable[[], None]) -> None:
+    """A settled order is answered from memory, and its name is worked out at each read: with a send time
+    that fits, one that does not, none, and one that comes later to the same connector."""
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        now = venue.mock.clock()
+        number = venue.mock.past_order(now - timedelta(minutes=9), 100)
+        created = now - timedelta(minutes=10)
+        for turn, (at, name) in enumerate(
+            (
+                (created, "ours"),
+                (created - timedelta(days=1), f"dnse-{number}"),
+                (None, "ours"),
+                (created + timedelta(minutes=5), "ours"),
+                (created + timedelta(minutes=5, seconds=1), f"dnse-{number}"),
+            )
+        ):
+            connector = await _next_process(venue, first)
+            connector.remember_send_times({} if at is None else {"ours": at})
+            connector.remember_orders({"ours": (number, order("ours"))})
+            _asked(venue)
+            (fill,) = (await connector.fills_since(None)).fills
+            assert fill.client_order_id == name, turn
+            assert bool(_orders_asked(venue)) is (turn == 0)
+        connector.remember_send_times({"ours": created})
+        connector.remember_orders({"ours": (number, order("ours"))})
+        (fill,) = (await connector.fills_since(None)).fills
+        assert fill.client_order_id == "ours"
+
+    venue = Venue(Side.SANDBOX, prices=True)
+    run(work())
+
+
+def test_dno_r4_the_sender_keeps_the_time_of_its_own_answer() -> None:
+    """The process that sent the order goes by its own acknowledgement, in the whole seconds in which vth
+    stores it, so that the next process gives the same name. A repeat and vth's times change nothing."""
+
+    async def work() -> None:
+        sent = SentOrder(venue, await venue.signed_in())
+        venue.mock.ahead = None  # DNSE's Date has whole seconds, so it would be 0.9 seconds behind
+        sent.sender._last_skew = None
+        venue.mock.clock.advance(timedelta(milliseconds=900))
+        await sent.submit("c-1")
+        whole = sent.sent_at.replace(microsecond=0)
+        sent.sent_at = whole  # what the next process gets from vth
+        venue.mock.clock.advance(timedelta(minutes=20))
+        assert (await sent.sender.submit(sent.sent)).duplicate
+        sent.sender.remember_send_times({"c-1": whole + timedelta(days=1)})
+        sent.sender.remember_orders({"c-1": ("1001", sent.sent)})
+        for apart, ours in ((-300, True), (-300.001, False), (300, True), (300.001, False)):
+            sent.says(whole + timedelta(seconds=apart))
+            for later in (False, True):
+                names = await sent.names(await sent.asked_by(later=later))
+                assert names == {"c-1" if ours else "dnse-1001"}, (apart, later)
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+def test_cancel_uses_the_send_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drawn creation times and clocks of DNSE, open and filled orders, with and without a check before,
+    in the process that sent the order and in a new one. A cancel request goes out only for an open order
+    whose creation time fits. Every other cancel is ``ORDER_UNKNOWN`` with no cancel request."""
+    rng = random.Random(SEED)
+    ends = set()
+
+    async def work() -> None:
+        sent = SentOrder(venue, await venue.signed_in())
+        # The example of the rule: 28 December 10:00:00, created 2 seconds later or on the next day.
+        clocks.wall._now = _utc("28 10:00:00")
+        for later in (False, True):
+            for created, code, writes in (
+                ("29 09:15:00", "ORDER_UNKNOWN", ()),
+                ("28 10:00:02", "ok", ("DELETE",)),
+            ):
+                await sent.submit(f"{created} {later}")
+                sent.says(_utc(created))
+                connector = await sent.asked_by(later=later)
+                reads = ["GET"] * (1 + later)
+                ended, words, _ = await _said(partial(connector.cancel, sent.name))
+                assert (ended, "Nothing was cancelled" in words) == (code, code != "ok")
+                assert [method for method, _ in _asked(venue)][-len(reads) - len(writes) :] == [
+                    *reads,
+                    *writes,
+                ]
+
+        for case in range(CASES):
+            if case % 50 == 0:
+                sent.sender = await _next_process(venue, sent.sender)
+            await sent.submit(f"case{case}")
+            away = rng.choice([0, rng.randint(-300, 300)])
+            venue.mock.ahead = timedelta(seconds=away)
+            first, last = -300 + min(0, away), 300 + max(0, away)
+
+            def at_dnse(first: int = first, last: int = last) -> bool:
+                """DNSE's order gets a drawn time and state; whether it can be cancelled."""
+                apart = rng.choice(
+                    [0, first, first - 1, last, last + 1, rng.randint(-90000, 90000)]
+                )
+                status = rng.choice(["New", "New", "PartiallyFilled", "Filled"])
+                sent.says(sent.sent_at + timedelta(seconds=apart), orderStatus=status)
+                return first <= apart <= last and status != "Filled"
+
+            later = rng.random() < 0.5
+            connector = await sent.asked_by(later=later)
+            good, passed, reads = at_dnse(), False, ["GET"] * (1 + later)
+            if rng.random() < 0.7:
+                code = "ok" if good else "ORDER_UNKNOWN"
+                await _ends(venue, connector.check_cancel(sent.name), *reads, code=code)
+                passed, reads = good, reads[:1]
+            clocks.move(away := rng.choice([0, 60, 61]))
+            if rng.random() < 0.3:
+                good = at_dnse()  # it changed after the check
+            if passed and away <= 60:
+                await _ends(venue, connector.cancel(sent.name), "DELETE")
+                ends.add("at once")
+                continue
+            code = "ok" if good else "ORDER_UNKNOWN"
+            writes = ["DELETE"] * good
+            await _ends(venue, connector.cancel(sent.name), *reads, *writes, code=code)
+            ends.add(code)
+
+    venue = Venue(Side.SANDBOX)
+    clocks = HandClocks(monkeypatch, venue)
+    run(work())
+    assert ends == {"at once", "ok", "ORDER_UNKNOWN"}
+
+
+def test_dno_r5_a_check_is_about_the_send_time_too() -> None:
+    """vth gives another send time between the check and the cancel: the order is read again."""
+
+    async def work() -> None:
+        sent = SentOrder(venue, await venue.signed_in())
+        for before, then, code, writes in (
+            (None, timedelta(days=-1), "ORDER_UNKNOWN", ()),
+            (timedelta(0), timedelta(minutes=6), "ORDER_UNKNOWN", ()),
+            (timedelta(minutes=1), timedelta(0), "ok", ("DELETE",)),
+        ):
+            await sent.submit(f"{before} {then}")
+            connector = await _next_process(venue, sent.sender)
+            await connector.account()
+            for moved, call, methods, ended in (
+                (before, connector.check_cancel, ("GET",), "ok"),
+                (then, connector.cancel, ("GET", *writes), code),
+            ):
+                times = {} if moved is None else {sent.name: sent.sent_at + moved}
+                connector.remember_send_times(times)
+                connector.remember_orders({sent.name: (sent.number, sent.sent)})
+                await _ends(venue, call(sent.name), *methods, code=ended)
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+@pytest.mark.parametrize("checked", [True, False], ids=["as-shipped", "before-the-gate"])
+def test_without_a_time_the_content_decides(
+    side: Side, checked: bool, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The table of the rule: the environment, whether the time was checked there, the send time and the
+    creation time, each there or not, and the content that was sent or another one."""
+    assert base._TIME_DECIDES == {Environment.SANDBOX}
+    if not checked:
+        monkeypatch.setattr(base, "_TIME_DECIDES", frozenset())
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        now = venue.mock.clock()
+        number, decides = venue.order(filled=False), checked and side is Side.SANDBOX
+        row = venue.mock._orders[number]
+        near, a_day = (
+            (now + away).isoformat().replace("+00:00", "Z")
+            for away in (timedelta(seconds=2), timedelta(days=1))
+        )
+        for at, created, price in itertools.product(
+            (now, None), (near, a_day, None, ""), (23000, 23100)
+        ):
+            row.update(createdDate=created, price=price, orderStatus="New", fillQuantity=0)
+            connector = await _later(venue, first)
+            connector.remember_send_times({} if at is None else {"c-1": at})
+            connector.remember_orders({"c-1": (number, order("c-1", limit_price=Decimal(23000)))})
+            differs = at is not None and created == a_day and price == 23000
+            ours = price == 23000 and not (differs and decides)
+            what = (at, created, price)
+            caplog.clear()
+            (state,) = await connector.open_orders()
+            assert state.client_order_id == ("c-1" if ours else f"dnse-{number}"), what
+            line = [_send_time_line(side, "orders", "other_day")] if differs else []
+            assert _send_time_lines(caplog) == line, what
+            if side is Side.SANDBOX:
+                ended = "ok" if ours else "ORDER_UNKNOWN"
+                assert await outcome(connector.check_cancel("c-1")) == ended, what
+
+    venue = Venue(side)
+    run(work())
+
+
+def test_dno_r6_live_is_never_an_environment_in_which_the_time_decides(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Drawn creation times up to 400 days from the send on live, with the constant as it is shipped: the
+    order keeps our id, every read ends well, and a time that does not fit is one line in the log."""
+    assert Environment.LIVE not in base._TIME_DECIDES
+    rng = random.Random(SEED)
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        now, number = venue.mock.clock(), venue.order(filled=False)
+        connector.remember_send_times({"c-1": now})
+        connector.remember_orders({"c-1": (number, order("c-1", limit_price=Decimal(23000)))})
+        for _ in range(CASES):
+            apart = rng.choice([-1, 1]) * 10 ** rng.uniform(0, 7.5)
+            at = now + timedelta(seconds=apart)
+            venue.mock._orders[number]["createdDate"] = at.isoformat().replace("+00:00", "Z")
+            caplog.clear()
+            (state,) = await connector.open_orders()
+            assert state.client_order_id == "c-1", apart
+            assert len(_send_time_lines(caplog)) == (abs(at - now) > timedelta(minutes=5)), apart
+
+    venue = Venue(Side.LIVE)
+    run(work())
+
+
+def _send_time_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The whole lines about a send time."""
+    found = [r for r in caplog.records if "send_time" in r.getMessage()]
+    assert all(record.levelno == logging.WARNING for record in found)
+    return [record.getMessage() for record in found]
+
+
+def _send_time_line(side: Side, call: str, apart: str, orders: int = 1) -> str:
+    """The event and its five other fields, and nothing else."""
+    return (
+        f"event=dnse_send_time_differs connector={CLASSES[side].id} environment={side.name.lower()} "
+        f"call={call} apart={apart} orders={orders}"
+    )
+
+
+def test_dno_r6_the_line_has_six_fields_and_there_is_one_for_a_call(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Each call says one line, about the largest difference and with the number of the orders. No line has
+    a value of an order or an account, whatever its level."""
+    caplog.set_level(logging.DEBUG)
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        now = venue.mock.clock()
+        numbers = [venue.order(filled=False) for _ in range(3)]
+        sent = {f"ours-{n}": (n, order(f"ours-{n}", limit_price=Decimal(23000))) for n in numbers}
+
+        def created(*apart: int) -> None:
+            for number, seconds in zip(numbers, apart, strict=True):
+                at = (now + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+                venue.mock._orders[number]["createdDate"] = at
+
+        for apart, word, count in (
+            ((301, 0, 0), "under_1h", 1),
+            ((-3599, 300, -301), "under_1h", 2),
+            ((3600, -301, 0), "same_day", 2),
+            ((400, 7200, 86400), "other_day", 3),
+            ((0, 300, -300), "", 0),
+        ):
+            connector = await _later(venue, first)
+            connector.remember_send_times(dict.fromkeys(sent, now))
+            connector.remember_orders(sent)
+            created(*apart)
+            calls: dict[str, Callable[[], Awaitable[Any]]] = {
+                "orders": connector.open_orders,
+                "find": lambda c=connector: c.find_order(order("never", qty=Decimal(900)), now),
+                "fills": lambda c=connector: c.fills_since(None),
+            }
+            for call, read in calls.items():
+                for number in numbers:
+                    row = venue.mock._orders[number]
+                    row.update(orderStatus="New", fillQuantity=0)
+                    if call == "fills":
+                        venue.mock.fill(number)
+                caplog.clear()
+                await read()
+                line = [_send_time_line(venue.side, call, word, count)] if count else []
+                assert _send_time_lines(caplog) == line, (call, apart)
+                own = [r.getMessage() for r in caplog.records if r.name == base.__name__]
+                for value in (*numbers, "ours", "ACB", "23000", "2026-", "0000000001", "main"):
+                    assert value not in "\n".join(own), value
+
+        if venue.side is Side.LIVE:
+            return
+        created(-301, 0, 0)
+        for number in numbers:
+            venue.mock._orders[number].update(orderStatus="New", fillQuantity=0)
+        connector = await _later(venue, first)
+        connector.remember_send_times(dict.fromkeys(sent, now))
+        connector.remember_orders(sent)
+        for call in (connector.check_cancel, connector.cancel):
+            for name, lines in (
+                (f"ours-{numbers[0]}", [_send_time_line(venue.side, "cancel", "under_1h")]),
+                (f"ours-{numbers[1]}", []),
+            ):
+                caplog.clear()
+                assert await outcome(call(name)) == ("ORDER_UNKNOWN" if lines else "ok")
+                assert _send_time_lines(caplog) == lines
+
+    for side in (Side.SANDBOX, Side.LIVE):
+        venue = Venue(side)
+        run(work())
+
+
+@pytest.mark.parametrize(
+    ("sent_at", "created", "word"),
+    [
+        ("28 23:30:00", "29 01:00:00", "other_day"),  # one day in UTC
+        ("28 06:00:00", "28 08:00:00", "same_day"),  # two days in UTC
+    ],
+)
+def test_dno_r6_a_day_of_the_line_is_one_at_dnse(
+    caplog: pytest.LogCaptureFixture, sent_at: str, created: str, word: str
+) -> None:
+    async def work() -> None:
+        first = await venue.signed_in()
+        number = venue.order(filled=False)
+        venue.mock._orders[number]["createdDate"] = _utc(created).isoformat()
+        connector = await _later(venue, first)
+        connector.remember_send_times({"c-1": _utc(sent_at)})
+        connector.remember_orders({"c-1": (number, order("c-1", limit_price=Decimal(23000)))})
+        await connector.open_orders()
+        assert _send_time_lines(caplog) == [_send_time_line(Side.SANDBOX, "orders", word)]
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+def test_dno_r6_the_line_is_there_when_the_read_fails_later(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The first order of the read has another creation time, and DNSE does not answer about the second."""
+
+    def answer(request: httpx.Request) -> httpx.Response | None:
+        if request.url.path.endswith(f"/{numbers[1]}"):
+            raise httpx.ReadTimeout("no answer", request=request)
+        return None
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        numbers.extend(venue.order() for _ in range(2))
+        day_before = venue.mock.clock() - timedelta(days=1)
+        connector.remember_send_times({"c-1": day_before})
+        connector.remember_orders({"c-1": (numbers[0], order("c-1", limit_price=Decimal(23000)))})
+        venue.answer = answer
+        assert await outcome(connector.fills_since(None)) == "VENUE_UNAVAILABLE"
+        assert _send_time_lines(caplog) == [_send_time_line(Side.SANDBOX, "fills", "other_day")]
+        venue.answer = lambda _request: None
+        names = [fill.client_order_id for fill in (await connector.fills_since(None)).fills]
+        assert names == [f"dnse-{number}" for number in numbers]
+
+    venue, numbers = Venue(Side.SANDBOX), []  # type: tuple[Venue, list[str]]
+    run(work())
+
+
+def test_an_order_of_an_earlier_day_is_not_said_to_be_gone() -> None:
+    """The sandbox lists orders of earlier days too, so the words do not say that DNSE has them no more."""
+
+    async def work() -> None:
+        connector = await venue.signed_in()
+        yesterday = venue.mock.clock() - timedelta(days=1)
+        _asked(venue)
+        code, words, details = await _said(partial(connector.find_order, ORDER, yesterday))
+        assert (code, details["reason"], _asked(venue)) == ("ORDER_UNKNOWN", "day_over", [])
+        assert "no longer" not in words
+        assert "only orders of today are looked for" in words
+
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+# ------------------------------------------ the way through vth: its send times, checks and journals
+
+
+class NoSendTimes:
+    """In place of ``RemembersSendTimes`` in vth's service: a vth without FINAL-7101 asks for no times."""
+
+
+@pytest.fixture(params=["send-times", "no-send-times"])
+def gives_times(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> bool:
+    """Whether vth gives the send times."""
+    if request.param == "no-send-times":
+        monkeypatch.setattr(service_module, "RemembersSendTimes", NoSendTimes)
+    return bool(request.param == "send-times")
+
+
+def _sent_rows(service: ConnectorService) -> list[tuple[str, str, bool, bool]]:
+    """What the order audit says: action, client id, whether it was sent and whether it was a dry run."""
+    rows = service.audit(Accounts.sandbox).read()
+    return [(r["action"], r["client_order_id"], r["sent"], r["dry_run"]) for r in rows]
+
+
+def the_sent_order_in_a_new_process(home: str, created: str, old_row: bool) -> None:
+    """What the new Python process of the next test does: DNSE has the order 1001 of the home, created
+    then. It prints the names of its reads, how the cancel ended, and the cancel requests."""
+
+    async def work() -> None:
+        accounts = Accounts(Path(home), prices=True)
+        mock, parts = accounts.venue.mock, Partly(accounts, True)
+        mock.clock._now = datetime.fromisoformat(created) + timedelta(minutes=30)
+        number = accounts.venue.order(filled=False, quantity=200)
+        mock._orders[number].update(price=25000, createdDate=created)
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+            if old_row:
+                path = service.audit(accounts.sandbox).path
+                text = path.read_text("utf-8")
+                assert '"submitted_at"' in text
+                path.write_text(text.replace('"submitted_at"', '"another_name"'), "utf-8")
+            (state,) = await service.open_orders(accounts.sandbox)
+            parts.fill(number, 100)
+            (fill,) = (await service.fills(accounts.sandbox))["fills"]
+            ended = await outcome(service.cancel(accounts.sandbox, "c-1"))
+        names = [state["client_order_id"], fill["client_order_id"]]
+        booked, (*_, last) = _journal(accounts.process()), _sent_rows(accounts.process())
+        print(json.dumps([names, booked, ended, len(accounts.venue.writes("DELETE")), last[:3]]))
+
+    run(work())
+
+
+@pytest.mark.parametrize(
+    ("after", "old_row", "ours"),
+    [(2, False, True), (86400, False, False), (86400, True, True)],
+    ids=["its-own", "of-the-next-day", "a-row-without-a-time"],
+)
+def test_dno_r4_through_the_service_in_the_next_process(
+    tmp_path: Path, after: int, old_row: bool, ours: bool
+) -> None:
+    """Send; a new Python process; read; cancel. The new one has the files of the home alone. A row of the
+    order audit without the time is one of an older vth: the content decides."""
+
+    async def work() -> datetime:
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+            sent = await submit(service, order("c-1", qty=Decimal(200)))
+            assert sent["venue_order_id"] == "1001"
+            return datetime.fromisoformat(sent["submitted_at"])
+
+    accounts = Accounts(tmp_path)
+    created = asyncio.run(work()) + timedelta(seconds=after)
+    done = subprocess.run(
+        [sys.executable, "-c", "import json, sys, test_order_rules as t\n"
+         "t.the_sent_order_in_a_new_process(*json.loads(sys.argv[1]))",
+         json.dumps([str(tmp_path), created.isoformat(), old_row])],
+        capture_output=True, text=True, timeout=120,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, sys.path))},
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr[-2000:]
+    names, booked, ended, cancels, last = json.loads(done.stdout)
+    name = "c-1" if ours else "dnse-1001"
+    assert (names, booked) == ([name, name], {name: 100})
+    assert (ended, cancels) == (("ok", 1) if ours else ("ORDER_UNKNOWN", 0))
+    assert last == ["cancel", "c-1", ours]
+
+
+@LISTED
+def test_dno_r4_through_the_service_two_days_with_equal_numbers(
+    tmp_path: Path, listed: bool, gives_times: bool, new_process: Callable[[], None]
+) -> None:
+    """DNSE gives number 1001 on two days, to ``c-1`` and to its equal ``c-2``: two fills in the journal,
+    each under its own name. Then the number is an equal order of a third day that nobody here sent. With
+    the send times it is not ours, and its fill is a third one; without them the content decides."""
+
+    async def day(name: str | None) -> None:
+        mock.clock.advance(timedelta(days=1))
+        mock._orders.clear()
+        mock._executions.clear()
+        mock._next_order = 1001
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+            if name is None:
+                assert accounts.venue.order(filled=False) == "1001"
+                mock._orders["1001"]["price"] = 25000
+            else:
+                assert (await submit(service, order(name)))["venue_order_id"] == "1001"
+        mock.clock.advance(timedelta(minutes=10))
+        parts.fill("1001", 100)
+        mock.clock.advance(timedelta(minutes=10))
+        for again in (False, True):  # in the process that sent it, and in the next one
+            if again:
+                new_process()
+            async with accounts.process() as service:
+                (fill,) = (await service.fills(accounts.sandbox))["fills"]
+                assert fill["client_order_id"] == name or name is None
+
+    async def work() -> None:
+        for index, name in enumerate(("c-1", "c-2"), 1):
+            await day(name)
+            fills = _fills(accounts.process())
+            assert [(f["fill_id"], f["client_order_id"]) for f in fills] == [
+                ("1001-100", n) for n in ("c-1", "c-2")[:index]
+            ]
+        await day(None)
+        fills = _fills(accounts.process())
+        last = "dnse-1001" if gives_times else "c-2"
+        assert [f["client_order_id"] for f in fills] == ["c-1", "c-2", last]
+        assert len({f["at"][:10] for f in fills}) == 3
+        async with accounts.process() as service:
+            for name in ("c-1", "c-2"):
+                assert await outcome(service.cancel(accounts.sandbox, name)) == "ORDER_UNKNOWN"
+
+    accounts = Accounts(tmp_path, prices=True)
+    mock, parts = accounts.venue.mock, Partly(accounts, listed)
+    run(work())
+    assert (len(accounts.venue.writes("POST")), accounts.venue.writes("DELETE")) == (2, [])
+
+
+def test_dno_r5_through_the_service_a_cancel_uses_the_send_time(
+    tmp_path: Path, gives_times: bool
+) -> None:
+    """In the next process number 1001 is an equal order of the next day, open. With the send times its
+    cancel is refused, sends nothing and is not stored as sent. Without them the content decides."""
+
+    async def work() -> None:
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+            await submit(service, ORDER)
+        row = accounts.venue.mock._orders["1001"]
+        row["createdDate"] = _created(accounts.venue, "1001", 86400)
+        async with accounts.process() as service:
+            code, words, _ = await _said(partial(service.cancel, accounts.sandbox, "c-1"))
+            wanted = ("ORDER_UNKNOWN", True) if gives_times else ("ok", False)
+            assert (code, "Nothing was cancelled" in words) == wanted
+            assert _sent_rows(service)[-1] == ("cancel", "c-1", not gives_times, False)
+
+    accounts = Accounts(tmp_path)
+    run(work())
+    assert len(accounts.venue.writes("DELETE")) == (not gives_times)
+
+
+def test_dno_r7_through_the_service_a_refused_order_is_not_sent_and_not_counted(
+    tmp_path: Path,
+) -> None:
+    """A reduce-only order: the dry run says that it would not be sent, ``--live`` twice gives the same
+    refusal, and nothing is stored as sent. Of 3 orders for the day, the next one is the second."""
+
+    async def work() -> None:
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+            await submit(service, order("c-1"))
+            wrong = order("r-1", reduce_only=True)
+            dry = await service.submit(accounts.sandbox, wrong, dry_run=True)
+            assert dry["would_submit"] is False
+            (rule,) = (c for c in dry["risk"]["checks"] if not c["ok"])
+            assert (rule["name"], "reduce_only" in rule["detail"]) == ("venue_rules", True)
+            said = [
+                await _said(partial(service.submit, accounts.sandbox, wrong, dry_run=False))
+                for _ in range(2)
+            ]
+            assert said[0] == said[1]
+            assert (said[0][0], said[0][1][:12]) == ("ORDER_CONSTRAINT", "reduce_only ")
+            assert set(service.send_journal(accounts.sandbox).read()) == {"c-1"}
+            assert _sent_rows(service) == [
+                ("submit", "c-1", True, False),
+                ("submit", "r-1", False, True),
+                ("submit", "r-1", False, False),
+                ("submit", "r-1", False, False),
+            ]
+            for name, code in (("c-2", "ok"), ("c-3", "ok"), ("c-4", "ORDER_CONSTRAINT")):
+                assert await outcome(submit(service, order(name))) == code
+            assert set(service.send_journal(accounts.sandbox).read()) == {"c-1", "c-2", "c-3"}
+
+    accounts = Accounts(tmp_path)
+    stored = accounts.store.load(SANDBOX.id, "main")
+    accounts.store.save(replace(stored, max_orders_per_day=3))
+    run(work())
+    assert len(accounts.venue.writes("POST")) == 3
+
+
+@PROCESS
+def test_dno_r9_through_the_service_a_cancel_of_a_filled_order_is_not_stored_as_sent(
+    tmp_path: Path, new_process: bool
+) -> None:
+    async def work() -> None:
+        service = accounts.process()
+        await accounts.sign_in(service)
+        await submit(service, ORDER)
+        accounts.venue.mock.fill("1001")
+        if new_process:
+            await service.aclose()
+            service = accounts.process()
+        assert await outcome(service.cancel(accounts.sandbox, "c-1")) == "ORDER_UNKNOWN"
+        assert _sent_rows(service)[-1] == ("cancel", "c-1", False, False)
+        await service.aclose()
+
+    accounts = Accounts(tmp_path)
+    run(work())
+    assert accounts.venue.writes("DELETE") == []
+
+
+@LISTED
+def test_dno_r16_through_the_service_a_page_that_names_an_order_moves_no_state(
+    tmp_path: Path, listed: bool, new_process: Callable[[], None]
+) -> None:
+    """A whole page moves the state of vth's journal. A page that names an order in ``incomplete`` stores its
+    fills and moves nothing, however often it is read. The fill that comes later is stored once, and the
+    state moves again."""
+
+    async def read(cursor: str | None = None) -> tuple[Any, Any, list[str]]:
+        new_process()
+        async with accounts.process() as service:
+            page = await service.fills(accounts.sandbox, cursor)
+            state = service.fill_journal(accounts.sandbox).state()
+        return page, state, _journaled(accounts)
+
+    async def work() -> None:
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+        now = mock.clock()
+        mock.past_order(now - timedelta(minutes=30), 100)
+        page, before, _ = await read()
+        assert before.cursor == page["cursor"] is not None
+        mock.past_order(now - timedelta(minutes=20), 200)
+        mock.past_order(now - timedelta(minutes=10), 100)
+        mock.late = {"1002": 200}
+        for cursor in (page["cursor"], page["cursor"], None):
+            short, state, stored = await read(cursor)
+            assert short["incomplete"] == ["dnse-1002"]
+            assert (state, stored) == (before, ["1001-100", "1003-100"])
+        mock.late = {}
+        for _ in range(2):
+            whole, state, stored = await read(page["cursor"])
+            assert ("incomplete" in whole, state.cursor) == (False, whole["cursor"])
+            assert stored == ["1001-100", "1002-200", "1003-100"]
+        assert state != before
+
+    accounts = Accounts(tmp_path, prices=True)
+    mock = accounts.venue.mock
+    Partly(accounts, listed)
+    run(work())

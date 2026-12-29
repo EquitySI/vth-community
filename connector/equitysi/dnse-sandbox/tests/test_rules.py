@@ -1,4 +1,4 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R19 on this package's
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R19 on this package's
 connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from _kit.rules import (
     a_caller_that_checks_first_stores_no_refused_order,
     a_cancel_follows_its_check,
     a_cancel_leaves_after_its_own_check_only,
+    a_cancel_uses_the_send_time,
     a_check_changes_no_request,
     a_later_fill_is_booked_once,
     a_live_time_never_stops_a_read,
@@ -32,6 +33,7 @@ from _kit.rules import (
     an_open_order_gives_what_the_list_names,
     an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
+    an_order_is_named_by_number_day_and_send_time,
     an_order_is_waited_for_at_most_two_minutes,
     an_order_leaves_after_its_own_check_only,
     each_field_alone_stops_the_read,
@@ -39,6 +41,7 @@ from _kit.rules import (
     now_holds,
     old_orders_cost_no_requests,
     one_line_for_one_read,
+    one_send_time_line_for_one_call,
     only_a_settled_order_is_kept,
     only_the_fills_wait,
     only_the_order_that_was_sent,
@@ -50,13 +53,16 @@ from _kit.rules import (
     the_name_is_worked_out_at_each_read,
     the_order_list_is_read_to_its_end,
     the_time_decides_only_where_it_was_checked,
+    through_the_service_a_filled_order_and_a_named_page,
     through_the_service_a_read_that_does_not_fit_stores_nothing,
     through_the_service_an_order_is_looked_for_5_minutes,
     through_the_service_old_orders_are_asked_once,
     through_the_service_only_the_order_that_was_sent,
+    through_the_service_the_send_time_names_the_order,
     through_the_service_the_three_orders,
     two_accounts_never_share_an_order,
     two_reads_at_the_same_time,
+    without_a_time_the_content_decides,
 )
 from vth.community_equitysi.dnse_sandbox import DnseSandbox
 from vth.community_equitysi.dnse_sandbox._dnse import base, testing
@@ -81,6 +87,8 @@ DOCUMENT: dict[str, str] = {
     "test_remb_r1_only_the_order_that_was_sent_is_cancelled_and_named": _PARTS,
     "test_remb_r1_through_the_service_no_cancel_and_no_fill_of_another_order": _PRICE,
     "test_dno_r1_through_the_service_a_read_that_does_not_fit_stores_nothing": _PRICE,
+    "test_dno_r4_through_the_service_the_send_time_names_the_order": _PRICE,
+    "test_dno_r9_through_the_service_a_filled_order_and_a_named_page": _PRICE,
     "test_dno_r12_through_the_service_old_orders_are_asked_once": _PRICE,
     "test_dno_r14_through_the_service_the_three_orders": _PRICE,
     "test_find_order_has_an_upper_time_limit": _MICROSECONDS,
@@ -195,6 +203,46 @@ class TestSandboxRules(Rules):
                 )
 
         asyncio.run(work())
+
+    # ---------------------------------------------------- DNO-R4 to DNO-R6, DNO-R9, DNO-R16
+
+    @pytest.mark.parametrize("gives_times", [True, False], ids=["send times", "no send times"])
+    @READS
+    def test_dno_r4_through_the_service_the_send_time_names_the_order(
+        self, tmp_path: Path, listed: bool, gives_times: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        second = SecondRead(stand_in(self.desk, testing, Environment.SANDBOX), listed=listed)
+        asyncio.run(
+            through_the_service_the_send_time_names_the_order(
+                self.desk,
+                lambda: self._service(tmp_path, second.mock, second.in_front),
+                self._add_account,
+                self._sign_in,
+                self._target,
+                second.mock,
+                base,
+                monkeypatch,
+                gives_times=gives_times,
+                decides=True,
+            )
+        )
+
+    @READS
+    def test_dno_r9_through_the_service_a_filled_order_and_a_named_page(
+        self, tmp_path: Path, listed: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        second = SecondRead(stand_in(self.desk, testing, Environment.SANDBOX), listed=listed)
+        asyncio.run(
+            through_the_service_a_filled_order_and_a_named_page(
+                self.desk,
+                lambda: self._service(tmp_path, second.mock, second.in_front),
+                self._add_account,
+                self._target,
+                second.mock,
+                base,
+                monkeypatch,
+            )
+        )
 
     # -------------------------------------------------------------- DNO-R10, DNO-R12
 
@@ -321,6 +369,61 @@ def test_dno_r2_one_line_of_six_fields_for_one_read(
 def test_find_order_has_an_upper_time_limit() -> None:
     async def work() -> None:
         await an_order_is_looked_for_5_minutes(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
+
+
+# ---------------------------------------------------------------- DNO-R4 to DNO-R6
+
+SIDES = pytest.mark.parametrize("cls", [DnseSandbox, OnLive], ids=["sandbox", "live"])
+
+
+@SIDES
+@PROCESSES
+def test_an_order_is_named_by_number_day_and_send_time(
+    cls: type[DnseSandbox], later: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def work() -> None:
+        await an_order_is_named_by_number_day_and_send_time(
+            DESKS["dnse"], await _signed_in(cls), base, monkeypatch, later=later
+        )
+
+    asyncio.run(work())
+
+
+@SIDES
+@PROCESSES
+def test_cancel_uses_the_send_time(
+    cls: type[DnseSandbox], later: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def work() -> None:
+        await a_cancel_uses_the_send_time(
+            DESKS["dnse"], await _signed_in(cls), base, monkeypatch, later=later
+        )
+
+    asyncio.run(work())
+
+
+@SIDES
+def test_without_a_time_the_content_decides(
+    cls: type[DnseSandbox], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await without_a_time_the_content_decides(
+            DESKS["dnse"], await _signed_in(cls), base, monkeypatch, caplog
+        )
+
+    asyncio.run(work())
+
+
+@SIDES
+def test_dno_r6_one_line_of_six_fields_for_one_call(
+    cls: type[DnseSandbox], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await one_send_time_line_for_one_call(
+            DESKS["dnse"], await _signed_in(cls), base, monkeypatch, caplog
+        )
 
     asyncio.run(work())
 

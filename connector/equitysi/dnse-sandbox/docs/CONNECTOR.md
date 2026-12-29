@@ -20,6 +20,14 @@ make it themselves first. Then each sends its one request. `_dnse/NOTES.md` has 
 `tests/test_rules.py` also has a caller that asks the check before it stores and sends
 (`test_a_caller_that_checks_first_stores_no_refused_order`).
 
+## The order that was sent
+
+DNSE keeps no id of ours, and may give a number again on another day. An order is ours when its number, its content
+and, on the sandbox, its send time fit: DNSE created it at most 5 minutes before or after the acknowledgement that
+vth stored, and the difference of the clocks only widens that. Any other order is `dnse-<number>`, with its fills,
+and no cancel request is sent for it. On live, with an older vth and without one of the two times, number and
+content decide; a time that does not fit is then only logged. `_dnse/NOTES.md` has the details.
+
 ## A read of the fills
 
 The order list is read every time. An order whose fills are settled is answered from memory while its line of the list
@@ -54,9 +62,13 @@ cancel waits, and no request is new.
 | SPL-R6 | a state the connector does not know is `UNKNOWN` | `test_r6_*` |
 | SPL-R7 | requests go to the demo environment only | `test_r7_*` |
 | SPL-R8 | a cancel goes out only for an order this vth home sent; a new process sends one only while the order is open | `test_r8_*` |
+| REMB-R1 | an order has our id only while DNSE's number still holds the order that was sent: number, content and, where the time decides, send time | `test_remb_r1_*` |
 | DNO-R1 | both reads of an order describe the same one: number, symbol, side, quantity, price. Else the read is `VENUE_UNAVAILABLE`, nothing is stored and the cursor stays | `test_reads_describe_same_order`, `test_dno_r1_*` |
 | DNO-R2 | the creation time decides only in an environment where it was checked: the sandbox, never live. Elsewhere a time that differs is logged and the read goes on | `test_created_date_decides_only_where_checked`, `test_live_time_never_stops_a_read`, `test_dno_r2_*` |
 | DNO-R3 | an order without a known answer is looked for from its send to 5 minutes after it, on DNSE's clock | `test_find_order_has_an_upper_time_limit`, `test_dno_r3_*` |
+| DNO-R4 | an order is named by its number, its day and its send time | `test_an_order_is_named_by_number_day_and_send_time`, `test_dno_r4_*` |
+| DNO-R5 | a cancel is sent only for an open order that DNO-R4 names | `test_cancel_uses_the_send_time` |
+| DNO-R6 | without a send time or a creation time, and on live, number and content decide | `test_without_a_time_the_content_decides`, `test_dno_r6_*` |
 | DNO-R7 | the check refuses exactly the orders that `submit` refuses, with the same code, and sends `GET` only | `test_the_check_refuses_what_submit_refuses`, `test_dno_r7_*` |
 | DNO-R8 | an order request leaves only for an order whose own check passed at most 60 seconds before | `test_submit_uses_only_its_own_check`, `test_dno_r8_*` |
 | DNO-R9 | a cancel request leaves only after a check that found the order open and to be the one that was sent | `test_a_cancel_follows_its_check`, `test_dno_r9_*` |
