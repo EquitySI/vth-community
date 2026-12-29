@@ -7,7 +7,7 @@ No secrets, no account numbers, no real email. Every placeholder here is obvious
 | Environment | Host | Source |
 |---|---|---|
 | SANDBOX | `https://sb-openapi.dnse.com.vn` | [DNSE's sandbox guide](https://developers.dnse.com.vn/docs/guide/sandbox/), read on 2026-12-23 |
-| SANDBOX WebSocket (not used yet) | `wss://ws-sb-openapi.dnse.com.vn` | the same guide |
+| SANDBOX WebSocket (`dnse-lightspeed-api-v2` only) | `wss://ws-sb-openapi.dnse.com.vn` | the same guide |
 | LIVE | `https://openapi.dnse.com.vn` | the vendor SDK's `DNSEClient` default and the examples |
 
 The pinned document names another sandbox host in `servers[0].url`, `openapi-uat.dnse.com.vn`. It
@@ -26,9 +26,10 @@ An account never stores a base URL, so an account added before the host changed 
 on its next call, with nothing to migrate. A `ConnectorConfig` built with the old host is refused
 with an error that names the new one; remove its `base_url`.
 
-This connector opens no WebSocket (`supports_stream` is `False`): order states and fills are read
-over REST. `demo_guard.DEMO_STREAM_ENDPOINTS` already fixes the one WebSocket host a later stream
-may use, checked by the same rules as REST.
+The shared code and `dnse-sandbox` open no WebSocket (`supports_stream` is `False`): order states and
+fills are read over REST. The package `dnse-lightspeed-api-v2` adds DNSE's event stream in a module of its
+own; an event only says that the account is to be read again. `demo_guard.DEMO_STREAM_ENDPOINTS` fixes the
+one WebSocket host of the sandbox, checked by the same rules as REST.
 
 ## Pinned source
 
@@ -185,17 +186,40 @@ Seen in the live test of 2026-12-23. These rules read the connector's environmen
 - **A fill from the order.** `fillQuantity` at `averagePrice`, once the order is final (`Filled`,
   canceled or expired after a partial fill). An order that is still filling shows its filled quantity
   in `open_orders` and gives no fill yet, because a fill id must not change its quantity. The fill
-  carries `source: "order"`; without a price in the answer its price is `null`, "unknown". The fee is
-  computed from `feeRate` as for an execution. A `fillQuantity` above the order's quantity, another
+  carries `source: "order"`; without a price in the answer its price is `null`, "unknown", and its fee is
+  too. The sandbox sends neither `averagePrice` nor `feeRate` in the list or the detail, so there the price
+  and the fee of a fill are unknown, and vth's own store keeps no such fill: it is read from DNSE each
+  time. With `averagePrice` the fee is computed from `feeRate` as for an execution. A `fillQuantity` above the order's quantity, another
   order's id or a value that is not a number is an error. The order list decides whether the fill is
   returned (DNO-R18, "A page is complete up to its cursor").
+
+### What the sandbox answers
+
+Seen on 28 December 2026 with version 2.1.0 of `dnse-lightspeed-api-v2`. `fixtures/seen_*.json` has one
+answer of each kind in this shape, with made-up values.
+
+| Answer | Its shape |
+|---|---|
+| The order list | one field, `orders`. No `pageIndex`, `pageSize`, `totalPages` or `totalRecords`. It also lists the orders of earlier days |
+| An order in the list and in the detail | the same 16 fields: `id` (a number), `accountNo`, `symbol`, `side`, `orderType`, `orderStatus`, `price`, `quantity`, `fillQuantity`, `leaveQuantity`, `canceledQuantity`, `loanPackageId`, `marketType`, `transDate`, `createdDate`, `modifiedDate`. No `averagePrice`, `lastPrice`, `lastQuantity`, `feeRate`, `taxRate`, `exchangeFeeRate`, `priceSecure`, `error` or `orderCategory` |
+| The answer to an order | `id` is a text, `orderCategory` is there, and `quantity` is the only quantity. The first state after an order is `Pending` |
+| `createdDate` | the UTC time at which DNSE took the order: 9 decimals in the answer to an order and in the stream, 3 in the list and the detail, which are equal |
+| `transDate` | the UTC day, not the Vietnamese one: `2026-12-28` in the answer to an order, `2026-12-28T00:00:00.000Z` in the list and the detail |
+| Holdings | rows under `deals`, with `pageIndex`, `pageNumber`, `pageSize` and `total`. A row has no `marketType` and no `overNightQuantity`, its `side` is `BUY`, and it adds `averageCostPrice`, `averageClosePrice`, `realizedProfit`, `unrealizedProfit` and `investorId` |
+| Loan packages | `loanPackages` only; no `symbol` and no `marketType` beside it |
+| Balances | a second part, `derivative`, beside `stock` |
+| A wrong one-time code | HTTP 400 with the `code` `INVALID_OTP_PASSCODE` |
+| An order event of the stream | has `averagePrice` and `feeRate` |
+| Executions, the price band, the list of shares | 404 |
+
+`transDate` is not read: the time and the day of an order are those of its `createdDate`.
 
 From the sandbox guide:
 
 - The OTP is simulated: no code is sent, either `otp_type` is taken, and the guide publishes the one
   passcode that works. The person types it like any other code; no code, default or hint here fills
   it in. The trading token lives 8 hours, as in production.
-- An order goes `PendingNew`, `New`, `PartiallyFilled`, `Filled` by itself, so a cancel can come after
+- An order goes `PendingNew` (`Pending` in the answers above), `New`, `PartiallyFilled`, `Filled` by itself, so a cancel can come after
   the fill. That answer is normal and is shown as it is: `ORDER_UNKNOWN` with "is FILLED at DNSE, not
   cancelable" when the read before the cancel sees the fill, else DNSE's own refusal, with its code
   in the message and its text in `details.venue_message`.
@@ -548,8 +572,10 @@ numbers are the ones to count on.
 
 ## Fixtures
 
-These are sanitized response shapes from the pinned document's examples, not live recordings.
-Account numbers are `0000000001`/`0000000000`, names are `PLACEHOLDER …`, the trading token is
+There are two kinds, and every value in both is made up. The files `seen_*.json` have the shapes in which
+the sandbox answered on 28 December 2026 ("What the sandbox answers"). The others are sanitized response
+shapes from the pinned document's examples, not live recordings. `DnseMock(as_seen=True)` answers in the
+first kind, and `DnseMock()` in the second one, where a fill has a price and a fee. Account numbers are `0000000001`/`0000000000`, names are `PLACEHOLDER …`, the trading token is
 `TOKEN-PLACEHOLDER-NOT-A-SECRET`, and no signature is stored. The mock in `testing.py` verifies
 the signature of every request it receives.
 
@@ -566,6 +592,20 @@ the signature of every request it receives.
 | `order.json` | `POST …/orders` 200 and the detail row |
 | `execution.json` | `GET …/executions/{orderId}` 200 with one report |
 | `errors.json` | 401/429/503/400/404 bodies, including `OA-100`; the 403 `OA-401` body of the rate-limit guide |
+| `seen_orders.json` | the sandbox's `GET …/orders` 200 with the orders of two days |
+| `seen_order_detail.json` | the sandbox's `GET …/orders/{orderId}` 200 of a filled order |
+| `seen_order_answer.json` | the sandbox's `POST …/orders` 200 |
+| `seen_order_event.json` | the sandbox's order event of the stream |
+| `seen_holdings.json` | the sandbox's `GET …/positions` 200 |
+| `seen_loan_packages.json` | the sandbox's `GET …/loan-packages` 200 |
+| `seen_balances.json` | the sandbox's `GET …/balances` 200 with `stock` and `derivative` |
+| `seen_wrong_code.json` | the sandbox's `POST /registration/trading-token` 400 for a wrong one-time code |
+| `seen_not_found.json` | the sandbox's 404 |
+
+The table of the sandbox does not say everything. These parts of `seen_*.json` are chosen, not seen: the
+number of decimals of `modifiedDate`, the other fields of the order event, the fields inside `derivative`,
+the texts of the two errors and the `code` of the 404. The answer to a cancel, the list of accounts and the
+buying power were not recorded: `DnseMock` gives the document's in both kinds.
 
 ## Known limitations
 
@@ -581,8 +621,8 @@ the signature of every request it receives.
   without the orders this home knows by DNSE's id. The measured clock difference, with the time of the
   read in it, moves the 5 minutes later and never earlier. One is the order, two or more are `ORDER_UNKNOWN`, reason `ambiguous`. An `orderType` that is not
   known counts as LIMIT, as in every other read, because it proves no other order. The book lists the
-  orders of today, and a day begins at 00:00 in UTC+7: an order sent before that is `day_over` without a
-  request. Assumed, not documented: a new order is in the book within 90 s, and `createdDate` is the time
+  orders of today, and on the sandbox those of earlier days too. An order is looked for on its own day only,
+  on both: a day begins at 00:00 in UTC+7, and an order sent before that is `day_over` without a request. Assumed, not documented: a new order is in the book within 90 s, and `createdDate` is the time
   at which DNSE took the order. An equal order that another program sent after a lost one cannot be told
   from it.
 - **Hardcoded tick/lot/cap.** The pinned document publishes no per-instrument tick, lot or cap;
