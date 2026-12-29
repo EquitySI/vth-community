@@ -30,7 +30,8 @@ you change that entry.
   copies of `shared/`: `_<venue>` below `src/` and `_kit` below `tests/`. Never edit a copy: change
   `shared/<name>/` and run `make vendor`. `make check` compares them byte for byte.
 - Install the tools once: `make install` installs the core from the public EquitySI/vth at
-  `CORE_REVISION`, pytest, and jsdom. No credential is needed or allowed.
+  `CORE_REVISION`, pytest, jsdom, and the four `dataset/equitysi/*-market-data` packages, which the
+  core needs to read a recipe. No credential is needed or allowed.
   It builds in `~/.cache/vth-community/install-tmp`, not `/tmp`; `VTH_INSTALL_TMPDIR` moves it.
 
 ## Rules

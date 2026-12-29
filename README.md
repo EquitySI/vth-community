@@ -172,8 +172,8 @@ parser, the id rules, the entry template), so they exist once. Install the core 
 repository at the commit in `CORE_REVISION` (no credential), and jsdom for the page host:
 
 ```bash
-make install                                         # the core and pytest, and jsdom (npm ci)
-VT_CORE_PATH=<a vth checkout> make install-core
+make install                                         # the core, pytest, jsdom (npm ci) and the market data
+VT_CORE_PATH=<a vth checkout> make install-core      # that core instead; `make install-market-data` once beside it
 make check TYPE=dataset ENTRY=dataset/<login>/<name> # one entry (STATIC=1: run none of its code)
 make check                                           # the catalog, and every entry changed since BASE
 make build TYPE=dataset ENTRY=dataset/<login>/<name> # build it as `vth plugins install` does

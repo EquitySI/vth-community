@@ -35,6 +35,8 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.sha }}
       - uses: ./.github/actions/install-core
+      - name: Install the four market-data packages (the core reads no recipe without its source)
+        run: make install-market-data
       - name: Write index.json
         run: python scripts/build_catalog.py --ref HEAD
       - name: Commit index.json and push

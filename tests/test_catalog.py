@@ -30,6 +30,7 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import build_catalog  # noqa: E402
+import entries  # noqa: E402
 import validate_catalog  # noqa: E402
 
 GIT_ENV = {
@@ -732,6 +733,14 @@ MOVED_PROFILES = {
 }
 
 
+@pytest.fixture
+def core_with_the_five(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A core that still ships the five profiles, as it was before they left it."""
+    five = frozenset(name.replace("-", "_") for name in MOVED_PROFILES)
+    shipped = entries.core_profiles() | five
+    monkeypatch.setattr(entries, "core_profiles", lambda: shipped)
+
+
 def _gets_its_own_file(repo: Repo, name: str) -> str:
     """The built-in profile ``name`` on ``main``, then its own ``profile.yaml`` on ``pr``."""
     folder, market = f"profile/equitysi/{name}", name.replace("-", "_")
@@ -741,7 +750,12 @@ def _gets_its_own_file(repo: Repo, name: str) -> str:
     assert repo.build() == 0
     repo.commit("catalog")
     repo.git("checkout", "-q", "-B", "pr")
-    setup = yaml.safe_load(profiles.profile_files(None)[market].path.read_text(encoding="utf-8"))
+    if name in MOVED_PROFILES:
+        text = (ROOT / folder / "src/profile.yaml").read_text(encoding="utf-8")
+        setup = yaml.safe_load(text)["profile"]
+    else:
+        text = profiles.profile_files(None)[market].path.read_text(encoding="utf-8")
+        setup = yaml.safe_load(text)
     file = {"schema": "vth.profile.v2", "version": "1.1.0", "profile": setup}
     repo.write({"README.md": readme("profile", "A profile", ("1.0.0", "1.1.0")),
                 "src/profile.yaml": yaml.safe_dump(file, sort_keys=False)}, folder)  # fmt: skip
@@ -749,6 +763,7 @@ def _gets_its_own_file(repo: Repo, name: str) -> str:
     return f"equitysi/{name}"
 
 
+@pytest.mark.usefixtures("core_with_the_five")
 @pytest.mark.parametrize("name", sorted(MOVED_PROFILES))
 def test_the_first_release_of_a_moved_profile_replaces_its_built_in_version(
     repo: Repo, name: str
