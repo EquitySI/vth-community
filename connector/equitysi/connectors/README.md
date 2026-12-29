@@ -20,6 +20,8 @@ changelog:
     nothing is stored. An order without an answer is looked for up to 5 minutes after it was sent.
     vth can now ask DNSE's connector before it sends whether an order or a cancel would be refused; a vth
     that asks does not store a refused one as sent, and its order plan says the refusal.
+    The fills of a DNSE order that finished more than 2 minutes ago are read once and not again at every
+    read, and a list of more than 100 orders is read to its end.
     Every request is the same as in 0.2.2.
   "0.2.2": |-
     DNSE cancels an order, and shows a fill under your order id, only when the order at DNSE is the one

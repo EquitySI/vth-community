@@ -1,0 +1,141 @@
+"""What a read of the fills keeps of an order, and when (DNO-R10 to DNO-R12).
+
+In doubt an order is asked again. A settled order alone is kept: it is final, its fills add up and it
+did not change for ``GRACE``. The order list is read every time and decides: an order is answered from
+here only while its line of the list is the one it had.
+
+``KEPT`` is in memory only and one for the process, because vth's web app makes a new connector for each
+command. This module sends nothing, reads no clock, writes no file and logs nothing.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from decimal import Decimal
+from threading import Lock
+from typing import TYPE_CHECKING, Any, Final, NamedTuple
+
+from vector_trading.connectors.models import Fill, OrderStatus
+
+from . import wire
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+    from vector_trading.connectors.models import Environment
+
+__all__ = ["GRACE", "KEPT", "Account", "Kept", "is_old", "is_settled", "moment", "order_of"]
+
+#: How long the last change of a final order must be over: DNSE may tell of a fill that much later.
+GRACE: Final = timedelta(minutes=2)
+#: The accounts that are kept at the same time; the one that was read the longest ago goes.
+MAX_ACCOUNTS: Final = 64
+_FINAL: Final = frozenset(
+    {OrderStatus.FILLED, OrderStatus.CANCELED, OrderStatus.REJECTED, OrderStatus.EXPIRED}
+)
+#: The fields of the list that are kept; ``averagePrice`` is ``None`` when the list has none.
+_LINE: Final = (
+    "id", "createdDate", "modifiedDate", "orderStatus", "side", "symbol", "quantity", "price",
+    "fillQuantity", "averagePrice",
+)  # fmt: skip
+
+#: DNSE's number of an order with its creation time: the number alone may come again on another day.
+Order = tuple[str, str]
+
+
+class Account(NamedTuple):
+    """Whose orders they are: two accounts, two keys and two environments never share one."""
+
+    environment: Environment
+    #: A digest of the API key, never the key.
+    key: str
+    number: str
+
+
+class _Settled(NamedTuple):
+    line: tuple[str, ...]
+    fills: tuple[Fill, ...]
+
+
+def order_of(row: dict[str, Any]) -> Order:
+    """Which order a line of the list is about."""
+    return str(row.get("id")), str(row.get("createdDate"))
+
+
+def _line_of(row: dict[str, Any]) -> tuple[str, ...]:
+    """The kept fields as DNSE wrote them: ``100`` and ``"100"`` are two lines."""
+    return tuple(repr(row.get(name)) for name in _LINE)
+
+
+def moment(value: Any) -> datetime | None:
+    """A time of DNSE, or ``None`` when it cannot be read."""
+    try:
+        return wire.parse_time(value)
+    except (ValueError, OverflowError):
+        return None
+
+
+def is_old(row: dict[str, Any], at: datetime | None) -> bool:
+    """Whether the order is final and its last change was at least ``GRACE`` before ``at``."""
+    changed = moment(row.get("modifiedDate"))
+    return (
+        wire.map_status(row.get("orderStatus")) in _FINAL
+        and changed is not None
+        and at is not None
+        and at - changed >= GRACE
+    )
+
+
+def is_settled(row: dict[str, Any], fills: Sequence[Fill], at: datetime | None) -> bool:
+    """Whether ``fills``, read at ``at`` on DNSE's clock, are all that the order in ``row`` will have.
+
+    They add up to its filled quantity, which is the whole quantity of a filled order, and each has a
+    price. The caller made sure that both reads describe the same order (DNO-R1).
+    """
+    filled, ordered = (wire.dec(row.get(name), name) for name in ("fillQuantity", "quantity"))
+    whole = wire.map_status(row.get("orderStatus")) is OrderStatus.FILLED
+    return (
+        is_old(row, at)
+        and (filled == ordered if whole else filled <= ordered)
+        and sum((fill.qty for fill in fills), Decimal(0)) == filled
+        and all(fill.price is not None and fill.price > 0 for fill in fills)
+    )
+
+
+class Kept:
+    """The settled orders of each account. Reads of several tasks and threads may use it at once.
+
+    An account holds no more orders than the lists that were read last, because an order that is not
+    in the list goes, and there are at most ``MAX_ACCOUNTS`` accounts.
+    """
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._accounts: dict[Account, dict[Order, _Settled]] = {}
+
+    def compare(
+        self, account: Account, rows: Iterable[dict[str, Any]]
+    ) -> tuple[dict[Order, tuple[Fill, ...]], set[str]]:
+        """The fills of each kept order that ``rows``, the whole list, has as it was, and the numbers
+        of the ones that are dropped now, because their line changed or is gone."""
+        lines = {order_of(row): _line_of(row) for row in rows}
+        with self._lock:
+            before = self._accounts.pop(account, {})
+            same = {order: one for order, one in before.items() if lines.get(order) == one.line}
+            self._accounts[account] = same
+            while len(self._accounts) > MAX_ACCOUNTS:
+                del self._accounts[next(iter(self._accounts))]
+            fills = {order: one.fills for order, one in same.items()}
+        return fills, {number for number, _ in before.keys() - fills.keys()}
+
+    def keep(self, account: Account, row: dict[str, Any], fills: Iterable[Fill]) -> None:
+        """Keep an order that ``is_settled``, with its line and its fills as they were read."""
+        settled = _Settled(_line_of(row), tuple(fills))
+        with self._lock:
+            orders = self._accounts.get(account)
+            if orders is not None:
+                orders[order_of(row)] = settled
+
+
+#: What this process keeps, for every connector of this package.
+KEPT = Kept()
