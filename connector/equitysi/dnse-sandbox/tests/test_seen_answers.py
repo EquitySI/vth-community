@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -23,12 +24,13 @@ def test_the_sandbox_answers_in_its_real_shape() -> None:
     asyncio.run(testing.the_sandbox_answers_in_its_real_shape(DnseSandbox, mock, DESK.order("c-1")))
 
 
-def test_the_sandbox_through_the_service(tmp_path: Path) -> None:
-    tape = testing.SeenTape(testing.DnseMock(as_seen=True))
+CODE = {"otp_type": "email_otp", "passcode": testing.OTP_CODE}
 
+
+def _processes(home: Path, tape: testing.SeenTape) -> Callable[[], ConnectorService]:
     def process() -> ConnectorService:
         return ConnectorService(
-            tmp_path,
+            home,
             clock=tape.mock.clock,
             overrides={DnseSandbox.id: fields_of(DESK, testing)},
             connectors={DnseSandbox.id: DnseSandbox},
@@ -36,13 +38,28 @@ def test_the_sandbox_through_the_service(tmp_path: Path) -> None:
             order_proof=lambda _id, _cls: None,
         )
 
-    def add(vth: Any) -> None:
-        worth = DESK.price * DESK.qty
-        vth.add_account(TARGET, environment="SANDBOX", max_order_value=worth, caps_currency="VND")
+    return process
 
-    code = {"otp_type": "email_otp", "passcode": testing.OTP_CODE}
+
+def _add(vth: Any) -> None:
+    worth = DESK.price * DESK.qty
+    vth.add_account(TARGET, environment="SANDBOX", max_order_value=worth, caps_currency="VND")
+
+
+def test_the_sandbox_through_the_service(tmp_path: Path) -> None:
+    tape = testing.SeenTape(testing.DnseMock(as_seen=True))
+    process, order = _processes(tmp_path, tape), DESK.order("c-1")
     asyncio.run(
         testing.the_sandbox_through_the_service(
-            process, add, (None, code), lambda _vth: None, TARGET, DESK.order("c-1"), tape
+            process, _add, (None, CODE), lambda _vth: None, TARGET, order, tape
+        )
+    )
+
+
+def test_dno_r21_through_the_service_orders_without_a_price_are_asked_once(tmp_path: Path) -> None:
+    tape = testing.SeenTape(testing.DnseMock(as_seen=True))
+    asyncio.run(
+        testing.filled_orders_without_a_price_are_asked_once(
+            _processes(tmp_path, tape), _add, (None, CODE), TARGET, tape, tmp_path
         )
     )
