@@ -37,7 +37,8 @@ What it sets:
 What it does not model (from the profile's own notes): initial and maintenance margin, daily settlement and the 7% price band; download the data scaled (one point is 100,000 VND) so a price is one contract in VND.
 
 The exchange opens this market 15 minutes before the stock market, at 08:45. This profile counts the session from
-09:00, so vth warns that a bar of the first 15 minutes is outside the session. The bar is still used.
+09:00, so `vth data validate` with this profile warns that a bar of the first 15 minutes is outside the session. A
+backtest still uses the bar.
 
 A profile is simulation rules only: it reaches no host, sends nothing and needs no credential.
 `vth profiles show vn_futures_vn30` prints every field and `vth profiles calendar vn_futures_vn30` lists its
