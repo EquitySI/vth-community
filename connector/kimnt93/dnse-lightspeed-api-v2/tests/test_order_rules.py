@@ -2865,6 +2865,37 @@ def test_dno_r14_a_cursor_past_the_place_of_the_order_stays(listed: bool) -> Non
     run(work())
 
 
+@pytest.mark.parametrize("apart", [-1, -0.5, 0.5, 1])
+@pytest.mark.parametrize("state", ["Filled", "PartiallyFilled"], ids=["finished", "open-in-the-list"])
+def test_dno_r14_the_place_is_the_createdDate_of_the_list(state: str, apart: float) -> None:
+    """The order detail has another ``createdDate`` than the list, by at most the second of DNO-R2: earlier
+    or later. The page ends before the one of the list. A fill from just before it is in the page, and one
+    from the same moment or just after it is not."""
+
+    async def work() -> None:
+        first, mock = await venue.signed_in(), venue.mock
+        created = mock.clock() - timedelta(seconds=30)
+        near = timedelta(seconds=abs(apart) / 2)
+        before, same, after = (mock.past_order(created + at, 100) for at in (-near, near * 0, near))
+        waits = mock.past_order(mock.clock(), 200, createdDate=testing._iso(created))
+        mock.in_list = {waits: {"orderStatus": state, "fillQuantity": 100}}
+        said = testing._iso(created + timedelta(seconds=apart))
+        mock.in_detail = {waits: {"createdDate": said}}
+        if state == "Filled":  # the detail is behind the list
+            mock.late = {waits: 100}
+        page = await _fits(await _later(venue, first))
+        assert _ids(page) == [f"{before}-100"]
+        assert page.cursor == base.fills_cursor(page.fills[-1])
+        assert page.incomplete == (f"dnse-{waits}",)
+        mock.late, mock.in_list = {}, {}
+        page = await _fits(await _later(venue, first), page.cursor)
+        assert _ids(page) == [f"{same}-100", f"{after}-100", f"{waits}-200"]
+        assert page.incomplete == ()
+
+    venue = _side(False)
+    run(work())
+
+
 @LISTED
 def test_dno_r15_an_order_that_finishes_while_dnse_answers_waits(listed: bool) -> None:
     """Each answer about the order takes 4 seconds and the order finishes just before the last one. Its
@@ -3218,6 +3249,30 @@ def test_an_open_order_gives_what_the_list_names(
     venue, first = _side(True, side), None
     run(work())
     assert len(seen) == 6, seen
+
+
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+def test_dno_r19_one_share_above_the_list(side: Side) -> None:
+    """The list names 60 shares of an open order, and its executions add up to 60 and then to 61: the page
+    has the 60 and ends before the one share. The next read, with a list that names 61, returns it."""
+
+    async def work() -> None:
+        first, mock = await venue.signed_in(), venue.mock
+        now = mock.clock()
+        number = mock.past_order(now, 60, 1, quantity=200, orderStatus="PartiallyFilled")
+        later = mock.past_order(now + timedelta(microseconds=1), 100)
+        mock.in_list[number] = {"fillQuantity": 60}
+        page = await _fits(await _later(venue, first))
+        assert (_ids(page), page.incomplete) == ([f"{number}-60"], ())
+        assert page.cursor == base.fills_cursor(page.fills[-1])
+        mock.clock.advance(timedelta(seconds=1))
+        mock.in_list[number] = {"fillQuantity": 61}
+        page = await _fits(await _later(venue, first), page.cursor)
+        assert (_ids(page), page.incomplete) == ([f"{number}-61", f"{later}-100"], ())
+        assert [fill.qty for fill in page.fills] == [Decimal(1), Decimal(100)]
+
+    venue = _side(True, side)
+    run(work())
 
 
 #: What the three orders of the examples give at each time, in seconds after 10:00:00: the orders whose
