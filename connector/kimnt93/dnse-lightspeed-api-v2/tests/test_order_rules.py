@@ -2868,7 +2868,8 @@ def test_dno_r14_a_cursor_past_the_place_of_the_order_stays(listed: bool) -> Non
 @LISTED
 def test_dno_r15_an_order_that_finishes_while_dnse_answers_waits(listed: bool) -> None:
     """Each answer about the order takes 4 seconds and the order finishes just before the last one. Its
-    last change is not in the future: the page ends before it, and the next read returns its fill."""
+    last change is not in the future: the page ends before it, also before the fill of a later order, and
+    the next read returns its fill."""
 
     def slowly(request: httpx.Request) -> httpx.Response | None:
         if re.search(rf"/(executions|orders)/{number}$", request.url.path):
@@ -2886,14 +2887,25 @@ def test_dno_r15_an_order_that_finishes_while_dnse_answers_waits(listed: bool) -
         nonlocal number, row
         first = await venue.signed_in()
         now = venue.mock.clock()
-        number = venue.mock.past_order(now, 100, quantity=200, orderStatus="PartiallyFilled")
+        created = testing._iso(now - timedelta(seconds=10))
+        number = venue.mock.past_order(
+            now - timedelta(seconds=5),
+            100,
+            quantity=200,
+            orderStatus="PartiallyFilled",
+            createdDate=created,
+        )
+        other = f"{venue.mock.past_order(now, 100)}-100"
         row = venue.mock._orders[number]
         venue.answer = slowly
         page = await _fits(await _later(venue, first))
-        assert _ids(page) == ([f"{number}-100"] if listed else [])
+        assert _ids(page) == ([f"{number}-100", other] if listed else [])
         assert page.incomplete == (() if listed else (f"dnse-{number}",))
         page = await _fits(await _later(venue, first), page.cursor)
-        assert (_ids(page), page.incomplete) == ([f"{number}-200"], ())
+        assert (_ids(page), page.incomplete) == (
+            [f"{number}-200"] if listed else [other, f"{number}-200"],
+            (),
+        )
 
     venue = _side(listed)
     number, row, inner = "", {}, venue.answer
