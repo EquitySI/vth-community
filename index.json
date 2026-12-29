@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 21,
-  "generated_at": "2026-12-28T13:00:24Z",
+  "revision": 22,
+  "generated_at": "2026-12-29T05:34:40Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -392,11 +392,11 @@
       "name": "binance-perp",
       "title": "Binance perpetual profile",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
-          "version": "1.0.0",
-          "built_in": "binance_perp",
+          "version": "1.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
           "yanked": false
         }
       ],
@@ -574,11 +574,11 @@
       "name": "vn-futures-vn30",
       "title": "VN30 futures profile",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
-          "version": "1.0.0",
-          "built_in": "vn_futures_vn30",
+          "version": "1.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
           "yanked": false
         }
       ],
@@ -617,11 +617,11 @@
       "name": "vn-stock-hnx",
       "title": "HNX stocks profile",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
-          "version": "1.0.0",
-          "built_in": "vn_stock_hnx",
+          "version": "1.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
           "yanked": false
         }
       ],
@@ -660,11 +660,11 @@
       "name": "vn-stock-hose",
       "title": "HOSE stocks profile",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
-          "version": "1.0.0",
-          "built_in": "vn_stock_hose",
+          "version": "1.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
           "yanked": false
         }
       ],
@@ -703,11 +703,11 @@
       "name": "vn-stock-upcom",
       "title": "UPCOM stocks profile",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
-          "version": "1.0.0",
-          "built_in": "vn_stock_upcom",
+          "version": "1.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
           "yanked": false
         }
       ],
@@ -1803,6 +1803,121 @@
         "dnse",
         "dnse-sandbox",
         "kimnt93-dnse"
+      ]
+    },
+    {
+      "id": "equitysi.binance-market-data",
+      "kind": "dataset",
+      "owner": "equitysi",
+      "name": "binance-market-data",
+      "package": "equitysi.binance-market-data",
+      "title": "Binance market data",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
+          "yanked": false
+        }
+      ],
+      "summary": "Binance spot and USDT perpetual futures bars from Binance's public market-data API; no key and no login.",
+      "tags": [
+        "crypto",
+        "binance",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://data-api.binance.vision",
+        "https://fapi.binance.com"
+      ]
+    },
+    {
+      "id": "equitysi.dnse-market-data",
+      "kind": "dataset",
+      "owner": "equitysi",
+      "name": "dnse-market-data",
+      "package": "equitysi.dnse-market-data",
+      "title": "DNSE market data",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
+          "yanked": false
+        }
+      ],
+      "summary": "Vietnamese stocks, VN30 futures and indices from DNSE's public price board, with live bars; no key and no login.",
+      "tags": [
+        "vietnam",
+        "dnse",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://api.dnse.com.vn",
+        "https://datafeed-krx.dnse.com.vn"
+      ]
+    },
+    {
+      "id": "equitysi.tradingview-market-data",
+      "kind": "dataset",
+      "owner": "equitysi",
+      "name": "tradingview-market-data",
+      "package": "equitysi.tradingview-market-data",
+      "title": "TradingView market data",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
+          "yanked": false
+        }
+      ],
+      "summary": "Recent bars of global stocks, futures, FX and crypto from TradingView's unofficial quote scanner; no key and no login.",
+      "tags": [
+        "global",
+        "tradingview",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://scanner.tradingview.com"
+      ]
+    },
+    {
+      "id": "equitysi.yahoo-market-data",
+      "kind": "dataset",
+      "owner": "equitysi",
+      "name": "yahoo-market-data",
+      "package": "equitysi.yahoo-market-data",
+      "title": "Yahoo Finance market data",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "72a84b7dd9a26cf4818cad85af6c44915313a8e6",
+          "yanked": false
+        }
+      ],
+      "summary": "Global stocks, ETFs, indices, FX and crypto bars from Yahoo Finance's unofficial chart address; no key and no login.",
+      "tags": [
+        "global",
+        "yahoo",
+        "ohlcv"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues",
+      "hosts": [
+        "https://query1.finance.yahoo.com",
+        "https://query2.finance.yahoo.com"
       ]
     }
   ]
