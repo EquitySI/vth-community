@@ -1,4 +1,4 @@
-"""The rules of an order, LSO-R1 to LSO-R11, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R9, each with its allowed
+"""The rules of an order, LSO-R1 to LSO-R11, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R13, each with its allowed
 and its refused case.
 
 They run through vth's connector service, which every command and tool uses, on scratch homes and DNSE's
@@ -13,6 +13,9 @@ import logging
 import os
 import random
 import re
+import subprocess
+import sys
+import threading
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -2008,3 +2011,539 @@ def test_a_caller_that_checks_first_stores_no_refused_order() -> None:
     venue = Venue(Side.SANDBOX)
     Market(venue)
     run(work())
+
+
+# ------------------------- DNO-R10 to DNO-R13: a read of the fills asks only for what can be new
+
+
+@pytest.fixture(autouse=True)
+def new_process(monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
+    """From its call on it is as in a new process of vth; every test begins in one."""
+
+    def forget() -> None:
+        monkeypatch.setattr(base.settled, "KEPT", base.settled.Kept())
+
+    forget()
+    return forget
+
+
+def _finished(venue: Venue, count: int = 24, **fields: Any) -> list[str]:
+    """Orders that finished 10 minutes apart, the last one 10 minutes ago; their numbers."""
+    now = venue.mock.clock()
+    return [
+        venue.mock.past_order(now - timedelta(minutes=10 * (count - index)), 100, **fields)
+        for index in range(count)
+    ]
+
+
+async def _later(venue: Venue, first: Any, **options: str) -> Any:
+    """A connector as the web makes one for each command: it has the stored sign-in only."""
+    if venue.side is Side.SANDBOX:
+        return await _next_process(venue, first, **options)
+    return await venue.signed_in(**options)
+
+
+def _orders_asked(venue: Venue) -> list[str]:
+    """The numbers of the orders whose fills were asked for since the last look."""
+    paths = [re.search(r"/(executions|orders)/([^/]+)$", r.url.path) for r in venue.requests]
+    assert all(r.method == "GET" or "/registration/" in r.url.path for r in venue.requests)
+    venue.requests.clear()
+    return list(dict.fromkeys(found[2] for found in paths if found))
+
+
+async def _count(venue: Venue, connector: Any, cursor: str | None = None) -> tuple[int, Any]:
+    """The requests of the next read of the fills, and its page."""
+    venue.requests.clear()
+    page = await _fits(connector, cursor)
+    count = len(venue.requests)
+    _orders_asked(venue)
+    return count, page
+
+
+def _side(listed: bool, side: Side = Side.SANDBOX) -> Venue:
+    """The sandbox, with or without a list of the executions, or the live side, which has one."""
+    venue = Venue(side)
+    if listed:
+        SecondRead(venue, listed)
+    return venue
+
+
+@pytest.mark.parametrize(
+    ("side", "listed"),
+    [(Side.SANDBOX, False), (Side.SANDBOX, True), (Side.LIVE, True)],
+    ids=["no-executions", "executions", "live"],
+)
+def test_old_orders_cost_no_requests(
+    side: Side, listed: bool, new_process: Callable[[], None]
+) -> None:
+    """24 orders finished 10 minutes apart: at most 50 requests, then at most 2 in the same process, and
+    at most 4 in a new one that has the last cursor. Each read has its own connector, as in the web."""
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        numbers = _finished(venue)
+
+        async def read(cursor: str | None = None) -> tuple[int, Any]:
+            return await _count(venue, await _later(venue, first), cursor)
+
+        count, page = await read()
+        assert [fill.fill_id for fill in page.fills] == [f"{number}-100" for number in numbers]
+        assert 24 < count <= 50
+        for cursor, fills in ((None, page.fills), (page.cursor, ()), (None, page.fills)):
+            count, again = await read(cursor)
+            assert (count <= 2, again.fills, again.cursor) == (True, fills, page.cursor), count
+        new_process()
+        count, again = await read(page.cursor)
+        assert (count <= 4, again.fills, again.cursor) == (True, (), page.cursor), count
+
+    venue = _side(listed, side)
+    run(work())
+
+
+@LISTED
+def test_the_fills_are_those_of_a_full_read(listed: bool, new_process: Callable[[], None]) -> None:
+    """DNO-R10: drawn orders of several days whose state, parts and totals change while they are read,
+    with drawn cursors, in this process and in new ones, against a read that asks for every order."""
+    rng, left_out = random.Random(SEED), 0
+    final = ("Filled", "Canceled", "Expired", "DoneForDay")
+
+    def happens() -> None:
+        mock, book = venue.mock, venue.mock._orders
+        mock.clock.advance(timedelta(seconds=rng.choice([1, 60, 119, 120, 121, 900, 40000])))
+        what = rng.choice(["new", "new", "new", "arrives", "arrives", "ends", "ends", "goes"])
+        if what == "new" and len(book) < 8:
+            parts = [100 * rng.randint(1, 3) for _ in range(rng.randint(1, 3))]
+            status = rng.choice([*final, "Filled", "Filled", "New", "PendingCancel"])
+            rest = 0 if status == "Filled" else 100 * rng.randint(0, 2)
+            at = mock.clock() - timedelta(seconds=rng.choice([0, 119, 120, 5000]))
+            number = mock.past_order(at, *parts, quantity=sum(parts) + rest, orderStatus=status)
+            if rng.random() < 0.4:
+                mock.late[number] = rng.choice([100, sum(parts)])
+        elif what == "arrives" and mock.late:
+            mock.late.pop(rng.choice(list(mock.late)))
+        elif what == "ends" and book:
+            row = book[number := rng.choice(list(book))]
+            row["modifiedDate"] = stamp = mock._stamp()
+            if rng.random() < 0.7:  # 100 shares more
+                row["fillQuantity"] += 100
+                row["quantity"] = max(row["quantity"], row["fillQuantity"])
+                report = {**mock._executions[number][0], "lastQuantity": 100, "lastPrice": 24900}
+                report.update(fillQuantity=row["fillQuantity"], modifiedDate=stamp)
+                mock._executions[number].append(report)
+            whole = row["quantity"] == row["fillQuantity"]
+            row["orderStatus"] = "Filled" if whole else rng.choice(["Canceled", "Expired"])
+        elif len(book) > 4:
+            mock._orders.pop(gone := rng.choice(list(book)))
+            mock.late.pop(gone, None)
+
+    async def work() -> None:
+        nonlocal left_out
+        first, cursor = await venue.signed_in(), None
+        for case in range(CASES):
+            if case % 100 == 0:
+                first, cursor = await venue.signed_in(), None
+            happens()
+            first._session.expires_at = venue.mock.clock() + timedelta(hours=8)
+            size = rng.choice([1, 4, 50])
+            whole, connector = [
+                await _next_process(venue, first, fills_page_size=str(n)) for n in (9999, size)
+            ]
+            sent = {
+                f"c{case % 2}-{number}": (
+                    number,
+                    order("any", side=Way.BUY, qty=Decimal(row["quantity"])),
+                )
+                for number, row in venue.mock._orders.items()
+                if int(number) % 2
+            }
+            for one in (whole, connector):
+                one.remember_orders(sent)
+            kept = base.settled.KEPT
+            new_process()
+            _orders_asked(venue)
+            every = (await _fits(whole)).fills  # nothing is in memory: it asks for all
+            all_of_them = _orders_asked(venue)
+            base.settled.KEPT = kept
+            if rng.random() < 0.15:
+                new_process()
+            if every and rng.random() < 0.3:
+                cursor = testing_cursor(rng.choice(every))
+            cursor = None if rng.random() < 0.3 else cursor
+            after = base.parse_cursor(cursor) if cursor else ("", "")
+            wanted = tuple(f for f in every if base.wire.fill_key(f) > after)[:size]
+            page = await _fits(connector, cursor)
+            assert page.fills == wanted, (case, cursor)
+            assert page.cursor == (testing_cursor(wanted[-1]) if wanted else cursor), case
+            assert {f.client_order_id.partition("-")[0] for f in every} <= {"dnse", f"c{case % 2}"}
+            asked, cursor = _orders_asked(venue), page.cursor
+            assert set(asked) <= set(all_of_them), case
+            left_out += len(all_of_them) - len(asked)
+
+    testing_cursor = base.fills_cursor
+    venue = _side(listed)
+    run(work())
+    assert left_out > CASES
+
+
+@LISTED
+def test_only_a_settled_order_is_kept(listed: bool, new_process: Callable[[], None]) -> None:
+    """DNO-R11: drawn states, quantities, sums and ages of one order. It is asked at each read until it
+    is final, its fills add up and its last change is 2 minutes ago; from then on never again."""
+    rng = random.Random(SEED)
+    final = {"Filled", "Canceled", "Cancelled", "Rejected", "Expired", "DoneForDay"}
+    words = [*testing.VENUE_STATUSES, *["Filled"] * 6, *["Canceled"] * 3]
+
+    async def work() -> None:
+        for case in range(CASES):
+            if case % 50 == 0:
+                first = await venue.signed_in()
+            mock, status = venue.mock, rng.choice(words)
+            mock._orders.clear()
+            new_process()
+            filled = 100 * rng.randint(1, 5)
+            quantity = filled + rng.choice([0, 0, 200])
+            short = rng.choice([0, 0, filled, rng.randint(1, filled)])
+            age = rng.choice([0, 60, 119, 119.999999, 120, 120.000001, 7200, 200000])
+            at = mock.clock() - timedelta(seconds=age)
+            number = mock.past_order(at, filled, quantity=quantity, orderStatus=status)
+            mock.late = {number: short}
+            can_settle = status in final and (status != "Filled" or filled == quantity)
+            kept = False
+            for turn in range(4):
+                _orders_asked(venue)
+                await _fits(await _next_process(venue, first))
+                asked = _orders_asked(venue)
+                assert asked == ([] if kept else [number]), (case, turn, status, age, short)
+                kept = kept or (can_settle and not mock.late.get(number) and age >= 120)
+                if turn == 1:  # the totals arrive
+                    mock.late.clear()
+                if turn == 2:
+                    mock.clock.advance(timedelta(seconds=1))
+                    age += 1
+
+    venue = _side(listed)
+    run(work())
+
+
+@LISTED
+@pytest.mark.parametrize(
+    ("ago", "fields", "short", "kept"),
+    [
+        (120, {}, 0, True),
+        (119, {}, 0, False),
+        (120, {}, 100, False),
+        (120, {}, 40, False),
+        (120, {"quantity": 200}, 0, False),
+        (120, {"quantity": 200, "orderStatus": "Canceled"}, 0, True),
+        (119, {"quantity": 200, "orderStatus": "Canceled"}, 0, False),
+        (120, {"quantity": 200, "orderStatus": "Canceled"}, 40, False),
+        (7200, {"quantity": 200, "orderStatus": "PartiallyFilled"}, 0, False),
+        (7200, {"quantity": 200, "orderStatus": "PendingCancel"}, 0, False),
+    ],
+)
+def test_dno_r11_the_examples(
+    ago: int, fields: dict[str, Any], short: int, kept: bool, listed: bool
+) -> None:
+    """100 shares, filled as 60 and 40: exactly 2 minutes and 1 second less, short sums, an order that was
+    cancelled after a part. What is not kept is asked at every read."""
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        at = venue.mock.clock() - timedelta(seconds=ago)
+        number = venue.mock.past_order(at, 60, 40, **fields)
+        venue.mock.late = {number: short}
+        for asked in ([number], *[[] if kept else [number]] * 3):
+            _orders_asked(venue)
+            await _fits(await _next_process(venue, first))
+            assert _orders_asked(venue) == asked
+
+    venue = _side(listed)
+    run(work())
+
+
+@LISTED
+@pytest.mark.parametrize("clock", ["no-date", "5-minutes", "over-5-minutes"])
+def test_dno_r11_without_a_measured_clock_difference_nothing_is_kept(
+    clock: str, listed: bool
+) -> None:
+    """The 2 minutes are counted on DNSE's clock. Without its time, and with one that is no measurement,
+    the order is asked at each read."""
+    ahead = {"no-date": None, "5-minutes": 300, "over-5-minutes": 301}[clock]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        said = (inner(request) if listed else None) or venue.mock.handler(request)
+        del said.headers["date"]
+        if ahead is not None:
+            at = venue.mock.clock() + timedelta(seconds=ahead)
+            said.headers["date"] = format_datetime(at, usegmt=True)
+        return said
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        venue.answer = answer
+        for age, kept in ((120, True), (119, False)):  # on DNSE's clock
+            venue.mock._orders.clear()
+            number = venue.mock.past_order(
+                venue.mock.clock() + timedelta(seconds=(ahead or 0) - age), 100
+            )
+            _orders_asked(venue)
+            await _fits(await _next_process(venue, first))
+            assert _orders_asked(venue) == [number]
+            await _fits(await _next_process(venue, first))
+            assert _orders_asked(venue) == ([] if kept and ahead == 300 else [number]), age
+
+    venue = _side(listed)
+    inner = venue.answer
+    run(work())
+
+
+@pytest.mark.parametrize(("ago", "asked"), [(120, False), (119, True), (0, True)])
+@pytest.mark.parametrize("status", ["Filled", "Canceled"])
+@LISTED
+def test_dno_r12_a_final_order_2_minutes_before_the_cursor_is_not_asked(
+    ago: int, asked: bool, status: str, listed: bool, new_process: Callable[[], None]
+) -> None:
+    async def work() -> None:
+        first = await venue.signed_in()
+        end = venue.mock.clock() - timedelta(hours=5)
+        older = venue.mock.past_order(end - timedelta(seconds=ago), 100, orderStatus=status)
+        still_open = venue.mock.past_order(end - timedelta(hours=1), 100, orderStatus="New")
+        last = venue.mock.past_order(end, 100)
+        cursor = (await _fits(await _next_process(venue, first))).cursor
+        assert cursor.endswith(f"|{last}-100")
+        new_process()
+        _orders_asked(venue)
+        page = await _fits(await _next_process(venue, first), cursor)
+        assert (page.fills, page.cursor) == ((), cursor)
+        assert _orders_asked(venue) == [*[older] * asked, still_open, last]
+
+    venue = _side(listed)
+    run(work())
+
+
+@pytest.mark.parametrize("other", ["key", "account", "environment"])
+def test_dno_r10_two_accounts_in_one_process_never_share_an_order(other: str) -> None:
+    """Two keys, two account numbers, and the live and the sandbox side: their lists are equal to the last
+    letter, and each reads its own fills, at first and from memory."""
+
+    def answer_of(price: int) -> Callable[[httpx.Request], httpx.Response | None]:
+        mock = testing.DnseMock()
+        _finished(SimpleNamespace(mock=mock), 3, averagePrice=None)  # type: ignore[arg-type]
+        for report in (r for some in mock._executions.values() for r in some):
+            report["lastPrice"] = price
+
+        def answer(request: httpx.Request) -> httpx.Response | None:
+            path = request.url.path
+            if path.endswith("/orders"):
+                return mock._order_book_reply(dict(request.url.params))
+            _, found, number = path.partition("/executions/")
+            return mock._executions_reply(number) if found else None
+
+        return answer
+
+    async def work() -> None:
+        one, two = Venue(Side.SANDBOX), Venue(Side.LIVE if other == "environment" else Side.SANDBOX)
+        connectors = [await venue.signed_in() for venue in (one, two)]
+        for venue, price in ((one, 25000), (two, 26000)):
+            venue.answer = answer_of(price)
+        if other == "key":
+            connectors[1]._key = "another key"
+        elif other == "account":
+            connectors[1]._account_no = "0000000002"
+        books = [v.answer(httpx.Request("GET", "https://dnse.invalid/orders")) for v in (one, two)]
+        assert books[0].content == books[1].content
+        for asked in (3, 0, 0):
+            for venue, connector, price in zip((one, two), connectors, (25000, 26000), strict=True):
+                _orders_asked(venue)
+                page = await _fits(connector)
+                assert [fill.price for fill in page.fills] == [price] * 3
+                assert len(_orders_asked(venue)) == asked
+
+    run(work())
+
+
+@LISTED
+def test_dno_r10_two_reads_at_the_same_time(listed: bool, new_process: Callable[[], None]) -> None:
+    """Two tasks read at once while an order changes, then two threads. No page misses a fill or has one
+    twice, and the next read is right."""
+    rng = random.Random(SEED)
+
+    async def reader(first: Any) -> Any:
+        connector = await _next_process(venue, first)
+        call = connector._call
+
+        async def slowly(*args: Any, **how: Any) -> Any:
+            for _ in range(rng.randint(0, 3)):
+                await asyncio.sleep(0)
+            return await call(*args, **how)
+
+        connector._call = slowly
+        return connector
+
+    async def grows(number: str) -> None:
+        for _ in range(rng.randint(0, 80)):
+            await asyncio.sleep(0)
+        reports = venue.mock._executions[number]
+        reports.append({**reports[0], "fillQuantity": 200})
+        venue.mock._orders[number].update(fillQuantity=200, quantity=200)
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        numbers = _finished(venue)
+        for turn, number in enumerate(numbers):
+            if turn % 2:
+                new_process()
+            ended = await asyncio.gather(
+                *[_read(await reader(first)) for _ in range(2)], grows(number)
+            )
+            for code, page in ended[:2]:
+                if code == "ok":
+                    assert {f.fill_id.partition("-")[0] for f in page.fills} == set(numbers)
+                    assert len({f.fill_id for f in page.fills}) == len(page.fills)
+                else:  # the list and the second read are of two states of the order
+                    assert "do not describe the same order" in str(page)
+            whole = await _fits(await reader(first))
+            assert sum(f.qty for f in whole.fills) == 100 * (24 + turn + 1)
+            assert await _count(venue, await reader(first)) == (2, whole)
+        new_process()
+        pages: list[Any] = []
+        readers = [await reader(first) for _ in range(2)]
+        threads = [
+            threading.Thread(target=lambda one=one: pages.append(asyncio.run(_read(one))))
+            for one in readers
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(60)
+        assert pages == [("ok", whole)] * 2
+
+    venue = _side(listed)
+    run(work())
+
+
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+@pytest.mark.parametrize("counts", [("totalPages", "totalRecords"), ("totalPages",), ()])
+@pytest.mark.parametrize("size", [0, 99, 100, 101, 140, 200, 201])
+def test_the_order_list_is_read_to_its_end(size: int, counts: tuple[str, ...], side: Side) -> None:
+    """DNO-R13: all orders are read, each page once. A page that comes again is no end of the list."""
+
+    async def work() -> None:
+        connector = await venue.signed_in(fills_page_size="999")
+        venue.mock.counts = counts
+        for _ in range(size):
+            venue.mock.past_order(venue.mock.clock(), 100, quantity=200, orderStatus="New")
+        for call in (connector.open_orders, lambda: connector.fills_since(None)):
+            venue.requests.clear()
+            said = await call()
+            assert len(getattr(said, "fills", said)) == size
+            pages = [
+                r.url.params["pageIndex"] for r in venue.requests if "pageIndex" in r.url.params
+            ]
+            wanted = max(1, -(-size // 100)) if counts else size // 100 + 1
+            assert pages == [str(page) for page in range(wanted)]
+        if counts or size < 100:
+            return
+        venue.answer = lambda r: (
+            venue.mock._order_book_reply({}) if r.url.path.endswith("/orders") else None
+        )
+        for call in (connector.open_orders, lambda: connector.fills_since(None)):
+            assert await outcome(call()) == "VENUE_UNAVAILABLE"
+
+    venue = Venue(side)
+    if side is Side.SANDBOX:
+        SecondRead(venue, True)
+    run(work())
+
+
+def test_dno_r13_more_than_100_pages_are_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        connector = await venue.signed_in()
+        venue.mock.counts = ()
+        for wanted, count in (("ok", 100), ("VENUE_UNAVAILABLE", 1)):
+            for _ in range(count):
+                venue.mock.past_order(venue.mock.clock())
+            assert await outcome(connector.open_orders()) == wanted
+
+    monkeypatch.setattr(base, "_ORDERS_PAGE_SIZE", 1)
+    venue = Venue(Side.SANDBOX)
+    run(work())
+
+
+def _of_three_days(accounts: Accounts) -> list[str]:
+    """24 orders that finished 10 minutes apart on three days; their numbers."""
+    mock = accounts.venue.mock
+    return [
+        mock.past_order(mock.clock() - timedelta(days=2 - day, minutes=10 * (8 - index)), 60, 40)
+        for day in range(3)
+        for index in range(8)
+    ]
+
+
+async def _read_once(accounts: Accounts, cursor: str | None) -> tuple[int, dict[str, Any]]:
+    """The requests of one read by a new connector, and its page."""
+    async with accounts.process() as service:
+        accounts.venue.requests.clear()
+        page = await service.fills(accounts.sandbox, cursor)
+        assert {r.method for r in accounts.venue.requests} == {"GET"}
+        return len(accounts.venue.requests), page
+
+
+def in_a_new_process(home: str, listed: bool, cursor: str) -> None:
+    """What the new Python process of the next test does: it prints the count and the page."""
+
+    async def work() -> None:
+        accounts = Accounts(Path(home))
+        Partly(accounts, listed)
+        _of_three_days(accounts)
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+        for after in (cursor, None):
+            count, page = await _read_once(accounts, after)
+            print(json.dumps([count, page["fills"], page["cursor"], _journaled(accounts)]))
+
+    run(work())
+
+
+def _journaled(accounts: Accounts) -> list[str]:
+    return sorted(fill["fill_id"] for fill in _fills(accounts.process()))
+
+
+@LISTED
+def test_dno_r12_through_the_service_old_orders_are_asked_once(
+    tmp_path: Path, listed: bool
+) -> None:
+    """24 orders of three days, read three times by new connectors in one process, then by a new Python
+    process with the last cursor: each fill is stored once, with at most 50, 2, 2 and 4 requests."""
+
+    async def work() -> tuple[int, dict[str, Any]]:
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+        first = await _read_once(accounts, None)
+        for _ in range(2):
+            count, page = await _read_once(accounts, None)
+            assert (count <= 2, page["fills"]) == (True, first[1]["fills"]), count
+        return first
+
+    accounts = Accounts(tmp_path)
+    Partly(accounts, listed)
+    numbers = _of_three_days(accounts)
+    count, page = asyncio.run(work())
+    ids = sorted(f"{n}-{total}" for n in numbers for total in ((60, 100) if listed else (100,)))
+    assert 24 < count <= 50
+    assert _journaled(accounts) == ids
+    done = subprocess.run(
+        [sys.executable, "-c", "import json, sys, test_order_rules as t\n"
+         "t.in_a_new_process(*json.loads(sys.argv[1]))",
+         json.dumps([str(tmp_path), listed, page["cursor"]])],
+        capture_output=True, text=True, timeout=120,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, sys.path))},
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr[-2000:]
+    (count, fills, cursor, stored), (every, again, _, at_last) = map(
+        json.loads, done.stdout.splitlines()
+    )
+    assert (count <= 4, fills, cursor) == (True, [], page["cursor"]), count
+    # Without a cursor a new process asks for every order once.
+    assert (every > 24, again) == (True, page["fills"])
+    assert stored == at_last == ids

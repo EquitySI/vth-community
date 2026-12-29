@@ -1,4 +1,4 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R9 on this package's
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R13 on this package's
 connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
@@ -24,20 +24,29 @@ from _kit.rules import (
     a_check_changes_no_request,
     a_live_time_never_stops_a_read,
     an_answer_that_is_no_order_does_not_fit,
+    an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
     an_order_leaves_after_its_own_check_only,
     each_field_alone_stops_the_read,
     every_refusal_comes_at_the_check,
     now_holds,
+    old_orders_cost_no_requests,
     one_line_for_one_read,
+    only_a_settled_order_is_kept,
     only_the_order_that_was_sent,
     reads_describe_the_same_order,
     submit_uses_only_its_own_check,
     the_check_refuses_what_submit_refuses,
+    the_fills_are_those_of_a_full_read,
+    the_name_is_worked_out_at_each_read,
+    the_order_list_is_read_to_its_end,
     the_time_decides_only_where_it_was_checked,
     through_the_service_a_read_that_does_not_fit_stores_nothing,
     through_the_service_an_order_is_looked_for_5_minutes,
+    through_the_service_old_orders_are_asked_once,
     through_the_service_only_the_order_that_was_sent,
+    two_accounts_never_share_an_order,
+    two_reads_at_the_same_time,
 )
 from vth.community_equitysi.dnse_sandbox import DnseSandbox
 from vth.community_equitysi.dnse_sandbox._dnse import base, testing
@@ -127,6 +136,34 @@ class TestSandboxRules(Rules):
                 )
 
         asyncio.run(work())
+
+    # -------------------------------------------------------------- DNO-R10, DNO-R12
+
+    @READS
+    def test_dno_r12_through_the_service_old_orders_are_asked_once(
+        self, tmp_path: Path, listed: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        second = SecondRead(stand_in(self.desk, testing, Environment.SANDBOX), listed=listed)
+        tape: list[httpx.Request] = []
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            tape.append(request)
+            return second.in_front(request)
+
+        asyncio.run(
+            through_the_service_old_orders_are_asked_once(
+                self.desk,
+                lambda: self._service(tmp_path, second.mock, handle),
+                self._add_account,
+                self._sign_in,
+                self._target,
+                second.mock,
+                tape,
+                base,
+                monkeypatch,
+                tmp_path,
+            )
+        )
 
 
 async def _signed_in(cls: type[DnseSandbox] = DnseSandbox) -> Seat:
@@ -266,6 +303,84 @@ def test_dno_r9_a_cancel_leaves_after_its_own_check_only(monkeypatch: pytest.Mon
 def test_a_caller_that_checks_first_stores_no_refused_order() -> None:
     async def work() -> None:
         await a_caller_that_checks_first_stores_no_refused_order(DESKS["dnse"], await _signed_in())
+
+    asyncio.run(work())
+
+
+# --------------------------------------------------------------- DNO-R10 to DNO-R13
+
+
+@READS
+def test_old_orders_cost_no_requests(listed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await _signed_in()
+        await old_orders_cost_no_requests(DESKS["dnse"], seat, base, monkeypatch, listed=listed)
+
+    asyncio.run(work())
+
+
+@READS
+def test_the_fills_are_those_of_a_full_read(listed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await _signed_in()
+        await the_fills_are_those_of_a_full_read(
+            DESKS["dnse"], seat, base, monkeypatch, listed=listed
+        )
+
+    asyncio.run(work())
+
+
+@READS
+def test_only_a_settled_order_is_kept(listed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await _signed_in()
+        await only_a_settled_order_is_kept(DESKS["dnse"], seat, base, monkeypatch, listed=listed)
+
+    asyncio.run(work())
+
+
+@READS
+def test_dno_r11_an_order_is_kept_by_its_examples(
+    listed: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def work() -> None:
+        seat = await _signed_in()
+        await an_order_is_kept_by_its_examples(
+            DESKS["dnse"], seat, base, monkeypatch, listed=listed
+        )
+
+    asyncio.run(work())
+
+
+def test_dno_r10_the_name_is_worked_out_at_each_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await the_name_is_worked_out_at_each_read(
+            DESKS["dnse"], await _signed_in(), base, monkeypatch
+        )
+
+    asyncio.run(work())
+
+
+def test_dno_r10_two_accounts_never_share_an_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await two_accounts_never_share_an_order(await _signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+@READS
+def test_dno_r10_two_reads_at_the_same_time(listed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await two_reads_at_the_same_time(await _signed_in(), base, monkeypatch, listed=listed)
+
+    asyncio.run(work())
+
+
+def test_the_order_list_is_read_to_its_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await the_order_list_is_read_to_its_end(
+            DESKS["dnse"], await _signed_in(), base, monkeypatch
+        )
 
     asyncio.run(work())
 

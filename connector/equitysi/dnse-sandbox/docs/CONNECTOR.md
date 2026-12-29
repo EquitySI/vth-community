@@ -20,6 +20,13 @@ make it themselves first. Then each sends its one request. `_dnse/NOTES.md` has 
 `tests/test_rules.py` also has a caller that asks the check before it stores and sends
 (`test_a_caller_that_checks_first_stores_no_refused_order`).
 
+## A read of the fills
+
+The order list is read every time. An order whose fills are settled is answered from memory while its line of the
+list stays the same; every other order with a filled quantity is asked for again. With a cursor a final order that
+did not change since 2 minutes before it is not asked. `_dnse/settled.py` holds what is kept and when, in memory
+only, for each environment, key and account number, and `_dnse/NOTES.md` has the details.
+
 ## Change it
 
 - Never edit `_dnse/` or `tests/_kit/`. Change `shared/dnse/` or `shared/kit/`, then run `make vendor` at the
@@ -47,6 +54,10 @@ make it themselves first. Then each sends its one request. `_dnse/NOTES.md` has 
 | DNO-R7 | the check refuses exactly the orders that `submit` refuses, with the same code, and sends `GET` only | `test_the_check_refuses_what_submit_refuses`, `test_dno_r7_*` |
 | DNO-R8 | an order request leaves only for an order whose own check passed at most 60 seconds before | `test_submit_uses_only_its_own_check`, `test_dno_r8_*` |
 | DNO-R9 | a cancel request leaves only after a check that found the order open and to be the one that was sent | `test_a_cancel_follows_its_check`, `test_dno_r9_*` |
+| DNO-R10 | a read that leaves orders out returns the same fills, under the same names, as a read that asks for every order | `test_the_fills_are_those_of_a_full_read`, `test_dno_r10_*` |
+| DNO-R11 | only a settled order is kept: final, its fills add up, and 2 minutes old | `test_only_a_settled_order_is_kept`, `test_dno_r11_*` |
+| DNO-R12 | requests for one read follow the number of orders that changed, not of all orders. 24 orders finished 10 minutes apart: at most 50 requests, then at most 2 in the process, and at most 4 in a new one with the last cursor | `test_old_orders_cost_no_requests`, `test_dno_r12_*` |
+| DNO-R13 | a list of orders is read to its end, or the read fails | `test_the_order_list_is_read_to_its_end` |
 | SPL-R9 | every copy equals its source in `shared/` | `scripts/tests/test_vendor.py` |
 
 `tests/test_contract.py` runs the core's contract suite on the class, `tests/test_functional.py` installs the

@@ -40,6 +40,13 @@ refuses in both checks as in `submit` and `cancel`, with no request.
 
 A cancel is sent only when the order is open and still the one that was sent.
 
+## A read of the fills
+
+The order list is read every time. An order whose fills are settled is answered from memory while its line of the
+list stays the same; every other order with a filled quantity is asked for again. With a cursor a final order that
+did not change since 2 minutes before it is not asked. `_dnse/settled.py` holds what is kept and when, in memory
+only, for each environment, key and account number, and `_dnse/NOTES.md` has the details.
+
 ## The stream
 
 The core opens the connection, holds DNSE's times (30 seconds to sign in, one minute to answer a ping) and connects
@@ -82,6 +89,10 @@ connection and the answer to a sign-in names 100: the lower one counts, two for 
 | DNO-R7: the check refuses exactly the orders that `submit` refuses, with the same code, and sends `GET` only | `test_the_check_refuses_what_submit_refuses` and `test_dno_r7_*` in `test_order_rules.py`; `test_a_check_sends_get_only_and_changes_no_request` in `test_requests.py` |
 | DNO-R8: an order request leaves only for an order whose own check passed at most 60 seconds before | `test_submit_uses_only_its_own_check` and `test_dno_r8_*` in `test_order_rules.py` |
 | DNO-R9: a cancel request leaves only after a check that found the order open and to be the one that was sent | `test_a_cancel_follows_its_check` and `test_dno_r9_*` in `test_order_rules.py` |
+| DNO-R10: a read that leaves orders out returns the same fills, under the same names, as a read that asks for every order | `test_the_fills_are_those_of_a_full_read` and `test_dno_r10_*` in `test_order_rules.py` |
+| DNO-R11: only a settled order is kept: final, its fills add up, and 2 minutes old | `test_only_a_settled_order_is_kept` and `test_dno_r11_*` in `test_order_rules.py` |
+| DNO-R12: requests for one read follow the number of orders that changed, not of all orders. 24 orders finished 10 minutes apart: at most 50 requests, then at most 2 in the process, and at most 4 in a new one with the last cursor | `test_old_orders_cost_no_requests` and `test_dno_r12_*` in `test_order_rules.py`; `test_a_read_that_leaves_orders_out_sends_only_requests_of_a_full_read` in `test_requests.py` |
+| DNO-R13: a list of orders is read to its end, or the read fails | `test_the_order_list_is_read_to_its_end` and `test_dno_r13_*` in `test_order_rules.py` |
 | a caller that asks the check before it stores and sends stores no refused order | `test_a_caller_that_checks_first_stores_no_refused_order` in `test_order_rules.py` |
 | a 404, a 429 and a 403 `OA-401` are named for what they are on every request | `test_requests.py` |
 | missing market data, an unknown list of holdings and an unreadable number are errors | `test_requests.py` |
