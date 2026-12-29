@@ -82,6 +82,7 @@ cancel waits, and no request is new.
 | DNO-R17 | a waiting order delays the read of the fills only | `test_only_the_fills_wait` |
 | DNO-R18 | a fill from the order detail is returned only for an order that is finished in the order list, with the quantity the list names: `quantity` when filled, else `fillQuantity` | `test_the_detail_and_the_list_name_one_quantity` |
 | DNO-R19 | an execution of an open order is in the page only up to the quantity of the list, for less than 2 minutes after its own time | `test_an_open_order_gives_what_the_list_names` |
+| DNO-R20 | without market data an order is checked with tick 100 VND and lot 100, whatever profiles the core ships | `test_dno_r20_*` |
 | SPL-R9 | every copy equals its source in `shared/` | `scripts/tests/test_vendor.py` |
 
 `tests/test_seen_answers.py` runs the connector, alone and through vth's connector service, on answers in the shape that

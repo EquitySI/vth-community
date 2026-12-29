@@ -7,6 +7,9 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 former_names: [dnse, equitysi-dnse]
 changelog:
+  "2.0.4": |-
+    A stock order on DNSE's sandbox works again with a vth that ships no market profile. Without market data
+    the price step is 100 VND and the lot 100 shares, as before. No request changes.
   "2.0.3": |-
     - An order at DNSE is the one you sent only when its number, symbol, side, size and price fit and DNSE
       created it at most 5 minutes before or after you sent it: DNSE may give a number again on another
