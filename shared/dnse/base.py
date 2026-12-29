@@ -29,6 +29,7 @@ import hashlib
 import hmac
 import logging
 import re
+import time
 import uuid
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -196,6 +197,8 @@ _SAME_TIME = timedelta(seconds=1)
 _TIME_DECIDES: frozenset[Environment] = frozenset({Environment.SANDBOX})
 #: An order without a known answer is looked for from its send to this long after it (DNO-R3).
 _FIND_WITHIN = timedelta(minutes=5)
+#: An order or a cancel uses its check for this long after the check passed (DNO-R8, DNO-R9).
+_CHECK_HOLDS = timedelta(seconds=60)
 _ORDER_ID = re.compile(r"[0-9A-Za-z_-]{1,64}")
 _SYMBOL = re.compile(r"[A-Z0-9]{1,32}")
 
@@ -214,6 +217,16 @@ class MarketGap(NamedTuple):
 
     reason: str
     band_known: bool
+
+
+class _Passed(NamedTuple):
+    """A check that passed: what it was asked, the one request it allows, and when it passed."""
+
+    asked: tuple[Any, ...]
+    path: str
+    body: dict[str, Any] | None
+    at: datetime
+    ticks: float
 
 
 class _NotOnSandbox(ConnectorConfigError):
@@ -270,6 +283,9 @@ class DnseBase(VenueBase):
         self._venue_ids: dict[str, str] = {}
         self._client_ids: dict[str, str] = {}
         self._remembered: dict[str, OrderRequest] = {}
+        #: The checks that passed and that no order and no cancel has used, by client id.
+        self._checked_orders: dict[str, _Passed] = {}
+        self._checked_cancels: dict[str, _Passed] = {}
         #: Symbols whose last ``/market/instruments`` read said that the sandbox lists none.
         self._unlisted: set[str] = set()
 
@@ -938,18 +954,60 @@ class DnseBase(VenueBase):
             return f"dnse-{venue_order_id}"
         return name
 
-    async def submit(self, order: OrderRequest) -> OrderAck:
-        """Translate and send one LIMIT day order; repeats of an id never reach DNSE twice."""
-        self._require_session()
+    def _passed(
+        self, asked: tuple[Any, ...], path: str, body: dict[str, Any] | None = None
+    ) -> _Passed:
+        """A check of ``asked`` that passes now."""
+        return _Passed(asked, path, body, self.now(), time.monotonic())
+
+    def _holds(self, passed: _Passed) -> bool:
+        """Whether a check passed at most 60 seconds ago.
+
+        ``now()`` is the clock of every time in this module, and ``time.monotonic()`` never goes
+        back. The older age counts, and a check with a time in the future does not hold.
+        """
+        age = self.now() - passed.at
+        ticked = time.monotonic() - passed.ticks
+        return timedelta(0) <= age <= _CHECK_HOLDS and ticked <= _CHECK_HOLDS.total_seconds()
+
+    def _keep(self, kept: dict[str, _Passed], client_order_id: str, passed: _Passed) -> None:
+        """Keep a check for the one call that may use it; the ones that are too old go."""
+        for name in [name for name, old in kept.items() if not self._holds(old)]:
+            del kept[name]
+        kept[client_order_id] = passed
+
+    def _take(
+        self, kept: dict[str, _Passed], client_order_id: str, asked: tuple[Any, ...]
+    ) -> _Passed | None:
+        """The check of this id, once: ``None`` when it was asked something else or is too old."""
+        passed = kept.pop(client_order_id, None)
+        if passed is None or passed.asked != asked or not self._holds(passed):
+            return None
+        return passed
+
+    def _order_asked(self, order: OrderRequest) -> tuple[Any, ...]:
+        """What an order's check is about: its content, and the key whose account it is for."""
+        return (self._key_mark(), *order.content_key())
+
+    def _is_repeat(self, order: OrderRequest) -> bool:
+        """Whether this order was sent already; its id with other content is refused."""
         existing = self._content.get(order.client_order_id)
-        if existing is not None:
-            if existing == order.content_key():
-                return replace(self._acks[order.client_order_id], duplicate=True)
-            raise DuplicateOrder(
-                f"client_order_id '{order.client_order_id}' was already used with different "
-                "content. Use a new id for each intent.",
-                client_order_id=order.client_order_id,
-            )
+        if existing is None:
+            return False
+        if existing == order.content_key():
+            return True
+        raise DuplicateOrder(
+            f"client_order_id '{order.client_order_id}' was already used with different "
+            "content. Use a new id for each intent.",
+            client_order_id=order.client_order_id,
+        )
+
+    async def _check_order(self, order: OrderRequest) -> _Passed:
+        """Every refusal of an order with a new id, and every read it needs: ``GET`` only.
+
+        ``check_order`` and ``submit`` both use it, so they refuse the same orders (DNO-R7).
+        """
+        asked = self._order_asked(order)
         if order.reduce_only:
             raise ConstraintViolation(
                 "reduce_only is not available on DNSE.",
@@ -997,12 +1055,38 @@ class DnseBase(VenueBase):
             "quantity": int(order.qty),
             "loanPackageId": int(await self._loan_package(account_no, order.symbol)),
         }
+        return self._passed(asked, f"/accounts/{account_no}/orders", _jsonable(body))
+
+    async def check_order(self, order: OrderRequest) -> None:
+        """The refusal of ``submit(order)``, before anything is sent; it reads with ``GET`` only.
+
+        It returns when ``submit`` would send the order, and for a repeat that ``submit`` answers with
+        the first acknowledgement. The next ``submit`` of the same order uses what was found (DNO-R8).
+        """
+        self._checked_orders.pop(order.client_order_id, None)  # the latest answer counts
+        self._require_session()
+        if not self._is_repeat(order):
+            passed = await self._check_order(order)
+            self._keep(self._checked_orders, order.client_order_id, passed)
+
+    async def submit(self, order: OrderRequest) -> OrderAck:
+        """Translate and send one LIMIT day order; repeats of an id never reach DNSE twice.
+
+        After a ``check_order`` of the same order at most 60 seconds before it sends the one order
+        request; without one it checks the order itself first (DNO-R8).
+        """
+        self._require_session()
+        if self._is_repeat(order):
+            return replace(self._acks[order.client_order_id], duplicate=True)
+        checked = self._take(
+            self._checked_orders, order.client_order_id, self._order_asked(order)
+        ) or await self._check_order(order)
         payload = await self._call(
             "POST",
-            f"/accounts/{account_no}/orders",
+            checked.path,
             context=Context.SUBMIT,
             params={"marketType": "STOCK", "orderCategory": "NORMAL"},
-            body=_jsonable(body),
+            body=checked.body,
             trading=True,
         )
         if not isinstance(payload, dict) or payload.get("id") in (None, ""):
@@ -1042,13 +1126,20 @@ class DnseBase(VenueBase):
             raise VenueUnavailable("DNSE returned no order detail. Retry later.")
         return payload
 
-    async def cancel(self, client_order_id: str) -> None:
-        """Cancel one open order that was sent from this home; an unknown or terminal id, and an
-        order at DNSE that is not the one that was sent, are UnknownOrderState."""
-        self._require_session()
-        venue_order_id = self._venue_ids.get(client_order_id)
+    def _cancel_asked(self, client_order_id: str) -> tuple[Any, ...]:
+        """What a cancel's check is about: the key, DNSE's number of the order and the order that was
+        sent. The number is ``None`` for an id without one here."""
+        number = self._venue_ids.get(client_order_id)
         # An id that DNSE gave again to a later order names that order, not this one.
-        if venue_order_id is None or self._client_ids.get(venue_order_id) != client_order_id:
+        if number is not None and self._client_ids.get(number) != client_order_id:
+            number = None
+        return self._key_mark(), number, self._remembered.get(client_order_id)
+
+    async def _check_cancel(self, client_order_id: str) -> _Passed:
+        """Every refusal of a cancel, and the read of the order it needs: ``GET`` only."""
+        asked = self._cancel_asked(client_order_id)
+        venue_order_id = asked[1]
+        if venue_order_id is None:
             raise UnknownOrderState(
                 f"order '{client_order_id}' has no DNSE order id here. "
                 "Reconcile with open_orders and fills_since.",
@@ -1076,9 +1167,30 @@ class DnseBase(VenueBase):
                 "Reconcile with open_orders and fills_since.",
                 client_order_id=client_order_id,
             )
+        return self._passed(asked, f"/accounts/{account_no}/orders/{venue_order_id}")
+
+    async def check_cancel(self, client_order_id: str) -> None:
+        """The refusal of ``cancel(client_order_id)``, before anything is sent; it reads the order
+        with ``GET``. The next ``cancel`` of the same order uses what was found (DNO-R9)."""
+        self._checked_cancels.pop(client_order_id, None)  # the latest answer counts
+        self._require_session()
+        passed = await self._check_cancel(client_order_id)
+        self._keep(self._checked_cancels, client_order_id, passed)
+
+    async def cancel(self, client_order_id: str) -> None:
+        """Cancel one open order that was sent from this home; an unknown or terminal id, and an
+        order at DNSE that is not the one that was sent, are UnknownOrderState.
+
+        After a ``check_cancel`` of the same order at most 60 seconds before it sends the one cancel
+        request; without one it checks the order itself first (DNO-R9).
+        """
+        self._require_session()
+        checked = self._take(
+            self._checked_cancels, client_order_id, self._cancel_asked(client_order_id)
+        ) or await self._check_cancel(client_order_id)
         await self._call(
             "DELETE",
-            f"/accounts/{account_no}/orders/{venue_order_id}",
+            checked.path,
             context=Context.CANCEL,
             params={"marketType": "STOCK", "orderCategory": "NORMAL"},
             trading=True,
