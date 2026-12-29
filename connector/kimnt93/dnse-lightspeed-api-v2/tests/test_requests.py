@@ -202,6 +202,34 @@ def test_a_read_that_leaves_orders_out_sends_only_requests_of_a_full_read(
     assert "/orders?" in second[0][1]
 
 
+@BOTH
+def test_a_page_that_ends_early_sends_the_requests_of_a_whole_one(
+    side: Side, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The three orders of the examples at 10:02:00, 10:03:10 and 10:05:00, with 1002 without its fills
+    and with them: the same requests in the same order, byte by byte. No request is new."""
+
+    async def work(late: bool) -> tuple[list[tuple[Any, ...]], list[int]]:
+        venue, numbers = Venue(side), itertools.count(1)
+        monkeypatch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=next(numbers), version=4))
+        connector = await venue.signed_in()
+        _, two, _ = testing.the_three_orders(venue.mock)
+        venue.mock.late = {two: 200} if late else {}
+        venue.requests.clear()
+        counts = []
+        for seconds in (120, 70, 110):
+            monkeypatch.setattr(base.settled, "KEPT", base.settled.Kept())
+            venue.mock.clock.advance(timedelta(seconds=seconds))
+            counts.append(len((await connector.fills_since(None)).fills))
+        assert venue.rows() <= {row for row in ENDPOINTS if side in row.side}
+        return [(r.method, str(r.url), r.headers.raw, r.content) for r in venue.requests], counts
+
+    (early, some), (whole, every) = asyncio.run(work(True)), asyncio.run(work(False))
+    assert (some, every) == ([1, 2, 2], [3, 3, 3])
+    assert early == whole
+    assert len(early) == 3 * (4 if side is Side.LIVE else 7)
+
+
 def _refuses(side: Side, method: str, path: str, *, trading: bool) -> None:
     """The request is refused by the connector itself, and nothing leaves."""
 

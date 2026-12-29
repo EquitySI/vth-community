@@ -22,10 +22,16 @@ make it themselves first. Then each sends its one request. `_dnse/NOTES.md` has 
 
 ## A read of the fills
 
-The order list is read every time. An order whose fills are settled is answered from memory while its line of the
-list stays the same; every other order with a filled quantity is asked for again. With a cursor a final order that
-did not change since 2 minutes before it is not asked. `_dnse/settled.py` holds what is kept and when, in memory
-only, for each environment, key and account number, and `_dnse/NOTES.md` has the details.
+The order list is read every time. An order whose fills are settled is answered from memory while its line of the list
+stays the same; every other order with a filled quantity, or that is filled, is asked for again. With a cursor a final
+order that did not change since 2 minutes before it is not asked. `_dnse/settled.py` holds what is kept and when, in
+memory only, for each environment, key and account number, and `_dnse/NOTES.md` has the details.
+
+A page is complete up to its cursor. While the fills of a finished order do not add up yet, the page ends before that
+order, for less than 2 minutes after its last change on DNSE's clock. Then the read goes on. The page names the order
+in `incomplete`, and later reads ask for it again. The order list decides what a page may hold: a fill from the order
+detail has the quantity of the list, and the executions of an open order go up to it. No other read, no order and no
+cancel waits, and no request is new.
 
 ## Change it
 
@@ -58,6 +64,12 @@ only, for each environment, key and account number, and `_dnse/NOTES.md` has the
 | DNO-R11 | only a settled order is kept: final, its fills add up, and 2 minutes old | `test_only_a_settled_order_is_kept`, `test_dno_r11_*` |
 | DNO-R12 | requests for one read follow the number of orders that changed, not of all orders. 24 orders finished 10 minutes apart: at most 50 requests, then at most 2 in the process, and at most 4 in a new one with the last cursor | `test_old_orders_cost_no_requests`, `test_dno_r12_*` |
 | DNO-R13 | a list of orders is read to its end, or the read fails | `test_the_order_list_is_read_to_its_end` |
+| DNO-R14 | a page of fills ends before the oldest waiting order, and its cursor stops there | `test_a_page_is_complete_up_to_its_cursor` |
+| DNO-R15 | an order is waited for less than 2 minutes after its `modifiedDate`, and never without a measured clock. Then the read goes on and names it | `test_an_order_is_waited_for_at_most_two_minutes` |
+| DNO-R16 | a fill that comes later is returned once by a read from before it | `test_a_later_fill_is_booked_once` |
+| DNO-R17 | a waiting order delays the read of the fills only | `test_only_the_fills_wait` |
+| DNO-R18 | a fill from the order detail is returned only for an order that is finished in the order list, with the quantity the list names: `quantity` when filled, else `fillQuantity` | `test_the_detail_and_the_list_name_one_quantity` |
+| DNO-R19 | an execution of an open order is in the page only up to the quantity of the list, for less than 2 minutes after its own time | `test_an_open_order_gives_what_the_list_names` |
 | SPL-R9 | every copy equals its source in `shared/` | `scripts/tests/test_vendor.py` |
 
 `tests/test_contract.py` runs the core's contract suite on the class, `tests/test_functional.py` installs the

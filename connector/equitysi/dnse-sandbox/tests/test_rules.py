@@ -1,4 +1,4 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R13 on this package's
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R19 on this package's
 connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
@@ -22,10 +22,14 @@ from _kit.rules import (
     a_cancel_follows_its_check,
     a_cancel_leaves_after_its_own_check_only,
     a_check_changes_no_request,
+    a_later_fill_is_booked_once,
     a_live_time_never_stops_a_read,
+    a_page_is_complete_up_to_its_cursor,
     an_answer_that_is_no_order_does_not_fit,
+    an_open_order_gives_what_the_list_names,
     an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
+    an_order_is_waited_for_at_most_two_minutes,
     an_order_leaves_after_its_own_check_only,
     each_field_alone_stops_the_read,
     every_refusal_comes_at_the_check,
@@ -33,10 +37,12 @@ from _kit.rules import (
     old_orders_cost_no_requests,
     one_line_for_one_read,
     only_a_settled_order_is_kept,
+    only_the_fills_wait,
     only_the_order_that_was_sent,
     reads_describe_the_same_order,
     submit_uses_only_its_own_check,
     the_check_refuses_what_submit_refuses,
+    the_detail_and_the_list_name_one_quantity,
     the_fills_are_those_of_a_full_read,
     the_name_is_worked_out_at_each_read,
     the_order_list_is_read_to_its_end,
@@ -45,6 +51,7 @@ from _kit.rules import (
     through_the_service_an_order_is_looked_for_5_minutes,
     through_the_service_old_orders_are_asked_once,
     through_the_service_only_the_order_that_was_sent,
+    through_the_service_the_three_orders,
     two_accounts_never_share_an_order,
     two_reads_at_the_same_time,
 )
@@ -162,6 +169,28 @@ class TestSandboxRules(Rules):
                 base,
                 monkeypatch,
                 tmp_path,
+            )
+        )
+
+    # -------------------------------------------------------------- DNO-R14 to DNO-R16
+
+    @PROCESSES
+    @READS
+    def test_dno_r14_through_the_service_the_three_orders(
+        self, tmp_path: Path, listed: bool, later: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        second = SecondRead(stand_in(self.desk, testing, Environment.SANDBOX), listed=listed)
+        asyncio.run(
+            through_the_service_the_three_orders(
+                lambda: self._service(tmp_path, second.mock, second.in_front),
+                self._add_account,
+                self._sign_in,
+                self._target,
+                second.mock,
+                testing.the_three_orders,
+                base,
+                monkeypatch,
+                later=later,
             )
         )
 
@@ -381,6 +410,69 @@ def test_the_order_list_is_read_to_its_end(monkeypatch: pytest.MonkeyPatch) -> N
         await the_order_list_is_read_to_its_end(
             DESKS["dnse"], await _signed_in(), base, monkeypatch
         )
+
+    asyncio.run(work())
+
+
+# --------------------------------------------------------------- DNO-R14 to DNO-R19
+
+
+@READS
+def test_a_page_is_complete_up_to_its_cursor(
+    listed: bool, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await a_page_is_complete_up_to_its_cursor(
+            DESKS["dnse"], await _signed_in(), base, monkeypatch, caplog, listed=listed
+        )
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize(
+    ("cls", "listed"),
+    [(DnseSandbox, True), (DnseSandbox, False), (OnLive, True)],
+    ids=["executions", "detail", "live"],
+)
+def test_an_order_is_waited_for_at_most_two_minutes(
+    cls: type[DnseSandbox],
+    listed: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def work() -> None:
+        await an_order_is_waited_for_at_most_two_minutes(
+            await _signed_in(cls), base, monkeypatch, caplog, listed=listed
+        )
+
+    asyncio.run(work())
+
+
+@READS
+def test_a_later_fill_is_booked_once(listed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_later_fill_is_booked_once(await _signed_in(), base, monkeypatch, listed=listed)
+
+    asyncio.run(work())
+
+
+@READS
+def test_only_the_fills_wait(listed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    asyncio.run(only_the_fills_wait(DESKS["dnse"], _signed_in, monkeypatch, listed=listed))
+
+
+def test_the_detail_and_the_list_name_one_quantity(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await the_detail_and_the_list_name_one_quantity(await _signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_an_open_order_gives_what_the_list_names(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        await an_open_order_gives_what_the_list_names(await _signed_in(), base, monkeypatch, caplog)
 
     asyncio.run(work())
 

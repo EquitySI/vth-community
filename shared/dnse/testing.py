@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
+import random
 import re
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -63,11 +64,15 @@ __all__ = [
     "CashCase",
     "ContractCase",
     "DnseMock",
+    "LateFills",
     "MockClock",
     "NoAnswerCase",
     "Recorded",
+    "WantedPage",
     "fixture",
+    "nothing_is_passed",
     "the_account_command_names_a_missing_field",
+    "the_three_orders",
     "through_the_service_without_an_answer",
 ]
 
@@ -205,6 +210,13 @@ class DnseMock:
         self.counts: tuple[str, ...] = () if as_seen else ("totalPages", "totalRecords")
         #: Shares of an order that its executions and its detail do not show yet, by its number.
         self.late: dict[str, int] = {}
+        #: What the order list and the order detail say of an order in place of its row, by number.
+        self.in_list: dict[str, dict[str, Any]] = {}
+        self.in_detail: dict[str, dict[str, Any]] = {}
+        #: How far the clock of DNSE's answers is ahead of this one; ``None``: they have no ``Date``.
+        self.ahead: timedelta | None = timedelta(0)
+        #: What happens at DNSE right after its next answer with the order list; once.
+        self.meanwhile: Callable[[], None] | None = None
 
     # ------------------------------------------------------------------ ContractTransport surface
 
@@ -438,8 +450,9 @@ class DnseMock:
         body: Any = None,
         headers: Mapping[str, str] | None = None,
     ) -> httpx.Response:
-        merged = {"Date": format_datetime(self.clock(), usegmt=True)}
-        merged.update(headers or {})
+        merged = dict(headers or {})
+        if self.ahead is not None:
+            merged = {"Date": format_datetime(self.clock() + self.ahead, usegmt=True), **merged}
         if body is None:
             return httpx.Response(status, headers=merged)
         return httpx.Response(status, json=body, headers=merged)
@@ -614,13 +627,13 @@ class DnseMock:
     def _order_book_reply(self, params: dict[str, str]) -> httpx.Response:
         size, page = int(params.get("pageSize", "100")), int(params.get("pageIndex", "0"))
         rows = [
-            row
-            for row in self._orders.values()
+            {**row, **self.in_list.get(number, {})}
+            for number, row in self._orders.items()
             if row.get("marketType") == "STOCK" and row.get("orderCategory") == "NORMAL"
         ]
         rows.sort(key=lambda row: int(row["id"]))
         counts = {"totalPages": max(1, -(-len(rows) // size)), "totalRecords": len(rows)}
-        return self._reply(
+        answer = self._reply(
             200,
             {
                 "orders": rows[page * size : (page + 1) * size],
@@ -629,6 +642,10 @@ class DnseMock:
                 **{name: counts[name] for name in self.counts},
             },
         )
+        happens, self.meanwhile = self.meanwhile, None
+        if happens is not None:
+            happens()
+        return answer
 
     def _order_detail_reply(self, order_id: str) -> httpx.Response:
         row = self._orders.get(order_id)
@@ -638,7 +655,7 @@ class DnseMock:
         if late:  # it is behind the list: fewer shares, and not yet cancelled or expired
             status = "Filled" if row["orderStatus"] == "Filled" else "PartiallyFilled"
             row = {**row, "fillQuantity": row["fillQuantity"] - late, "orderStatus": status}
-        return self._reply(200, row)
+        return self._reply(200, {**row, **self.in_detail.get(order_id, {})})
 
     def _cancel_order(self, order_id: str) -> httpx.Response:
         row = self._orders.get(order_id)
@@ -673,6 +690,279 @@ class DnseMock:
             ],
         )
         return self._reply(200, body)
+
+
+# ------------------------------------------------------------------ fills that come later than an order
+
+_FINAL_WORDS = ("Filled", "Canceled", "Cancelled", "Rejected", "Expired", "DoneForDay")
+_TWO_MINUTES = timedelta(minutes=2)
+
+
+def the_three_orders(mock: DnseMock) -> tuple[str, str, str]:
+    """The orders of the examples, at 10:00:00 of the clock: 1001 (100 shares) filled at 10:00:05, 1002
+    (200) at 10:01:10, whose fills add up to 0 yet, and 1003 (100) at 10:01:30."""
+    start, numbers = mock.clock(), []
+    for sent, filled, shares in ((0, 5, 100), (60, 70, 200), (80, 90, 100)):
+        created = _iso(start + timedelta(seconds=sent))
+        at = start + timedelta(seconds=filled)
+        numbers.append(mock.past_order(at, shares, createdDate=created))
+    mock.late = {numbers[1]: 200}
+    return numbers[0], numbers[1], numbers[2]
+
+
+@dataclass(frozen=True)
+class WantedPage:
+    """What one read of the fills must give; orders are DNSE's numbers and fills their ids."""
+
+    fills: list[str]
+    cursor: str | None
+    #: The orders that the page names, and those of them that it does not wait for.
+    named: list[str]
+    passed: list[str]
+    clock: str
+    #: Every fill that DNSE has by now, also one that no answer shows yet: its key and its order. None
+    #: when the page has a fill with a time in the future, which later fills are always before.
+    there: list[tuple[tuple[str, str], str]]
+
+
+class LateFills:
+    """Drawn orders at ``mock`` whose fills come later than their state or earlier than the order list
+    says, for the rules DNO-R14 to DNO-R19. ``listed`` says whether DNSE lists the executions.
+
+    ``wanted`` says a second time, apart from the connector's code, what a read must give.
+    """
+
+    def __init__(self, mock: DnseMock, rng: random.Random, *, listed: bool) -> None:
+        self.mock, self.rng, self.listed = mock, rng, listed
+        #: What an answer gets wrong about an order, and until when: a field of the stand-in.
+        self._wrong: list[tuple[datetime, dict[str, Any], str, Any]] = []
+        self._rows: list[dict[str, Any]] = []
+
+    def _pick(self, *values: Any) -> Any:
+        return values[int(self.rng.random() * len(values))]
+
+    def begin(self, ahead: Any = "drawn") -> None:
+        """An empty book, and another difference of the two clocks."""
+        mock = self.mock
+        for kept in (
+            mock._orders,
+            mock._executions,
+            mock.late,
+            mock.in_list,
+            mock.in_detail,
+        ):
+            kept.clear()
+        self._wrong.clear()
+        mock.meanwhile = None
+        if ahead == "drawn":
+            ahead = self._pick(0, 0, 0, 240, -240, 299, 400, None)
+        mock.ahead = None if ahead is None else timedelta(seconds=ahead)
+        mock.clock.advance(timedelta(days=1, seconds=self._pick(0, 0, 0.4)))
+
+    @property
+    def _dnse(self) -> datetime:
+        """The time at DNSE, whether its answers have one or not."""
+        return self.mock.clock() + (self.mock.ahead or timedelta(0))
+
+    def order(self) -> str:
+        """An order that changed at most 10 minutes ago, or in the future; some of its answers are
+        late by up to 15 minutes."""
+        mock, pick = self.mock, self._pick
+        parts = [100 * pick(1, 2, 3) for _ in range(pick(1, 1, 2, 3))]
+        state = pick(
+            *["Filled"] * 5,
+            *_FINAL_WORDS[1:],
+            "New",
+            "PartiallyFilled",
+            "PendingCancel",
+        )
+        rest = 0 if state == "Filled" else 100 * pick(0, 1, 2)
+        at = self._dnse - timedelta(seconds=pick(0, 0, 1, 30, 60, 118, 119, 120, 121, 300, 600))
+        if self.rng.random() < 0.05:
+            at = self._dnse + timedelta(seconds=pick(1, 1, 3600))
+        created = at - timedelta(seconds=len(parts) - 1 + pick(0, 5, 45, 200))
+        number = mock.past_order(
+            at,
+            *parts,
+            orderStatus=state,
+            quantity=sum(parts) + rest,
+            createdDate=_iso(created),
+        )
+        drawn, row = self.rng.random(), mock._orders[number]
+        first = parts[0]
+        behind = {"orderStatus": "PartiallyFilled", "fillQuantity": first, "modifiedDate": row["createdDate"]}  # fmt: skip
+        if drawn < 0.35:
+            self._late(mock.late, number, pick(100, sum(parts)))
+        elif drawn < 0.42 and state == "Filled":
+            self._late(mock.in_list, number, {"fillQuantity": pick(0, first)})
+        elif drawn < 0.49:  # the list says that it is open: with a part of its fills, or with all
+            self._late(
+                mock.in_list,
+                number,
+                pick(behind, {**behind, "fillQuantity": sum(parts)}),
+            )
+        elif drawn < 0.54 and state != "Filled":
+            self._late(mock.in_detail, number, {"fillQuantity": sum(parts) - pick(50, 100)})
+        elif drawn < 0.58:
+            self._late(
+                mock.in_list,
+                number,
+                {pick("createdDate", "modifiedDate"): pick(None, "x")},
+            )
+            if self.rng.random() < 0.5:
+                self._late(mock.late, number, sum(parts))
+        return number
+
+    def _late(self, wrong: dict[str, Any], number: str, what: Any) -> None:
+        until = self.mock.clock() + timedelta(seconds=self._pick(1, 30, 60, 119, 120, 300, 900))
+        self._wrong.append((until, wrong, number, what))
+        self.pass_(0)
+
+    def pass_(self, seconds: float) -> None:
+        """Time goes by: what is late comes."""
+        self.mock.clock.advance(timedelta(seconds=seconds))
+        for until, wrong, number, what in self._wrong:
+            wrong.pop(number, None)
+            if self.mock.clock() < until:
+                wrong[number] = what
+
+    def between(self) -> None:
+        """After the next answer with the list, two open orders get 100 shares and may finish: first one
+        of which the list has no fill, then one that filled in part."""
+        mock, now = self.mock, self._dnse
+        numbers = [
+            mock.past_order(now - timedelta(seconds=5), *parts, orderStatus="New", quantity=300)
+            for parts in ((), (100,))
+        ]
+
+        def happens() -> None:
+            for number in numbers:
+                mock.clock.advance(timedelta(seconds=self._pick(0, 0.3, 1, 3)))
+                row, stamp = mock._orders[number], _iso(self._dnse)
+                done = row["fillQuantity"] + 100
+                report = dict(fixture("execution")["response"]["body"]["reports"][0])
+                report.update(
+                    lastQuantity=100, fillQuantity=done, lastPrice=25000, createdDate=stamp,
+                    modifiedDate=stamp,
+                )  # fmt: skip
+                mock._executions[number].append(report)
+                row.update(
+                    fillQuantity=done, averagePrice=25000, modifiedDate=stamp,
+                    orderStatus=self._pick("Canceled", "Canceled", "Expired", "PartiallyFilled"),
+                )  # fmt: skip
+
+        mock.meanwhile = happens
+
+    def look(self) -> None:
+        """Keep the order list as the next read gets it."""
+        self._rows = [
+            {**row, **self.mock.in_list.get(number, {})}
+            for number, row in self.mock._orders.items()
+        ]
+
+    def _there(self, clock: bool) -> list[tuple[tuple[str, str], str]]:
+        """Without the orders that no read waits for by the rules: an open one of which an answer is
+        behind and, while the clock is not known, one that the list calls open."""
+        found = []
+        still_open = {str(r["id"]) for r in self._rows if r["orderStatus"] not in _FINAL_WORDS}
+        for number, row in self.mock._orders.items():
+            if self.listed and not clock and number in still_open:
+                continue
+            final = row["orderStatus"] in _FINAL_WORDS and row["fillQuantity"] > 0
+            if self.listed:
+                fills = [
+                    (r["modifiedDate"], r["fillQuantity"]) for r in self.mock._executions[number]
+                ]
+            else:
+                fills = [(row["modifiedDate"], row["fillQuantity"])] if final else []
+            open_and_late = not final and number in self.mock.late
+            found += [((at, f"{number}-{t}"), number) for at, t in fills if not open_and_late]
+        return found
+
+    def wanted(self, cursor: str | None, size: int) -> WantedPage:
+        """The page of the read since ``look``, from DNSE's answers at this moment."""
+        mock, now = self.mock, self.mock.clock()
+        at: datetime | None = None
+        if mock.ahead is not None:  # DNSE's ``Date`` has whole seconds
+            at = (now + mock.ahead).replace(microsecond=0)
+            at = at if abs(at - now) <= timedelta(minutes=5) else None
+
+        def new(time: datetime | None) -> bool:
+            return at is not None and time is not None and -1 <= (at - time).total_seconds() < 120
+
+        after = cast("tuple[str, str]", tuple(cursor.split("|")[1:])) if cursor else ("", "")
+        ends: list[datetime] = []
+        fills: list[tuple[str, str]] = []
+        named: list[str] = []
+        passed: list[str] = []
+        for row in self._rows:
+            number, state, done = (
+                str(row["id"]),
+                row["orderStatus"],
+                row["fillQuantity"],
+            )
+            changed, created = _moment(row["modifiedDate"]), _moment(row["createdDate"])
+            final, short = state in _FINAL_WORDS, False
+            target = row["quantity"] if state == "Filled" else done
+            if not done and state != "Filled":
+                continue
+            old = _moment(after[0])
+            if final and old and changed and old - changed >= _TWO_MINUTES:
+                continue
+            if self.listed:
+                reports = mock._executions_reply(number).json()["reports"]
+                shown = [(r["modifiedDate"], r["fillQuantity"], r["lastQuantity"]) for r in reports]
+                if final:
+                    short = sum(last for *_, last in shown) != target
+                else:
+                    held = [one for one in shown if one[1] > done and new(_moment(one[0]))]
+                    shown = [one for one in shown if one not in held]
+                    ends += [cast("datetime", _moment(one[0])) for one in held]
+            else:
+                said = mock._order_detail_reply(number).json()
+                finished, total = (
+                    said["orderStatus"] in _FINAL_WORDS,
+                    said["fillQuantity"],
+                )
+                short = finished if not final else not finished or total != target
+                shown = [] if short or not final else [(said["modifiedDate"], total, total)]
+                changed = changed if final else _moment(said["modifiedDate"])
+            fills += [(stamp, f"{number}-{total}") for stamp, total, _ in shown]
+            if short:
+                named.append(number)
+                if new(changed) and created is not None:
+                    ends.append(created)
+                else:
+                    passed.append(number)
+        end = _iso(min(ends)) if ends else "9"
+        page = sorted(one for one in fills if one > after and one[0] < end)[:size]
+        return WantedPage(
+            fills=[name for _, name in page],
+            cursor="|".join(("dnse1", *page[-1])) if page else cursor,
+            named=named,
+            passed=passed,
+            clock="unknown" if at is None else "known",
+            there=self._there(at is not None)
+            if not page or page[-1][0] <= _iso(self._dnse)
+            else [],
+        )
+
+
+def _moment(value: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def nothing_is_passed(before: str | None, page: WantedPage) -> None:
+    """Every fill that DNSE has between two cursors is in the page, or its order is named and not waited
+    for."""
+    first = tuple(before.split("|")[1:]) if before else ("", "")
+    last = tuple(page.cursor.split("|")[1:]) if page.cursor else ("", "")
+    for key, number in page.there:
+        if first < key <= last and key[1] not in page.fills:
+            assert number in page.passed, (key, page)
 
 
 class ContractCase(ConnectorContract):  # type: ignore[misc, unused-ignore]
