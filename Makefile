@@ -34,6 +34,8 @@ install-js:
 CONNECTORS := connector/equitysi/connectors
 ICEBERG := execution/equitysi/iceberg
 DATA := $(addprefix dataset/equitysi/,okx bybit hyperliquid dex vietnam-ssi)
+# The four data sources that leave the core as plugins. Their gate is the one of the packages above.
+MARKET_DATA := $(addprefix dataset/equitysi/,$(addsuffix -market-data,binance dnse yahoo tradingview))
 
 # The legacy packages and their dev tools, for `make check-legacy`, editable but for the algorithm.
 install-legacy: install-connectors install-iceberg install-data
@@ -47,7 +49,7 @@ install-iceberg:
 	$(PYTHON) -m pip install "$(ICEBERG)[dev]"
 
 install-data:
-	for d in $(DATA); do $(PYTHON) -m pip install -e "$$d[dev]" || exit 1; done
+	for d in $(DATA) $(MARKET_DATA); do $(PYTHON) -m pip install -e "$$d[dev]" || exit 1; done
 
 # The ref a pull request is compared with: BASE, else origin/main, else main. An empty BASE or the
 # all-zero `before` of a first push means the default.
@@ -102,7 +104,7 @@ new:
 vendor:
 	$(PYTHON) scripts/vendor.py
 
-# The seven legacy packages' own gates: lint, format, types, then the network-free suite.
+# The own gates of the legacy packages and the market-data sources: lint, format, types, then the network-free suite.
 check-legacy: check-connectors check-iceberg check-data
 
 # The tests of the update run release 0.1.2 on the last core with venue code, from a checkout that the
@@ -129,8 +131,8 @@ check-iceberg:
 		$(MAKE) -C $(ICEBERG) check
 
 check-data:
-	for d in $(DATA); do $(MAKE) -C $$d check || exit 1; done
+	for d in $(DATA) $(MARKET_DATA); do $(MAKE) -C $$d check || exit 1; done
 
 # The suites alone, from the repository root, as the pull request records them.
 test:
-	pytest $(CONNECTORS) $(ICEBERG) $(DATA) -q
+	pytest $(CONNECTORS) $(ICEBERG) $(DATA) $(MARKET_DATA) -q
