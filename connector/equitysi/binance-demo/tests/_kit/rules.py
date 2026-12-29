@@ -1,6 +1,6 @@
 """The rules SPL-R1 to SPL-R8 and RED-R1 on one connector class, each with its allowed and its
-refused case, and the checks of REMB-R1 and DNO-R1 to DNO-R19, which the tests of the DNSE connectors
-call.
+refused case, and the checks of REMB-R1, DNO-R1 to DNO-R19 and DNO-R21, which the tests of the DNSE
+connectors call.
 
 A plugin's ``tests/test_rules.py`` subclasses ``Rules`` once for each connector it has. A property runs
 ``CASES`` drawn cases from a fixed seed; a failure names the case. SPL-R9, the copies, is
@@ -2849,6 +2849,109 @@ async def through_the_service_the_three_orders(
             assert (len(stored), unreadable) == (booked, 0), seconds
             assert sorted(fill["fill_id"] for fill in stored) == wanted, seconds
     assert sum(Decimal(fill["qty"]) for fill in stored) == 400
+
+
+# ---------------------------------------------------------------------- DNO-R21, for DNSE
+
+#: What DNSE may write as the price of a fill of an order at 25,000; ``GONE``: the field is not there.
+_FILL_PRICES: Final = (GONE, GONE, None, None, 0, -100, 24900)
+
+
+def _is_unknown(price: Any) -> bool:
+    """Whether DNSE names no price at all: 0 is a price that it wrote."""
+    return price is GONE or price is None
+
+
+async def _reader(first: Seat, base: ModuleType, unlisted: set[str]) -> Seat:
+    """A new connector of this process. On live DNSE lists every execution, so there the orders in
+    ``unlisted`` take the way of the order detail by hand."""
+    seat = await _next_process(first, fills_page_size="50")
+    call = seat.connector._call
+
+    async def without_executions(method: str, path: str, **how: Any) -> Any:
+        if "/executions/" in path and path.rpartition("/")[2] in unlisted:
+            raise base._NotOnSandbox("not found")
+        return await call(method, path, **how)
+
+    if seat.connector.config.environment is Environment.LIVE:
+        seat.connector._call = without_executions
+    return seat
+
+
+async def an_unknown_price_can_be_settled(
+    desk: Desk, seats: tuple[Seat, ...], base: ModuleType, patch: pytest.MonkeyPatch
+) -> None:
+    """DNO-R21: 1,000 drawn orders at 25,000 over the environments of ``seats``, the source of the fill,
+    its price in the list and in the second read, and the age of the last change. Each is read by new
+    connectors of one process, against a read that asks for all: the same page, or the same error.
+
+    A fill without a price is kept only on the sandbox, from the order detail, 2 minutes after the last
+    change and while neither answer names a price. Its price and its fee stay unknown. When DNSE names a
+    price later, the order is asked for and the page has that price."""
+    rng, seen = random.Random(SEED), set()
+    for seat in seats:
+        seat.answer = SecondRead(seat.mock, listed=True)
+
+    async def read(first: Seat, number: str, asks: bool, case: Any) -> Any:
+        """The next read, which asks for the order or not, and what a read that asks for all gives."""
+        kept, seat = base.settled.KEPT, await _reader(first, base, first.answer.unlisted)
+        a_new_process(base, patch)
+        every = await _read(await _reader(first, base, first.answer.unlisted), None)
+        patch.setattr(base.settled, "KEPT", kept)
+        ended, page = await _read(seat, None)
+        assert _asked_for(seat) == ([number] if asks else []), case
+        assert ended == every[0], case
+        assert ended != "ok" or page == every[1], case
+        return page if ended == "ok" else None
+
+    for number_of_case in range(CASES):
+        first = _one(rng, seats)
+        environment, mock = first.connector.config.environment, first.mock
+        mock._orders.clear(), mock._executions.clear(), mock.late.clear()
+        a_new_process(base, patch)
+        source, in_list, price = (
+            _one(rng, ("order", "order", "execution")), _one(rng, _FILL_PRICES),
+            _one(rng, _FILL_PRICES),
+        )  # fmt: skip
+        age = _one(rng, (0, 60, 119, 119.999999, 120, 120, 120.000001, 3600, 259200))
+        rest, late = _one(rng, (0, 0, 100)), _one(rng, (0, 0, 0, 100))
+        case = (number_of_case, environment.value, source, in_list, price, age, rest, late)
+        number = mock.past_order(
+            mock.clock() - timedelta(seconds=age), 100, quantity=100 + rest,
+            orderStatus="Canceled" if rest else "Filled",
+        )  # fmt: skip
+        row, (report,), mock.late = mock._orders[number], mock._executions[number], {number: late}
+        for fields, name, value in ((row, "averagePrice", in_list), (report, "lastPrice", price)):
+            fields.pop(name) if value is GONE else fields.update({name: value})
+        first.answer.unlisted = {number} if source == "order" else set()
+        first.answer.changes = {number: {"averagePrice": price}}
+
+        named = not _is_unknown(price) and price > 0
+        unknown = source == "order" and _is_unknown(price) and _is_unknown(in_list)
+        fits = named or (unknown and environment is Environment.SANDBOX)
+        kept = fits and age >= 120 and not late
+        for turn in range(3):
+            page = await read(first, number, not (turn and kept), case)
+            for fill in page.fills if page else ():
+                if source == "order":
+                    assert fill.to_dict()["source"] == "order", case
+                    assert fill.price == (24900 if named else None), case
+                    assert (fill.fee is None) is (not named), case
+                else:
+                    assert fill.price == (0 if _is_unknown(price) else price), case
+        seen.add((environment, source, unknown, age >= 120, kept))
+
+        # DNSE names a price later: the line differs, and the page has that price.
+        row["averagePrice"] = report["lastPrice"] = 24800
+        mock.late, first.answer.changes = {}, {}
+        for turn in range(2):
+            page = await read(first, number, not (turn and age >= 120), case)
+            assert [fill.price for fill in page.fills] == [24800], case
+    for seat in seats:
+        environment = seat.connector.config.environment
+        for age_fits in (True, False):
+            kept = age_fits and environment is Environment.SANDBOX
+            assert (environment, "order", True, age_fits, kept) in seen
 
 
 class Rules(DemoOnly):

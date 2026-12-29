@@ -1,4 +1,4 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R20 on this package's
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R21 on this package's
 connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from _kit.rules import (
     a_page_is_complete_up_to_its_cursor,
     an_answer_that_is_no_order_does_not_fit,
     an_open_order_gives_what_the_list_names,
+    an_unknown_price_can_be_settled,
     an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
     an_order_is_named_by_number_day_and_send_time,
@@ -102,6 +103,7 @@ DOCUMENT: dict[str, str] = {
     "test_the_order_list_is_read_to_its_end": _PARTS,
     "test_an_order_is_waited_for_at_most_two_minutes": _MICROSECONDS,
     "test_a_later_fill_is_booked_once": _PRICE,
+    "test_dno_r21_an_unknown_price_can_be_settled": "a price in the list, which may be there or not",
 }
 
 
@@ -731,3 +733,14 @@ def test_dno_r20_an_order_without_market_data(
     asyncio.run(
         testing.an_order_without_market_data(DnseSandbox, monkeypatch, tmp_path, shipped=shipped)
     )
+
+
+# --------------------------------------------------------------- DNO-R21
+
+
+def test_dno_r21_an_unknown_price_can_be_settled(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seats = await _signed_in(), await _signed_in(OnLive)
+        await an_unknown_price_can_be_settled(DESKS["dnse"], seats, base, monkeypatch)
+
+    asyncio.run(work())
