@@ -2321,6 +2321,24 @@ def test_dno_r12_a_final_order_2_minutes_before_the_cursor_is_not_asked(
     run(work())
 
 
+@LISTED
+def test_dno_r10_a_kept_order_that_changed_is_asked_also_before_the_cursor(listed: bool) -> None:
+    async def work() -> None:
+        first = await venue.signed_in()
+        numbers = _finished(venue, 3)
+        cursor = (await _fits(await _next_process(venue, first))).cursor
+        _orders_asked(venue)
+        for wanted in ([], [numbers[0]], []):
+            if wanted:
+                row = venue.mock._orders[numbers[0]]
+                row["modifiedDate"] = row["createdDate"]  # another time, as old as before
+            await _fits(await _next_process(venue, first), cursor)
+            assert _orders_asked(venue) == wanted
+
+    venue = _side(listed)
+    run(work())
+
+
 @pytest.mark.parametrize("other", ["key", "account", "environment"])
 def test_dno_r10_two_accounts_in_one_process_never_share_an_order(other: str) -> None:
     """Two keys, two account numbers, and the live and the sandbox side: their lists are equal to the last

@@ -1721,6 +1721,13 @@ async def an_order_is_kept_by_its_examples(
     mock._orders[number] = row
     assert await asked() is True
 
+    # A kept order whose line changed is asked for, also when it is older than the cursor.
+    number = one(3600, 100)
+    cursor = f"dnse1|{mock.clock():%Y-%m-%dT%H:%M:%S.%f}Z|9999-100"
+    assert [await asked(), await asked(cursor)] == [True, False]
+    mock._orders[number].update(modifiedDate="2026-03-20T03:00:00.000000Z")
+    assert [await asked(cursor), await asked(cursor)] == [True, False]
+
     # In a new process with a cursor: 2 minutes before it, 1 second less, and an open order.
     wire = importlib.import_module(f"{first.testing.__package__}.wire")
     for ago, status, leaves_out in (
@@ -1754,8 +1761,8 @@ async def the_name_is_worked_out_at_each_read(
     order = desk.order("ours")
     for turn, (names, name) in enumerate(
         (
-            ({}, f"dnse-{number}"),
             ({"ours": (number, order)}, "ours"),
+            ({}, f"dnse-{number}"),
             ({"theirs": (number, order)}, "theirs"),
             ({"ours": (number, replace(order, symbol="HPG"))}, f"dnse-{number}"),
             ({}, f"dnse-{number}"),
@@ -1928,7 +1935,10 @@ async def the_order_list_is_read_to_its_end(
             "fills": lambda: seat.connector.fills_since(None),
             "find": lambda: seat.connector.find_order(order, sent_at),
         }[name]
-        ended, said = await outcome(call())
+        try:
+            ended, said = await outcome(call())
+        except Exception as error:  # not one of the connector's own: no row of the table takes it
+            ended, said = type(error).__name__, error
         pages = [r.url.params["pageIndex"] for r in seat.tape if r.url.path.endswith("/orders")]
         assert all(r.url.params.get("pageSize", "100") == "100" for r in seat.tape)
         return ended, said, pages
@@ -1940,11 +1950,13 @@ async def the_order_list_is_read_to_its_end(
             named = max(1, -(-count // 100))
             pages = [str(n) for n in range(named if both[0] in counts else count // 100 + 1)]
             ended, states, asked = await reads("open")
-            assert (ended, len(states), asked) == ("ok", count, pages), (count, counts)
+            assert (ended, asked) == ("ok", pages), (count, counts, states)
+            assert len(states) == count
             assert len({state.venue_order_id for state in states}) == count
             if count in (0, 100, 140):
                 ended, page, asked = await reads("fills")
-                assert (ended, len(page.fills), asked) == ("ok", count, pages), (count, counts)
+                assert (ended, asked) == ("ok", pages), (count, counts, page)
+                assert len(page.fills) == count
             assert await reads("find") == ("ok", None, pages), (count, counts)
             if count:  # the one that is looked for is on the last page
                 last = list(mock._orders.values())[-1]
@@ -1994,7 +2006,8 @@ async def the_order_list_is_read_to_its_end(
             else None
         )
         ended, states, asked = await reads("open")
-        assert (ended, len(states), asked) == ("ok", 140, two), unnamed
+        assert (ended, asked) == ("ok", two), (unnamed, states)
+        assert len(states) == 140
     first.answer = lambda r: (
         httpx.Response(200, json={"orders": None}) if r.url.path.endswith("/orders") else None
     )
@@ -2007,7 +2020,8 @@ async def the_order_list_is_read_to_its_end(
     book = list(mock._orders.values())
     book[1].update(id=book[0]["id"], createdDate="2026-03-20T03:00:00.000000Z")
     ended, states, _ = await reads("open")
-    assert (ended, len(states)) == ("ok", 2)
+    assert ended == "ok", states
+    assert len(states) == 2
 
     # 100 pages are read, one more is refused. A page holds one order here.
     patch.setattr(base, "_ORDERS_PAGE_SIZE", 1)
