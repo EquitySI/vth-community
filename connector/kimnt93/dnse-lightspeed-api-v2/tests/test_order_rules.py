@@ -1,4 +1,4 @@
-"""The rules of an order, LSO-R1 to LSO-R11, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R13, each with its allowed
+"""The rules of an order, LSO-R1 to LSO-R11, DNO-R1 to DNO-R3 and DNO-R7 to DNO-R19, each with its allowed
 and its refused case.
 
 They run through vth's connector service, which every command and tool uses, on scratch homes and DNSE's
@@ -8,6 +8,7 @@ stand-in. A property runs ``CASES`` drawn cases from a fixed seed, and a failure
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import re
 import subprocess
 import sys
 import threading
+import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -37,10 +39,16 @@ from vector_trading.connectors.errors import (
     ConnectorError,
     ConstraintViolation,
 )
-from vector_trading.connectors.models import Environment, OrderRequest, OrderType, TimeInForce
+from vector_trading.connectors.models import (
+    Environment,
+    FillsPage,
+    OrderRequest,
+    OrderType,
+    TimeInForce,
+)
 from vector_trading.connectors.models import Side as Way
 from vector_trading.connectors.service import AccountRef, ConnectorService
-from venue import CODE, FIELDS, ORDER, Accounts, Venue, error, order
+from venue import CLASSES, CODE, FIELDS, ORDER, Accounts, Venue, error, order
 
 from vth.community_kimnt93.dnse_lightspeed_api_v2._dnse import base, testing
 from vth.community_kimnt93.dnse_lightspeed_api_v2.reads import Side
@@ -2565,3 +2573,722 @@ def test_dno_r12_through_the_service_old_orders_are_asked_once(
     # Without a cursor a new process asks for every order once.
     assert (every > 24, again) == (True, page["fills"])
     assert stored == at_last == ids
+
+
+# ------------------------------------- DNO-R14 to DNO-R19: a page of fills is complete up to its cursor
+
+
+def _own_names(venue: Venue, connector: Any) -> dict[str, str]:
+    """The connector's home sent every second order; the client id of each order by its number."""
+    names = {number: f"dnse-{number}" for number in venue.mock._orders}
+    for number, row in venue.mock._orders.items():
+        if int(number) % 2 == 0:
+            names[number] = name = f"ours-{number}"
+            sent = order(name, qty=Decimal(row["quantity"]))
+            connector.remember_orders({name: (number, sent)})
+    return names
+
+
+def _ids(page: Any) -> list[str]:
+    return [fill.fill_id for fill in page.fills]
+
+
+@LISTED
+def test_a_page_is_complete_up_to_its_cursor(listed: bool, new_process: Callable[[], None]) -> None:
+    """The example of DNO-R14 at 10:02:00. Then drawn orders whose fills come late, clock differences,
+    page sizes and reads one after the other, each from the cursor of the one before it: the page ends
+    before the oldest waiting order, and no fill is passed whose order is not named."""
+    rng, seen = random.Random(SEED), set()
+
+    async def the_example(first: Any) -> None:
+        one, two, three = testing.the_three_orders(venue.mock)
+        venue.mock.clock.advance(timedelta(minutes=2))
+        connector = await _later(venue, first)
+        page = await _fits(connector)
+        assert (_ids(page), page.cursor) == (
+            [f"{one}-100"],
+            f"dnse1|2026-03-24T03:00:05.000000Z|{one}-100",
+        )
+        assert page.incomplete == (f"dnse-{two}",)
+        assert three not in str(page)
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        await the_example(first)
+        for case in range(CASES // 4):
+            late.begin()
+            for _ in range(rng.randint(1, 5)):
+                late.order()
+            first = await venue.signed_in()
+            size, cursor = rng.choice([1, 2, 50]), None
+            for turn in range(5):
+                if rng.random() < 0.3:
+                    new_process()
+                if rng.random() < 0.3:
+                    late.between()
+                late.look()
+                connector = await _later(venue, first, fills_page_size=str(size))
+                names = _own_names(venue, connector)
+                page = await _fits(connector, cursor)
+                wanted = late.wanted(cursor, size)
+                assert (_ids(page), page.cursor) == (wanted.fills, wanted.cursor), (case, turn)
+                assert page.incomplete == tuple(sorted(names[n] for n in wanted.named)), (
+                    case,
+                    turn,
+                )
+                assert {f.client_order_id for f in page.fills} <= set(names.values())
+                testing.nothing_is_passed(cursor, wanted)
+                waits = len(wanted.named) > len(wanted.passed)
+                seen.add((waits, bool(wanted.passed), bool(wanted.fills)))
+                cursor = page.cursor
+                late.pass_(rng.choice([1, 30, 60, 119, 120, 121, 300]))
+
+    venue = _side(listed)
+    late = testing.LateFills(venue.mock, rng, listed=listed)
+    run(work())
+    assert len(seen) == 8, seen
+
+
+def _incomplete_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The lines about fills that are not all there, since the last look."""
+    found = [r for r in caplog.records if "incomplete" in r.getMessage()]
+    assert {record.levelno for record in found} <= {logging.WARNING}
+    lines = [record.getMessage() for record in found]
+    caplog.clear()
+    return lines
+
+
+def _incomplete_line(side: Side, clock: str = "known", orders: int = 1) -> str:
+    """The whole line: its event and the other four fields."""
+    environment = "live" if side is Side.LIVE else "sandbox"
+    return (
+        f"event=dnse_fills_incomplete connector={CLASSES[side].id} environment={environment} "
+        f"clock={clock} orders={orders}"
+    )
+
+
+SIDES = pytest.mark.parametrize(
+    ("side", "listed"),
+    [(Side.SANDBOX, False), (Side.SANDBOX, True), (Side.LIVE, True)],
+    ids=["no-executions", "executions", "live"],
+)
+
+
+@SIDES
+def test_an_order_is_waited_for_at_most_two_minutes(
+    side: Side, listed: bool, caplog: pytest.LogCaptureFixture, new_process: Callable[[], None]
+) -> None:
+    """The examples of DNO-R15, then drawn ages and clock differences of an order without its fills
+    between an earlier and a later one. While it waits, the page ends before it and nothing is logged.
+    Else the page goes on, names it, and there is one line."""
+    rng, seen = random.Random(SEED), set()
+
+    async def the_examples() -> None:
+        for seconds, ahead, clock in ((190, 0, "known"), (120, None, "unknown")):
+            venue.mock._orders.clear()
+            venue.mock.clock = testing.MockClock()
+            venue.mock.ahead = None if ahead is None else timedelta(seconds=ahead)
+            first = await venue.signed_in()
+            one, two, three = testing.the_three_orders(venue.mock)
+            venue.mock.clock.advance(timedelta(seconds=seconds))
+            caplog.clear()
+            page = await _fits(await _later(venue, first))
+            assert (_ids(page), page.incomplete) == (
+                [f"{one}-100", f"{three}-100"],
+                (f"dnse-{two}",),
+            )
+            assert _incomplete_lines(caplog) == [_incomplete_line(side, clock)]
+
+    async def work() -> None:
+        await the_examples()
+        mock = venue.mock
+        for case in range(CASES // 2):
+            mock._orders.clear(), mock._executions.clear(), mock.late.clear(), mock.in_list.clear()
+            new_process()
+            ahead = rng.choice([0, 0, 240, -240, 300, -300, 301, -301, None])
+            mock.ahead = None if ahead is None else timedelta(seconds=ahead)
+            now = mock.clock() + timedelta(seconds=ahead or 0)
+            age = rng.choice(
+                [-3600, -1.000001, -1, 0, 1, 60, 119, 119, 119.999999, 120, 120, 120.000001, 900]
+            )
+            state = rng.choice(
+                ["Filled", "Filled", "Canceled", "Expired", "DoneForDay", "Rejected"]
+            )
+            changed = now - timedelta(seconds=age)
+            created = min(changed, now) - timedelta(seconds=rng.choice([0, 30, 500]))
+            before = mock.past_order(created - timedelta(microseconds=1), 100)
+            short = mock.past_order(
+                changed, 100, 100, orderStatus=state, quantity=200 + 100 * (state != "Filled"),
+                createdDate=created.isoformat(),
+            )  # fmt: skip
+            after = mock.past_order(max(now, created), 100)
+            mock.late = {short: 200}
+            unreadable = rng.choice([None] * 6 + ["createdDate", "modifiedDate"])
+            if unreadable:
+                mock.in_list[short] = {unreadable: rng.choice([None, "", "soon", 5])}
+            known = ahead is not None and abs(ahead) <= 300
+            waits = known and -1 <= age < 120 and not unreadable
+            first = await venue.signed_in()
+            connector = await _later(venue, first)
+            name = f"dnse-{short}"
+            if rng.random() < 0.3 and state == "Filled":
+                name = "ours"
+                sent = order(name, qty=Decimal(200))
+                connector.remember_orders({name: (short, sent)})
+            caplog.clear()
+            page = await _fits(connector)
+            wanted = [f"{before}-100"] if waits else [f"{before}-100", f"{after}-100"]
+            assert (_ids(page), page.incomplete) == (wanted, (name,)), (
+                case,
+                age,
+                ahead,
+                unreadable,
+            )
+            line = _incomplete_line(side, "known" if known else "unknown")
+            assert _incomplete_lines(caplog) == ([] if waits else [line]), (case, age, ahead)
+            seen.add((waits, known, bool(unreadable), name == "ours"))
+
+    venue = _side(listed, side)
+    run(work())
+    assert len(seen) >= 9, seen
+
+
+@LISTED
+def test_dno_r15_the_line_counts_the_orders_that_are_not_waited_for(
+    listed: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Four orders without their fills, two of them older than 2 minutes: the page names all four, and
+    the one line says 2. While all that are named still wait there is no line."""
+
+    async def work() -> None:
+        first, now = await venue.signed_in(), venue.mock.clock()
+        ages = (300, 200, 60, 30)
+        numbers = [venue.mock.past_order(now - timedelta(seconds=age), 100) for age in ages]
+        venue.mock.late = dict.fromkeys(numbers, 100)
+        for left, line in ((4, [_incomplete_line(Side.SANDBOX, orders=2)]), (2, [])):
+            page = await _fits(await _later(venue, first))
+            assert (_ids(page), page.cursor) == ([], None)
+            assert page.incomplete == tuple(f"dnse-{number}" for number in numbers[-left:])
+            assert _incomplete_lines(caplog) == line
+            for number in numbers[:2]:
+                venue.mock._orders.pop(number, None)
+
+    venue = _side(listed)
+    run(work())
+
+
+@LISTED
+def test_dno_r14_the_document_names_an_order_only_when_there_is_one(listed: bool) -> None:
+    """Else it is the core's own document of a page, and the page is a page of the core."""
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        _, two, _ = testing.the_three_orders(venue.mock)
+        venue.mock.clock.advance(timedelta(minutes=2))
+        for late, named in (({two: 200}, {"incomplete": [f"dnse-{two}"]}), ({}, {})):
+            venue.mock.late = late
+            page = await _fits(await _later(venue, first))
+            assert isinstance(page, FillsPage)
+            assert page.to_dict() == {**FillsPage(page.fills, page.cursor).to_dict(), **named}
+            assert len(page.fills) == (1 if late else 3)
+        assert json.dumps(page.to_dict()) == json.dumps(
+            FillsPage(page.fills, page.cursor).to_dict()
+        )
+
+    venue = _side(listed)
+    run(work())
+
+
+@LISTED
+@pytest.mark.parametrize("size", ["1", "50"])
+@pytest.mark.parametrize("older_first", [True, False], ids=["older-first", "younger-first"])
+def test_dno_r14_two_waiting_orders(
+    older_first: bool, size: str, listed: bool, new_process: Callable[[], None]
+) -> None:
+    """The page ends before the older one. When that one is complete it goes on to the younger one; when
+    the younger one is complete first, the page stays where it is. Then all fills come, each once."""
+
+    async def work() -> None:
+        first, now = await venue.signed_in(), venue.mock.clock()
+        older, between, younger, last = [
+            venue.mock.past_order(
+                now - timedelta(seconds=ago), 100,
+                createdDate=(now - timedelta(seconds=ago + 5)).isoformat(),
+            )
+            for ago in (90, 70, 50, 30)
+        ]  # fmt: skip
+        venue.mock.late = {older: 100, younger: 100}
+
+        async def rest(cursor: str | None) -> tuple[list[str], Any]:
+            """The fills of all pages from ``cursor`` on, and the last page."""
+            found: list[str] = []
+            while True:
+                new_process()
+                page = await _fits(await _later(venue, first, fills_page_size=size), cursor)
+                if not page.fills:
+                    assert page.cursor == cursor
+                    return found, page
+                found, cursor = found + _ids(page), page.cursor
+
+        found, page = await rest(None)
+        assert (found, page.incomplete) == ([], (f"dnse-{older}", f"dnse-{younger}"))
+        del venue.mock.late[older if older_first else younger]
+        found, page = await rest(None)
+        assert found == ([f"{older}-100", f"{between}-100"] if older_first else [])
+        assert page.incomplete == (f"dnse-{younger if older_first else older}",)
+        venue.mock.late.clear()
+        more, page = await rest(page.cursor)
+        assert found + more == [f"{number}-100" for number in (older, between, younger, last)]
+        assert page.incomplete == ()
+
+    venue = _side(listed)
+    run(work())
+
+
+@LISTED
+def test_dno_r14_a_cursor_past_the_place_of_the_order_stays(listed: bool) -> None:
+    """The cursor is later than the ``createdDate`` of the waiting order: an empty page, and the same
+    cursor. Then a fill that is behind the cursor does not come, and one after it does."""
+
+    async def work() -> None:
+        first = await venue.signed_in()
+        _, two, three = testing.the_three_orders(venue.mock)
+        venue.mock.clock.advance(timedelta(minutes=2))
+        cursor = "dnse1|2026-03-24T03:01:20.000000Z|9999-100"
+        page = await _fits(await _later(venue, first), cursor)
+        assert (page.fills, page.cursor, page.incomplete) == ((), cursor, (f"dnse-{two}",))
+        venue.mock.late.clear()
+        page = await _fits(await _later(venue, first), cursor)
+        assert (_ids(page), page.incomplete) == ([f"{three}-100"], ())
+
+    venue = _side(listed)
+    run(work())
+
+
+@LISTED
+def test_dno_r15_an_order_that_finishes_while_dnse_answers_waits(listed: bool) -> None:
+    """Each answer about the order takes 4 seconds and the order finishes just before the last one. Its
+    last change is not in the future: the page ends before it, also before the fill of a later order, and
+    the next read returns its fill."""
+
+    def slowly(request: httpx.Request) -> httpx.Response | None:
+        if re.search(rf"/(executions|orders)/{number}$", request.url.path):
+            venue.mock.clock.advance(timedelta(seconds=4))
+            last = listed or "/orders/" in request.url.path
+            if last and row["orderStatus"] != "Filled":
+                stamp = venue.mock._stamp()
+                row.update(orderStatus="Filled", fillQuantity=200, modifiedDate=stamp)
+                reports = venue.mock._executions[number]
+                reports.append({**reports[0], "lastQuantity": 100, "fillQuantity": 200})
+                reports[-1]["modifiedDate"] = stamp
+        return inner(request)
+
+    async def work() -> None:
+        nonlocal number, row
+        first = await venue.signed_in()
+        now = venue.mock.clock()
+        created = testing._iso(now - timedelta(seconds=10))
+        number = venue.mock.past_order(
+            now - timedelta(seconds=5),
+            100,
+            quantity=200,
+            orderStatus="PartiallyFilled",
+            createdDate=created,
+        )
+        other = f"{venue.mock.past_order(now, 100)}-100"
+        row = venue.mock._orders[number]
+        venue.answer = slowly
+        page = await _fits(await _later(venue, first))
+        assert _ids(page) == ([f"{number}-100", other] if listed else [])
+        assert page.incomplete == (() if listed else (f"dnse-{number}",))
+        page = await _fits(await _later(venue, first), page.cursor)
+        assert (_ids(page), page.incomplete) == (
+            [f"{number}-200"] if listed else [other, f"{number}-200"],
+            (),
+        )
+
+    venue = _side(listed)
+    number, row, inner = "", {}, venue.answer
+    run(work())
+
+
+@LISTED
+def test_a_later_fill_is_booked_once(listed: bool, new_process: Callable[[], None]) -> None:
+    """The example of DNO-R16, then drawn arrival times up to 15 minutes, by reads without a cursor and
+    reads that go on from the last one, in this process and in new ones. Every fill is booked once by
+    its id, and all of them are there in the end. A cursor past the fill does not return it."""
+    rng, passed = random.Random(SEED), 0
+
+    async def work() -> None:
+        nonlocal passed
+        mock = venue.mock
+        for case in range(CASES // 8):
+            mock._orders.clear(), mock._executions.clear()
+            mock.clock = testing.MockClock()
+            new_process()
+            first = await venue.signed_in()
+            one, two, three = testing.the_three_orders(mock)
+            comes = 300 if case == 0 else rng.randint(70, 70 + 900)
+            booked: dict[str, Any] = {}
+            chain = cursor = None
+            now = 0
+            reads = [120, 190, 300] if case == 0 else sorted(rng.choices(range(91, 1100), k=6))
+            for seconds in [*reads, *[1100] * (case > 0)]:
+                mock.clock.advance(timedelta(seconds=seconds - now))
+                now = seconds
+                mock.late = {two: 200} if now < comes else {}
+                if rng.random() < 0.4:
+                    new_process()
+                for start in (None, chain):
+                    page = await _fits(await _later(venue, first), start)
+                    for fill in page.fills:
+                        assert booked.setdefault(fill.fill_id, fill) == fill
+                    there = {f"{one}-100", f"{three}-100", *[f"{two}-200"] * (now >= comes)}
+                    waits = now < comes and now < 70 + 120
+                    if start is None:
+                        whole = {f"{one}-100"} if waits else there
+                        assert set(_ids(page)) == whole, (case, now, comes)
+                        assert page.incomplete == ((f"dnse-{two}",) if now < comes else ())
+                    else:
+                        after = base.parse_cursor(start)
+                        assert _ids(page) == [
+                            fill.fill_id
+                            for fill in sorted(booked.values(), key=base.wire.fill_key)
+                            if base.wire.fill_key(fill) > after
+                        ]
+                chain = page.cursor
+                cursor = cursor or chain
+            assert sum(fill.qty for fill in booked.values()) == 400
+            assert len(booked) == 3
+            page = await _fits(await _later(venue, first), cursor)  # from before the fill
+            if base.parse_cursor(cursor)[1] == f"{one}-100":
+                assert _ids(page) == [f"{two}-200", f"{three}-100"]
+            else:  # the first read went past the order, so this cursor is past its fill
+                passed += 1
+                assert _ids(page) == []
+
+    venue = _side(listed)
+    run(work())
+    assert 10 < passed < CASES // 8 - 10
+
+
+READS: dict[str, Callable[[Any], Awaitable[Any]]] = {
+    "open orders": lambda c: c.open_orders(),
+    "account": lambda c: c.account(),
+    "find order": lambda c: c.find_order(order("lost", qty=Decimal(700)), c.now()),
+    "submit": lambda c: c.submit(order("new")),
+    "check": lambda c: c.check_order(order("next")),
+    "cancel": lambda c: c.cancel("ours"),
+}
+
+
+@LISTED
+@pytest.mark.parametrize("read", READS)
+def test_only_the_fills_wait(read: str, listed: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """DNO-R17 as a table: 1002 waits and 1004 is open. Each other read, an order and a cancel answer as
+    they do when 1002 is complete and when it is not there, with the same requests."""
+
+    async def one(waiting: bool, there: bool) -> tuple[Any, list[tuple[Any, ...]], Any]:
+        venue, numbers = _side(listed), itertools.count(1)
+        monkeypatch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=next(numbers), version=4))
+        connector = await venue.signed_in()
+        _, two, _ = testing.the_three_orders(venue.mock)
+        now = venue.mock.clock()
+        four = venue.mock.past_order(now, quantity=100, orderStatus="New")
+        connector.remember_orders({"ours": (four, order("ours"))})
+        venue.mock.clock.advance(timedelta(minutes=2))
+        if not waiting:
+            venue.mock.late.clear()
+        if not there:
+            del venue.mock._orders[two]
+        venue.requests.clear()
+        said = await READS[read](connector)
+        sent = [(r.method, str(r.url), r.headers.raw, r.content) for r in venue.requests]
+        page = await _fits(connector)
+        assert page.incomplete == ((f"dnse-{two}",) if waiting else ())
+        if read == "open orders":
+            assert [state.venue_order_id for state in said] == [four]
+        return said, sent, page
+
+    async def work() -> None:
+        said, sent, page = await one(waiting=True, there=True)
+        complete, same, whole = await one(waiting=False, there=True)
+        assert (said, sent) == (complete, same)
+        assert (len(page.fills), len(whole.fills)) == (1, 3)
+        assert sent
+        assert (await one(waiting=False, there=False))[1] == sent
+
+    run(work())
+
+
+def test_the_detail_and_the_list_name_one_quantity(new_process: Callable[[], None]) -> None:
+    """The examples of DNO-R18, then drawn states and quantities in the list and in the detail at drawn
+    ages: a fill only when both are finished and the detail has what the list names. Else the read
+    returns none of this order and names it. When both say the same, its one fill comes once."""
+    rng, seen = random.Random(SEED), set()
+    final = ("Filled", "Canceled", "Expired", "DoneForDay", "Rejected")
+
+    async def read(age: float, listed: dict[str, Any], detail: dict[str, Any]) -> Any:
+        """One order whose list and whose detail are as given; the page, after a later order."""
+        mock = venue.mock
+        mock._orders.clear(), mock.in_list.clear(), mock.in_detail.clear()
+        changed = mock.clock() - timedelta(seconds=age)
+        mock.past_order(changed - timedelta(minutes=5), 100)
+        number = mock.past_order(changed, 60, quantity=100)
+        mock.in_list[number], mock.in_detail[number] = listed, detail
+        mock.past_order(changed + timedelta(seconds=1), 100)
+        return number, await _fits(await _later(venue, first))
+
+    def said(state: str, filled: int, **more: Any) -> dict[str, Any]:
+        return {"orderStatus": state, "fillQuantity": filled, **more}
+
+    async def the_examples() -> None:
+        early = {"modifiedDate": "2026-03-24T02:00:00Z"}  # the list, of an order that was open then
+        for listed, detail, fill in (
+            (said("Canceled", 60), said("Canceled", 60), 60),
+            (said("Canceled", 60), said("Canceled", 40), None),
+            (said("Canceled", 60), said("PartiallyFilled", 60), None),
+            (said("Canceled", 40), said("Canceled", 60), None),
+            (said("Rejected", 60), said("Rejected", 40), None),
+            (said("Filled", 100), said("Filled", 100), 100),
+            (said("Filled", 0), said("Filled", 100), 100),
+            (said("Filled", 60), said("Filled", 100), 100),
+            (said("Filled", 100), said("Filled", 60), None),
+            (said("PartiallyFilled", 60, **early), said("Filled", 100), None),
+            (said("PartiallyFilled", 60, **early), said("Canceled", 60), None),
+        ):
+            for age in (0, 119, 120, 600):
+                new_process()
+                number, page = await read(age, listed, detail)
+                ids = [f"{int(number) - 1}-100"]
+                ids += [f"{number}-{fill}"] * bool(fill)
+                ids += [f"{int(number) + 1}-100"] * bool(fill or age >= 120)
+                assert _ids(page) == ids, (listed, detail, age)
+                assert page.incomplete == (() if fill else (f"dnse-{number}",)), (listed, detail)
+
+        # An open order in both is never waited for and not named.
+        number, page = await read(0, said("PartiallyFilled", 60), said("PartiallyFilled", 60))
+        assert (len(page.fills), page.incomplete) == (2, ())
+
+    async def work() -> None:
+        nonlocal first
+        first = await venue.signed_in()
+        await the_examples()
+        for case in range(CASES // 2):
+            new_process()
+            states = [rng.choice((*final, "Filled", "New", "PendingCancel")) for _ in range(2)]
+            amounts = [rng.choice([20, 60, 100]) for _ in range(2)]
+            age = rng.choice([0, 1, 119, 120, 121, 900])
+            both = [said(state, amount) for state, amount in zip(states, amounts, strict=True)]
+            number, page = await read(age, *both)
+            named = 100 if states[0] == "Filled" else amounts[0]
+            ended = [state in final for state in states]
+            unsure = states[1] == "Filled" and amounts[1] != 100
+            whole = all(ended) and amounts[1] == named and not unsure
+            fills = [fill.qty for fill in page.fills if fill.fill_id.startswith(f"{number}-")]
+            assert fills == ([Decimal(named)] if whole else []), (case, both)
+            assert bool(page.incomplete) == (any(ended) and not whole), (case, both)
+            stops = bool(page.incomplete) and age < 120
+            assert len(page.fills) - len(fills) == (1 if stops else 2), (case, both, age)
+            seen.add((*ended, whole, stops))
+            venue.mock.in_detail[number] = venue.mock.in_list[number] = said("Canceled", 60)
+            for _ in range(2):  # from the start, and then from the cursor
+                page = await _fits(await _later(venue, first), None if _ == 0 else page.cursor)
+                fills = [fill.qty for fill in page.fills if fill.fill_id.startswith(f"{number}-")]
+                assert (fills, page.incomplete) == ([] if _ else [Decimal(60)], ()), case
+
+    venue, first = _side(False), None
+    run(work())
+    assert len(seen) == 8, seen
+
+
+@LISTED
+def test_dno_r18_an_order_that_finishes_after_the_list_is_passed_by_no_fill(listed: bool) -> None:
+    """After the list, 1006 of which it has no fill gets one, and then 1005 its last one. This read
+    returns neither. The next one from its cursor returns both, each once, with the same requests."""
+
+    async def work() -> None:
+        first, mock = await venue.signed_in(), venue.mock
+        five = mock.past_order(mock.clock(), 60, quantity=100, orderStatus="PartiallyFilled")
+        six = mock.past_order(mock.clock(), quantity=100, orderStatus="New")
+
+        def happens() -> None:
+            for number, share in ((six, 100), (five, 40)):
+                mock.clock.advance(timedelta(seconds=1))
+                stamp, row = mock._stamp(), mock._orders[number]
+                row.update(orderStatus="Filled", fillQuantity=100, modifiedDate=stamp)
+                report = dict(testing.fixture("execution")["response"]["body"]["reports"][0])
+                report.update(lastQuantity=share, fillQuantity=100, modifiedDate=stamp)
+                mock._executions[number].append(report)
+
+        mock.meanwhile = happens
+        _orders_asked(venue)
+        page = await _fits(await _later(venue, first))
+        assert _orders_asked(venue) == [five]
+        assert _ids(page) == ([f"{five}-60"] if listed else [])
+        assert page.incomplete == (() if listed else (f"dnse-{five}",))
+        page = await _fits(await _later(venue, first), page.cursor)
+        assert (_ids(page), page.incomplete) == ([f"{six}-100", f"{five}-100"], ())
+
+    venue = _side(listed)
+    run(work())
+
+
+@pytest.mark.parametrize("side", [Side.SANDBOX, Side.LIVE], ids=["sandbox", "live"])
+def test_an_open_order_gives_what_the_list_names(
+    side: Side, new_process: Callable[[], None], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The examples of DNO-R19, then drawn executions, quantities in the list, clock differences and
+    cursors. An execution above the list is held back for less than 2 minutes, and the page ends before
+    the first one. The order is not named and nothing is logged."""
+    rng, seen = random.Random(SEED), set()
+
+    async def the_examples() -> None:
+        mock, now = venue.mock, venue.mock.clock()
+        number = mock.past_order(now, 60, 40, quantity=200, orderStatus="PartiallyFilled")
+        mock.in_list[number] = {"fillQuantity": 60}
+        later = mock.past_order(now + timedelta(microseconds=1), 100)
+        cursor = None
+        for seconds, ids in (
+            (0, [f"{number}-60"]),
+            (119, []),
+            (1, [f"{number}-100", f"{later}-100"]),
+        ):
+            mock.clock.advance(timedelta(seconds=seconds))
+            page = await _fits(await _later(venue, first), cursor)
+            assert (_ids(page), page.incomplete) == (ids, ()), seconds
+            cursor = page.cursor
+        mock.clock = testing.MockClock()
+        mock.in_list.clear()  # the next read, with a list that has it
+        page = await _fits(
+            await _later(venue, first), f"dnse1|{'2026-03-24T02:59:59.000000Z'}|{number}-60"
+        )
+        assert _ids(page) == [f"{number}-100", f"{later}-100"]
+        mock.in_list[number], mock.ahead = {"fillQuantity": 60}, None  # a new process has no clock
+        new_process()
+        page = await _fits(await _later(venue, first))
+        assert _ids(page) == [f"{number}-60", f"{number}-100", f"{later}-100"]
+
+    async def work() -> None:
+        nonlocal first
+        first, mock = await venue.signed_in(), venue.mock
+        if side is Side.LIVE:
+            assert first.authenticated
+        await the_examples()
+        for case in range(CASES // 2):
+            mock._orders.clear(), mock._executions.clear(), mock.in_list.clear()
+            new_process()
+            ahead = rng.choice([0, 0, 240, -240, 301, None])
+            mock.ahead = None if ahead is None else timedelta(seconds=ahead)
+            now = mock.clock() + timedelta(seconds=ahead or 0)
+            ages = sorted(rng.choices([0, 1, 60, 118, 119, 120, 121, 700], k=rng.randint(1, 4)))[
+                ::-1
+            ]
+            if rng.random() < 0.1:
+                ages[-1] = rng.choice([-1, -3600])
+            parts = [100 * rng.randint(1, 3) for _ in ages]
+            state = rng.choice(["PartiallyFilled", "New", "PendingCancel", "Settling"])
+            number = mock.past_order(now, *parts, quantity=sum(parts) + 100, orderStatus=state)
+            for report, age in zip(mock._executions[number], ages, strict=True):
+                report["modifiedDate"] = base.wire.fill_key(
+                    SimpleNamespace(at=now - timedelta(seconds=age), fill_id="")
+                )[0]
+            named = rng.choice([*itertools.accumulate(parts), 50, 150])
+            mock.in_list[number] = {"fillQuantity": named}
+            other = mock.past_order(now - timedelta(seconds=rng.choice([0, 1, 119, 500])), 100)
+            known = ahead is not None and abs(ahead) <= 300
+            totals = list(itertools.accumulate(parts))
+            shown, held = [], []
+            for report, age, total in zip(mock._executions[number], ages, totals, strict=True):
+                late = total > named and known and -1 <= age < 120
+                (held if late else shown).append((report["modifiedDate"], f"{number}-{total}"))
+            shown.append((mock._executions[other][0]["modifiedDate"], f"{other}-100"))
+            start = rng.choice([("", ""), *shown])
+            cursor = "|".join(("dnse1", *start)) if start[0] else None
+            end = min(held)[0] if held else "9"
+            wanted = [one[1] for one in sorted(shown) if one > start and one[0] < end]
+            connector = await venue.signed_in()
+            caplog.clear()
+            page = await _fits(connector, cursor)
+            assert _ids(page) == wanted, (case, ages, parts, named, ahead)
+            assert page.cursor == (base.fills_cursor(page.fills[-1]) if wanted else cursor), case
+            assert (page.incomplete, _incomplete_lines(caplog)) == ((), []), case
+            seen.add((bool(held), len(wanted) < len(shown), known))
+
+    venue, first = _side(True, side), None
+    run(work())
+    assert len(seen) == 6, seen
+
+
+#: What the three orders of the examples give at each time, in seconds after 10:00:00: the orders whose
+#: fills are in the page of a read without a cursor, whether 1002 is named, and the journal after it.
+THE_READS = ((120, "1", True, "1"), (190, "13", True, "13"), (300, "123", False, "123"))
+
+
+async def _read_the_three_orders(accounts: Accounts, seconds: int, cursor: str | None) -> Any:
+    """The page of one read by a new connector at that time, and all that vth has stored then."""
+    accounts.venue.mock.late = {"1002": 200} if seconds < 300 else {}
+    _, page = await _read_once(accounts, cursor)
+    return page, [(fill["fill_id"], fill["qty"]) for fill in _fills(accounts.process())]
+
+
+def the_three_orders_in_a_new_process(home: str, listed: bool, seconds: int) -> None:
+    """What each new Python process of the next test does: it prints the page and the journal."""
+
+    async def work() -> None:
+        accounts = Accounts(Path(home))
+        Partly(accounts, listed)
+        testing.the_three_orders(accounts.venue.mock)
+        accounts.clock.advance(timedelta(seconds=seconds))
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+        print(json.dumps(await _read_the_three_orders(accounts, seconds, None)))
+
+    run(work())
+
+
+@LISTED
+@pytest.mark.parametrize("processes", ["one-process", "new-processes"])
+def test_dno_r14_through_the_service_the_three_orders(
+    tmp_path: Path, processes: str, listed: bool
+) -> None:
+    """The three orders of the examples through vth's connector service, read at 10:02:00, 10:03:10 and
+    10:05:00: the pages of the rules, and each fill once in the journal."""
+    said: list[Any] = []
+
+    async def in_one_process() -> None:
+        accounts = Accounts(tmp_path)
+        Partly(accounts, listed)
+        testing.the_three_orders(accounts.venue.mock)
+        async with accounts.process() as service:
+            await accounts.sign_in(service)
+        now, first = 0, None
+        for seconds, *_ in THE_READS:
+            accounts.clock.advance(timedelta(seconds=seconds - now))
+            now = seconds
+            said.append(await _read_the_three_orders(accounts, seconds, None))
+            first = first or said[0][0]["cursor"]
+        page, stored = await _read_the_three_orders(accounts, now, first)  # on from the first page
+        assert [fill["fill_id"] for fill in page["fills"]] == ["1002-200", "1003-100"]
+        assert len(stored) == 3
+
+    if processes == "one-process":
+        run(in_one_process())
+    else:
+        for seconds, *_ in THE_READS:
+            done = subprocess.run(
+                [sys.executable, "-c", "import json, sys, test_order_rules as t\n"
+                 "t.the_three_orders_in_a_new_process(*json.loads(sys.argv[1]))",
+                 json.dumps([str(tmp_path), listed, seconds])],
+                capture_output=True, text=True, timeout=120,
+                env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, sys.path))},
+            )  # fmt: skip
+            assert done.returncode == 0, done.stderr[-2000:]
+            said.append(json.loads(done.stdout))
+    fills = {"1": ("1001-100", "100"), "2": ("1002-200", "200"), "3": ("1003-100", "100")}
+    for (seconds, shown, named, booked), (page, stored) in zip(THE_READS, said, strict=True):
+        ids = [fills[number][0] for number in shown]
+        assert [fill["fill_id"] for fill in page["fills"]] == ids, seconds
+        assert page["cursor"].endswith(f"|{ids[-1]}")
+        assert page.get("incomplete") == (["dnse-1002"] if named else None), seconds
+        assert sorted(tuple(one) for one in stored) == [fills[number] for number in booked], seconds

@@ -11,6 +11,8 @@ DNO-R7 to DNO-R9 of FINAL-5528, for DNSE: the check refuses what ``submit`` refu
 cancel leave only after their own check.
 DNO-R10 to DNO-R13 of FINAL-5529, for DNSE: a read of the fills asks for the orders that can have a new
 one, its fills are those of a read that asks for all, and the order list is read to its end.
+DNO-R14 to DNO-R17 and DNO-R19 of FINAL-5531, for DNSE: a page of fills is complete up to its cursor. DNSE
+lists the executions on live, so DNO-R18, about the order detail, has no case here.
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """
@@ -39,10 +41,14 @@ from _kit.rules import (
     a_cancel_follows_its_check,
     a_cancel_leaves_after_its_own_check_only,
     a_check_changes_no_request,
+    a_later_fill_is_booked_once,
     a_live_time_never_stops_a_read,
+    a_page_is_complete_up_to_its_cursor,
     an_answer_that_is_no_order_does_not_fit,
+    an_open_order_gives_what_the_list_names,
     an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
+    an_order_is_waited_for_at_most_two_minutes,
     an_order_leaves_after_its_own_check_only,
     as_it_was_saved,
     each_field_alone_stops_the_read,
@@ -50,6 +56,7 @@ from _kit.rules import (
     old_orders_cost_no_requests,
     one_line_for_one_read,
     only_a_settled_order_is_kept,
+    only_the_fills_wait,
     only_the_order_that_was_sent,
     reads_describe_the_same_order,
     reduce_only_is_journaled,
@@ -64,6 +71,7 @@ from _kit.rules import (
     through_the_service_an_order_is_looked_for_5_minutes,
     through_the_service_old_orders_are_asked_once,
     through_the_service_only_the_order_that_was_sent,
+    through_the_service_the_three_orders,
     two_accounts_never_share_an_order,
     two_reads_at_the_same_time,
 )
@@ -75,7 +83,7 @@ from vector_trading.connectors.models import ConnectorConfig, Environment
 from vector_trading.connectors.service import ConnectorService
 
 import vector_trading_connectors
-from vector_trading_connectors._dnse import base
+from vector_trading_connectors._dnse import base, testing
 from vector_trading_connectors._okx.wire import MARKERS as OKX_MARK
 
 CASES = 1000
@@ -889,5 +897,74 @@ def test_dno_r12_through_the_service_old_orders_are_asked_once(
             base,
             monkeypatch,
             tmp_path,
+        )
+    )
+
+
+# --------------------------------------------------------------- DNO-R14 to DNO-R19
+
+
+def test_a_page_is_complete_up_to_its_cursor(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await a_page_is_complete_up_to_its_cursor(
+            DNSE.desk, seat, base, monkeypatch, caplog, listed=True
+        )
+
+    asyncio.run(work())
+
+
+def test_an_order_is_waited_for_at_most_two_minutes(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await an_order_is_waited_for_at_most_two_minutes(
+            seat, base, monkeypatch, caplog, listed=True
+        )
+
+    asyncio.run(work())
+
+
+def test_a_later_fill_is_booked_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await a_later_fill_is_booked_once(seat, base, monkeypatch, listed=True)
+
+    asyncio.run(work())
+
+
+def test_only_the_fills_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    asyncio.run(only_the_fills_wait(DNSE.desk, DNSE.signed_in, monkeypatch, listed=True))
+
+
+def test_an_open_order_gives_what_the_list_names(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await an_open_order_gives_what_the_list_names(seat, base, monkeypatch, caplog)
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize("later", [False, True], ids=["same process", "new process"])
+def test_dno_r14_through_the_service_the_three_orders(
+    tmp_path: Path, later: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    second = SecondRead(DNSE.mock(), listed=True)
+    asyncio.run(
+        through_the_service_the_three_orders(
+            lambda: DNSE.serve(tmp_path, second.mock, second.in_front),
+            _may_order,
+            DNSE.sign_in,
+            DNSE.target,
+            second.mock,
+            testing.the_three_orders,
+            base,
+            monkeypatch,
+            later=later,
         )
     )
