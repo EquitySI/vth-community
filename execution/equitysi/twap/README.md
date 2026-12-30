@@ -7,6 +7,7 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 changelog:
   "1.0.0": "The TWAP algorithm of vth as a plugin. Its name, options, plans and child orders are the same."
+  "1.0.1": "The quantity step of the venue grows above a slice during a run: the run stops with a report. Before, it ended with an error and no report. The smallest quantity of the venue rises during a run: the run stops with a report and sends no later slice. When neither changes, every plan and every child order is the same."
 ---
 
 TWAP sends a large order in equal parts, one at the start of each interval of a time window. It is
@@ -39,6 +40,11 @@ It has none. It needs an interval (`--interval`), which with the window gives th
   there is no interval, or the interval is longer than the window.
 - `EXEC_SLICE_TOO_SMALL`: a slice is below the smallest quantity or value of the market. Use a longer
   interval or a larger order.
+
+The market can change its rules while a run goes on. When a slice is due and is now 0 on a larger
+quantity step, or below a larger smallest quantity, the run stops with `EXEC_SLICE_TOO_SMALL` and a
+report, and sends no later slice. As in every other stop, the orders that were sent before stay as
+they are.
 
 ## Install
 

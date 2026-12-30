@@ -10,11 +10,13 @@ from vector_trading.services.execution import (
     EXEC_CONTRACT_REVISION,
     Constraints,
     Decision,
+    ExecutionSliceTooSmall,
     Finish,
     HistoryPlanner,
     ParentOrder,
     ParentState,
     PriceRule,
+    Refuse,
     Slice,
     Snapshot,
     Wait,
@@ -33,7 +35,7 @@ class TwapAlgo:
     """``n = floor(span / interval)`` slices, ``floor_to_step(qty / n)`` each, remainder last."""
 
     name = "twap"
-    version = "1.0.0"
+    version = "1.0.1"
     options_schema: Mapping[str, str] = MappingProxyType({})
     contract_revision = EXEC_CONTRACT_REVISION
     plan_with_history: HistoryPlanner | None = None
@@ -67,6 +69,14 @@ class TwapAlgo:
         step = snapshot.constraints.step_size
         planned = floor_to_step(parent.qty / Decimal(n), step)
         qty = parent.qty - planned * (n - 1) if index == n - 1 else planned
+        if planned <= 0 or qty < snapshot.constraints.min_qty:
+            # With a planned slice of 0 the rest on the last slice is the whole order: not sent.
+            return Refuse(
+                ExecutionSliceTooSmall.code,
+                f"algorithm 'twap' cannot send a slice of {qty if planned > 0 else planned} for "
+                f"{parent.symbol}: step_size is {step} and min_qty is "
+                f"{snapshot.constraints.min_qty}; use a longer --interval or a larger order.",
+            )
         if parent.limit_price is not None:
             rule = PriceRule.LIMIT
             price = parent.limit_price
