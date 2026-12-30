@@ -77,7 +77,7 @@ class SsiTransport:
         self,
         *,
         base_url: str,
-        account_no: str,
+        account_no: Callable[[], str],
         consumer_id: Callable[[], str],
         consumer_secret: Callable[[], str],
         key: Callable[[], PrivateKey],
@@ -238,7 +238,7 @@ class SsiTransport:
 
     def _secrets(self, token: str | None, signature: str | None) -> tuple[str, ...]:
         """Values a venue message must never echo: account, token, signature and consumer secret."""
-        values = [self._account_no]
+        values = [self._account_no()]
         if token:
             values.append(token)
         if signature:

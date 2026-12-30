@@ -10,6 +10,17 @@ screenshots:
   - {file: assets/shot-1.webp, alt: "Plugins page: the Connectors package installed from git with its five live connectors"}
   - {file: assets/shot-2.webp, alt: "Add account with the live Binance connector chosen: real money, API key and secret"}
 changelog:
+  "0.3.0": |-
+    An SSI account that you add in vth can read its balance, positions and symbols. The sign-in now asks
+    for the number of your SSI account and for the symbols you use, such as `SSI:hose,PVS:hnx`.
+
+    - An SSI account from before asks for these two once. Until you type them its reads say what is missing.
+      Every stored value is kept: the keys, the limits and whether the account may order. Sign in again, type
+      the two values and complete the second factor. After that an account that you enabled before can send
+      orders, which was not possible until now.
+    - A wrong account number or symbol list is refused at once, and nothing is sent.
+
+    Nothing changes for Binance, OKX, Bybit and DNSE. Every request is the same as in 0.2.5.
   "0.2.5": |-
     A finished order of DNSE's sandbox is read once, also when DNSE gives no price of its fill: a change of the
     DNSE code that this package shares with the sandbox plugins. Nothing changes for the five live connectors.
@@ -117,7 +128,8 @@ Connectors and the hosts each one reaches:
 What it sends there: signed order, cancel, balance, fill and quote requests (symbols, sizes,
 prices and your account queries). What it needs: the credentials of your own account at the
 venue (API key and secret, a passphrase for OKX, a consumer id, secret and private key for
-SSI), which the core keeps in its secret store; none is in this package.
+SSI), which the core keeps in its secret store; none is in this package. SSI also needs the
+number of your account and the symbols you use, such as SSI:hose,PVS:hnx.
 
 These connectors serve LIVE accounts only: real money. Test money is the core's own sandbox
 connectors (binance-sandbox, okx-sandbox, bybit-sandbox, dnse-sandbox); SSI has no test host.

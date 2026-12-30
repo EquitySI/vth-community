@@ -45,6 +45,7 @@ from .orders import request_id_for
 from .signing import encode_body
 
 __all__ = [
+    "ACCOUNT_NUMBER",
     "AUTH_CODE",
     "CONSUMER_ID",
     "CONSUMER_SECRET",
@@ -58,6 +59,8 @@ __all__ = [
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ACCOUNT_NO = "ACCOUNT-PLACEHOLDER"
+#: A made-up account number that the field takes; ``ACCOUNT_NO`` is one that only an option takes.
+ACCOUNT_NUMBER = "ACC-TEST-1"
 AUTH_CODE = "864209"
 _BASE_TIME = datetime(2026, 3, 2, 7, 0, tzinfo=UTC)
 T = TypeVar("T")
@@ -564,6 +567,8 @@ class ContractCase(ConnectorContract):
             "consumer_id": CONSUMER_ID,
             "consumer_secret": CONSUMER_SECRET,
             "private_key": KEY_TEXT,
+            "account_no": ACCOUNT_NUMBER,
+            "symbols": DEFAULT_OPTIONS["symbols"],
         }
 
     def bad_credentials(self) -> dict[str, str]:
@@ -574,7 +579,13 @@ class ContractCase(ConnectorContract):
 
     @pytest.fixture
     def mock(self) -> SsiMock:
-        return SsiMock()
+        return self._numbered()
+
+    @staticmethod
+    def _numbered() -> SsiMock:
+        mock = SsiMock()
+        mock.account_no = ACCOUNT_NUMBER
+        return mock
 
     @pytest.fixture
     def config(self, mock: SsiMock) -> ConnectorConfig:
@@ -583,7 +594,6 @@ class ContractCase(ConnectorContract):
             account="main",
             environment=Environment.LIVE,
             fields=self.credentials(),
-            options=dict(DEFAULT_OPTIONS, account_no=mock.account_no),
         )
 
     @pytest.fixture
@@ -604,6 +614,6 @@ class ContractCase(ConnectorContract):
 
     def make_connector(self, config: ConnectorConfig) -> Connector:
         """Behaviour 22d's second connector, on a mock of its own: no request leaves the process."""
-        mock = SsiMock()
+        mock = self._numbered()
         http = httpx.AsyncClient(transport=httpx.MockTransport(mock.handler))
         return self.connector_class(config, http=http, clock=mock.clock)

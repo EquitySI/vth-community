@@ -3,6 +3,33 @@
 All notable changes to `vector-trading-connectors`. The format follows Keep a Changelog, and the
 package version follows Semantic Versioning.
 
+## 0.3.0
+
+The minor version goes up, not the patch version: the sign-in of SSI has two new fields, and an account from
+before must fill them in.
+
+### Added
+
+- SSI: the first sign-in step asks for the account number (`account_no`, required) and the symbols (`symbols`,
+  such as `SSI:hose,PVS:hnx`). They are fields and no secrets, and vth stores them with the account.
+- SSI: a wrong account number or symbol list is refused on its field, when the account is added and at that step,
+  and nothing is sent.
+
+### Changed
+
+- **An SSI account that was added before asks for the two fields once.** Until then each read says that they are
+  missing and sends nothing. Every stored value is kept: the keys, the caps and whether the account may order.
+  Sign in again, type the two values and complete the second factor.
+- A value is read from the field first, then from `ConnectorConfig.options`. A program that sets `options` sees no
+  change.
+
+### Fixed
+
+- An SSI account that was added in vth can read its balance, positions, orders and symbols, and an order of an
+  account that you enabled can be sent. The connector read both values from `options` only, which vth does not set,
+  so every such call was refused.
+- Every request of the five connectors is the same as in 0.2.5.
+
 ## 0.2.5
 
 ### Changed

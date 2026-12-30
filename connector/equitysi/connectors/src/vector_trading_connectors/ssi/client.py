@@ -51,12 +51,16 @@ from .descriptors import (
     CHALLENGE_TTL,
     COMPLETE_STEP,
     CREDENTIAL_FIELDS,
+    CREDENTIALS_AGAIN,
     CREDENTIALS_STEP,
+    MISSING_FIELDS,
     OTP_METHODS,
 )
 from .models import (
+    SymbolsError,
     instrument,
     number,
+    parse_account_number,
     parse_positions,
     parse_symbols,
 )
@@ -122,11 +126,8 @@ class SsiConnector(Connector):
                 "Set base_url or use the LIVE environment.",
                 field="base_url",
             )
-        self._symbols = self._option_symbols()
-        self._instruments = {
-            symbol: instrument(symbol, exchange) for symbol, exchange in self._symbols
-        }
-        self._account_no = config.options.get("account_no", "").strip()
+        self._account_no = self._read_account_no(config.fields)
+        self._instruments = self._read_instruments(config.fields)
         self._device_id = config.options.get("device_id", "vector-trading").strip()
         if not self._device_id:
             raise ConnectorConfigError(
@@ -144,7 +145,7 @@ class SsiConnector(Connector):
         self._key_cache: PrivateKey | None = None
         self._transport = SsiTransport(
             base_url=resolved,
-            account_no=self._account_no,
+            account_no=lambda: self._account_no,
             consumer_id=lambda: self._field("consumer_id"),
             consumer_secret=lambda: self._field("consumer_secret"),
             key=self._key,
@@ -152,7 +153,11 @@ class SsiConnector(Connector):
             http=http,
             request_headers=self.request_headers,
         )
-        self._orders = SsiOrders(
+        self._orders = self._new_orders()
+
+    def _new_orders(self) -> SsiOrders:
+        """The ledger of the orders of one account number, empty."""
+        return SsiOrders(
             transport=self._transport,
             account_no=self._require_account,
             device_id=self._device_id,
@@ -161,23 +166,70 @@ class SsiConnector(Connector):
             instrument_of=self._instrument,
         )
 
-    # ------------------------------------------------------------------ options
+    # ------------------------------------------------------------------ fields, then options
 
-    def _option_symbols(self) -> tuple[tuple[str, str], ...]:
-        raw = self.config.options.get("symbols", "")
+    def _read_account_no(self, fields: Mapping[str, str]) -> str:
+        """The account number: the field first, then the option; empty when neither is set."""
+        typed = fields.get("account_no")
+        if not typed:
+            return self.config.options.get("account_no", "").strip()
         try:
-            return parse_symbols(raw)
+            return parse_account_number(typed)
         except ValueError as exc:
             raise ConnectorConfigError(
-                f"option 'symbols' is malformed: {exc}. Use SSI:hose,PVS:hnx,ACB:upcom.",
-                field="symbols",
+                f"field 'account_no' is not valid: {exc}. "
+                "Type the number of your SSI cash trading account.",
+                field="account_no",
             ) from None
+
+    def _read_instruments(self, fields: Mapping[str, str]) -> dict[str, Instrument]:
+        """The instruments of the symbols, in their order: the field first, then the option."""
+        typed = fields.get("symbols")
+        try:
+            listed = parse_symbols(typed or self.config.options.get("symbols", ""))
+        except SymbolsError as exc:
+            # A field may hold anything a person pasted, so its message repeats no value.
+            wrong = (
+                f"field 'symbols' is malformed at entry {exc.entry}. Name each stock once, with "
+                "hose, hnx or upcom:"
+                if typed
+                else f"option 'symbols' is malformed: {exc}. Use"
+            )
+            raise ConnectorConfigError(
+                f"{wrong} SSI:hose,PVS:hnx,ACB:upcom.", field="symbols"
+            ) from None
+        return {symbol: instrument(symbol, exchange) for symbol, exchange in listed}
+
+    def _missing(self) -> bool:
+        """Whether no account number is known. A caller that sets ``options`` is never asked for a
+        field: its reads and orders say that the number is missing, as they always did."""
+        return not self._account_no and not self.config.options
+
+    def _from_before(self) -> bool:
+        """Whether the account was stored before its number was a field: only the keys are there."""
+        return self._missing() and bool(self.config.fields.get("consumer_id"))
+
+    def next_step(self) -> AuthStep | None:
+        """The pending step. ``account_no`` is required in the first one only when it is missing. An
+        account from before gets there without it, and ``auth`` then asks for it."""
+        step = super().next_step()
+        if step is None or step.id != CREDENTIALS_STEP.id:
+            return step
+        if self._missing() and not self._from_before():
+            return step
+        return replace(
+            step,
+            fields=tuple(
+                replace(spec, required=False) if spec.name == "account_no" else spec
+                for spec in step.fields
+            ),
+        )
 
     def _require_account(self) -> str:
         if not self._account_no:
             raise ConnectorConfigError(
-                "option 'account_no' is not set. Set it to the SSI cash trading account number "
-                "(for example 0901351); every query and order needs it.",
+                "field 'account_no' is not set. Sign in again and type the number of your SSI "
+                "cash trading account; every query and order needs it.",
                 field="account_no",
             )
         return self._account_no
@@ -260,16 +312,37 @@ class SsiConnector(Connector):
             return None
         values = self._validate(step, inputs)
         if step.id == CREDENTIALS_STEP.id:
+            account_no, instruments = self._account_no, self._instruments
+            if "account_no" in values:
+                account_no = self._read_account_no(values)
+            if "symbols" in values:
+                instruments = self._read_instruments(values)
+            if not account_no and self._missing():
+                # The core stores what this step was given: a new key must be checked by SSI first.
+                if self._from_before() and values.items() <= self.config.fields.items():
+                    return CREDENTIALS_AGAIN
+                raise ConnectorConfigError(
+                    f"auth step '{step.id}' needs the field 'account_no': the number of your SSI "
+                    "cash trading account.",
+                    field="account_no",
+                )
             self._connection = dict(values)
             self._key_cache = None
             self._key()
             await self._transport.request_read_token(self._two_factor_type)
+            # Only now: a sign-in that failed leaves the account that is read as it was.
+            if account_no != self._account_no:
+                self._account_no, self._orders = account_no, self._new_orders()
+            self._instruments = instruments
             challenge = self._challenge(
                 hint="SSI accepted the connection keys. Choose the registered method next."
             )
             self.set_pending(challenge)
             return challenge
         if step.id == CHALLENGE_STEP.id:
+            if self._missing():
+                self.reset_pending()
+                raise ChallengeExpired(MISSING_FIELDS)
             if step.expires_at is not None and self.now() > step.expires_at:
                 self.reset_pending()
                 raise ChallengeExpired(
@@ -318,6 +391,8 @@ class SsiConnector(Connector):
         ``AuthRequired`` carries it: an OTP or PIN is never replayed silently (Spec 33, C8).
         """
         self.require_connected()
+        if self._from_before():
+            raise AuthRequired(CREDENTIALS_AGAIN, message=MISSING_FIELDS)
         if self._authenticated and self._transport.fresh():
             return True
         try:
@@ -339,9 +414,11 @@ class SsiConnector(Connector):
     # ------------------------------------------------------------------ instruments
 
     async def instruments(self) -> list[Instrument]:
-        """The symbols configured in the ``symbols`` option, with each exchange's rules."""
+        """The configured symbols, with each exchange's rules."""
         self.require_connected()
-        return [self._instruments[symbol] for symbol, _ in self._symbols]
+        if self._from_before():
+            raise AuthRequired(CREDENTIALS_AGAIN, message=MISSING_FIELDS)
+        return list(self._instruments.values())
 
     async def constraints(self, symbol: str) -> Constraints:
         """The normalized constraints of one configured symbol."""
@@ -353,7 +430,7 @@ class SsiConnector(Connector):
         if found is None:
             raise ConnectorConfigError(
                 f"symbol '{symbol}' is not configured for connector '{self.id}'. "
-                "Add it to options.symbols as SYMBOL:exchange and retry.",
+                "Sign in again with it in the field 'symbols', as SYMBOL:exchange.",
                 field="symbol",
             )
         return found
@@ -476,12 +553,12 @@ class SsiConnector(Connector):
             Check(
                 "account",
                 account_ok,
-                "options.account_no is configured"
+                "the account number is set"
                 if account_ok
-                else "options.account_no is not set; SSI needs the venue account number",
+                else "the account number is not set; SSI needs it for every read and order",
                 ""
                 if account_ok
-                else "Set options.account_no to your SSI cash trading account number.",
+                else "Sign in again and type the account number of your SSI cash trading account.",
             )
         )
         if not self._authenticated:
