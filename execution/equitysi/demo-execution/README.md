@@ -21,4 +21,5 @@ The algorithm only decides; the runtime of vth sends the children through the ac
 connector. It reads no clock, opens no connection and reaches no host, and it sends nothing.
 
 To build a real algorithm, start from the execution template (`make new TYPE=execution`), and
-look first at the built-ins (`market`, `limit`, `best-bid-ask`, `twap`, `vwap`) and at `iceberg`.
+look first at the built-ins (`market`, `limit`) and at the algorithms that are plugins in
+`execution/equitysi`: `best-bid-ask`, `twap`, `vwap` and `iceberg`.

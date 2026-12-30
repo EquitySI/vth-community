@@ -38,6 +38,10 @@ and ``generated_at`` would change.
 ``index.json`` differs from what the generator writes at ``REF`` (a stale or hand-edited catalog).
 Only the ``catalog.yml`` workflow writes ``index.json``.
 
+The same run writes or checks ``releases.json``, the time of each release
+(``scripts/build_releases.py``), also when ``index.json`` is up to date. When the history cannot give
+a time, neither file is written.
+
 ``--tags`` prints ``<tag> <commit>`` for every version of ``index.json`` with a commit, the tag
 being ``<kind>/<owner>/<name>/v<version>``; the workflow pushes the ones that are missing.
 
@@ -56,6 +60,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+import build_releases
 from entries import (
     BUILT_IN_VERSION,
     KINDS,
@@ -464,9 +469,10 @@ def differences(want: dict[str, Any], have: dict[str, Any] | None) -> list[str]:
 
 
 def run(repo: Path, ref: str, *, check: bool, now: datetime | None = None) -> list[str]:
-    """Write (or with ``check`` compare) the catalog; the problems found."""
+    """Write (or with ``check`` compare) the catalog and the times; the problems found."""
     if not ref_exists(repo, ref):
         raise Failed(f"the ref {ref} does not exist; fetch it first.")
+    build_releases.needs_full_history(repo)
     tree = Tree(repo, ref)
     old = read_catalog(repo)
     at = trees(repo)
@@ -474,18 +480,26 @@ def run(repo: Path, ref: str, *, check: bool, now: datetime | None = None) -> li
     if check:
         want = generate(tree, old, lambda _found: None, at, missing)
         problems = [f"{m}: the released version has no line in {CATALOG_PATH}." for m in missing]
-        return problems or differences(want, old)
+        return (
+            problems
+            or differences(want, old)
+            or build_releases.problems(repo, ref, old or want)
+        )
     want = generate(tree, old, last_commit_of(repo, ref), at, missing)
     if missing:
         return [f"{m}: no commit of {ref} touched the entry." for m in missing]
     if old is not None and same(want, old):
+        build_releases.write(repo, build_releases.build(repo, ref, old))
         return []
-    text = dumps(stamp(want, old, now or datetime.now(UTC)))
+    document = stamp(want, old, now or datetime.now(UTC))
+    text = dumps(document)
     try:
         parse(text, at)
     except ConfigError as exc:
         return [f"the generated catalog is refused by the core: {exc}"]
+    times = build_releases.build(repo, ref, document)
     (repo / CATALOG_PATH).write_text(text, encoding="utf-8")
+    build_releases.write(repo, times)
     return []
 
 
@@ -501,7 +515,7 @@ def tags(repo: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="build_catalog.py", description="Write or check index.json from the folders."
+        prog="build_catalog.py", description="Write or check index.json and releases.json."
     )
     parser.add_argument("--ref", default="HEAD", help="The git ref to read (default HEAD).")
     which = parser.add_mutually_exclusive_group()
@@ -522,7 +536,10 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         return 1
     if args.check:
-        sys.stdout.write(f"{CATALOG_PATH} lists every version released at {args.ref}.\n")
+        sys.stdout.write(
+            f"{CATALOG_PATH} lists every version released at {args.ref}, "
+            f"{build_releases.RELEASES_PATH} its time.\n"
+        )
     return 0
 
 

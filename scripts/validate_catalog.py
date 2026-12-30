@@ -9,7 +9,8 @@ that changed. This script adds what only this repository can show (Spec 41 secti
 
 * **catalog and git** (``vth.plugin.catalog.v3``): the commit of every version exists, is reachable
   from ``--main`` (default ``origin/main``, else ``main``) and holds the manifest of that name and
-  version; a built-in profile names the core profile its entry stands for;
+  version; a built-in profile names the core profile its entry stands for. Every id and version of
+  ``releases.json`` is in it;
 * **entries:** every folder under the five kinds is ``<kind>/<owner>/<name>`` with a manifest that
   states its version (or a built-in profile), no reserved owner (``equitysi`` is the maintainers'),
   no name that repeats its owner; a version that is not listed is higher than every listed one; its
@@ -22,7 +23,8 @@ that changed. This script adds what only this repository can show (Spec 41 secti
 * **with ``--base REF``** (a pull request): ``index.json`` keeps its schema and every line of the
   base and changes only ``yanked`` (the generator writes everything else, on ``main``). The one
   exception: the built-in version of a profile of ``entries.MOVED_PROFILES`` may give way to its
-  first release;
+  first release. ``releases.json`` may be added when the base has none and is never edited after
+  that;
 * **with ``--author LOGIN``** too: every changed path belongs to the author. A path under
   ``<kind>/<owner>`` (and a line of ``index.json`` of that owner) belongs to that owner; a path
   under ``equitysi`` and every other path of the repository (``.github/``, ``scripts/``,
@@ -42,6 +44,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
+import build_releases
 from build_catalog import (
     Found,
     TreeAt,
@@ -157,6 +160,29 @@ def _built_in(work: Tree, line: dict[str, Any]) -> list[str]:
         elif work.read(f"{entry}/{LISTING}") is None:
             out.append(f"{where}: {entry}/{LISTING} is missing.")
     return out
+
+
+def check_releases(repo: Path, document: dict[str, Any] | None) -> list[str]:
+    """``releases.json``, when it is there, can be read and names only what ``document`` lists.
+    That it is complete, and each time, is the generator's check (it needs the history)."""
+    text = build_releases.read_text(repo)
+    if text is None or document is None:
+        return []
+    try:
+        times = build_releases.parse(text)
+    except Failed as exc:
+        return [str(exc)]
+    listed = {
+        (line["id"], version["version"])
+        for line in document["entries"]
+        for version in line["versions"]
+    }
+    return [
+        f"{entry} {number} is in {build_releases.RELEASES_PATH} and not in {CATALOG_PATH}."
+        for entry, versions in sorted(times.items())
+        for number in sorted(versions)
+        if (entry, number) not in listed
+    ]
 
 
 # ---------------------------------------------------------------------------------- entries
@@ -315,6 +341,21 @@ def catalog_edits(base: dict[str, Any] | None, head: dict[str, Any]) -> list[str
     return out
 
 
+def release_edits(repo: Path, base: str) -> list[str]:
+    """A pull request may add ``releases.json`` (the backfill) and never changes it: every later
+    time is the generator's, on ``main``."""
+    path = build_releases.RELEASES_PATH
+    shown = git(repo, "show", f"{base}:{path}", check=False)
+    if shown.returncode != 0:
+        return []
+    target = repo / path
+    if not target.is_file():
+        return [f"{path} was removed; only the catalog workflow writes it."]
+    if target.read_bytes() != shown.stdout:
+        return [f"{path} was edited; only the catalog workflow writes it."]
+    return []
+
+
 def changed_paths(repo: Path, base: str) -> list[tuple[str, str]]:
     """``(status, path)`` of every path the branch changes since its merge base with ``base``
     (renames as a delete and an add)."""
@@ -415,12 +456,14 @@ def validate(repo: Path, main_ref: str, base: str | None, author: str | None) ->
     if readable and not broken and head_doc is not None:
         broken = check_next(work, head_doc, at)
     out.extend(broken)
+    out.extend(check_releases(repo, head_doc if readable else None))
     if base is not None:
         if not ref_exists(repo, base):
             raise Failed(f"the ref {base} does not exist; fetch it first.")
         base_doc = _catalog_at(repo, base)
         if head_doc is not None:  # else it is refused above, and there is nothing to compare
             out.extend(catalog_edits(base_doc, head_doc))
+        out.extend(release_edits(repo, base))
         if author is not None:
             changed = changed_paths(repo, base)
             allowed = maintainers(repo, base, work)

@@ -26,7 +26,8 @@ An algorithm is a pure scheduler over the core's models: it reaches no host, sen
 no credential and reads no clock of its own. The core lints its code before loading it. It slices
 an order; it is not a strategy, a signal or an alpha.
 
-The core already has market, limit, best-bid-ask, twap and vwap: prefer them when they fit.
+The core already has market and limit, and best-bid-ask, twap and vwap are plugins of the same
+owner: prefer them when they fit.
 
 How it was proven: the algorithm's tests run it on the core's scripted market and fake clock,
 offline. No live run has been made.
