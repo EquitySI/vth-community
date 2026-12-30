@@ -7,7 +7,7 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 changelog:
   "1.0.0": "The VWAP algorithm of vth as a plugin. Its name, options, plans and child orders are the same."
-  "1.0.1": "Each slice gets its exact share: 9 in 3 equal slices is 3, 3, 3 and no longer 2, 2, 5. Only these orders change. (1) A share that was cut, such as 1/3. (2) A window that reaches 00:00 UTC: it now has a volume profile. (3) lookback_days 1 or 2 without fallback=twap: refused with EXEC_PARAM. (4) A slice below the smallest value of the venue: refused before anything is sent. Also, when the quantity step of the venue grows above the last slice during a run, the run stops with a report. Before, it ended with an error and no report."
+  "1.0.1": "Each slice gets its exact share: 9 in 3 equal slices is 3, 3, 3 and no longer 2, 2, 5. Only these orders change. (1) A share that was cut, such as 1/3. (2) A window that reaches 00:00 UTC: it now has a volume profile. One such window is refused now with EXEC_NO_PROFILE: one that starts at 00:00 UTC and is longer than 24 hours by less than one interval, for example 00:00 to 00:30 the next day with --interval 1h. (3) lookback_days 1 or 2 without fallback=twap: refused with EXEC_PARAM. (4) A slice below the smallest value of the venue: refused before anything is sent. Also, when the quantity step of the venue grows above the last slice during a run, the run stops with a report. Before, it ended with an error and no report."
 ---
 
 VWAP sends more of an order when the market usually trades more. It is the algorithm `vwap` that vth
