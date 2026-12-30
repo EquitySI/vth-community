@@ -1,6 +1,6 @@
 """ALG-R1: for the same order the plugin gives the plan, the child orders and the refusals of the
 core's class, which is its version 1.0.0 (``released.py``); but for the orders that 1.0.1 changes on
-purpose. 1,000 saved orders."""
+purpose. 1,000 saved orders; the answers of those that changed were made anew."""
 
 from __future__ import annotations
 
@@ -54,9 +54,20 @@ def test_alg_r1_the_plugin_gives_the_saved_answers() -> None:
         for number, ((order, saved), (got, _)) in enumerate(
             zip(ORDERS, answers(VwapAlgo), strict=True)
         )
-        if got != saved and not reasons(order)  # their saved answers are made anew at the end
+        if got != saved
     ]
     assert not wrong, f"{len(wrong)} of {len(ORDERS)} orders differ\n" + "\n".join(wrong[:3])
+
+
+#: The saved answers that 1.0.1 made anew, and why. An order can have two reasons.
+MADE_ANEW = {
+    "a new answer": 75,
+    "a new plan": 26,
+    "a share that was cut": 14,
+    "a window that reaches 00:00 UTC": 29,
+    "a lookback below 3": 12,
+    "a slice below the smallest value": 29,
+}
 
 
 def reasons(order: Order) -> set[str]:
@@ -88,11 +99,22 @@ def reasons(order: Order) -> set[str]:
 
 def test_only_the_orders_that_1_0_1_names_get_another_answer() -> None:
     """1.0.0 is asked too. Where its answer differs, down to a text, there is a reason; every other
-    saved answer is the one of 1.0.0."""
+    saved answer is the one of 1.0.0. A plan made anew has the exact share in each slice."""
+    seen: Counter[str] = Counter()
     pairs = zip(answers(VwapAlgo), answers(released.VwapAlgo), strict=True)
-    for number, ((order, _), (new, old)) in enumerate(zip(ORDERS, pairs, strict=True)):
+    for number, ((order, saved), (new, old)) in enumerate(zip(ORDERS, pairs, strict=True)):
         if new != old:
             assert reasons(order), f"order {number}: no reason for {old} to become {new}"
+        if saved == old[0]:
+            continue
+        seen.update(["a new answer", *reasons(order)])
+        if "plan" in saved:
+            shares = exact.profile_of(order)
+            assert shares is not None
+            quantities = exact.quantities_of(order["qty"], order["step"], shares)
+            assert [Decimal(item[2]) for item in saved["plan"]] == quantities, f"order {number}"
+            seen["a new plan"] += 1
+    assert dict(seen) == MADE_ANEW
 
 
 @needs_core
@@ -111,7 +133,7 @@ def test_alg_r1_a_rest_on_the_first_slice_is_noticed() -> None:
     plans = [found["plan"] for _, found in ORDERS if "plan" in found]
     uneven = [plan for plan in plans if plan[0][2] != plan[-1][2]]
     assert len(uneven) > 100
-    assert len(differences(harness.RestFirst(VwapAlgo()))) >= len(uneven)
+    assert len(differences(harness.RestFirst(VwapAlgo()))) == len(uneven)
 
 
 def test_the_saved_orders_cover_what_the_issue_lists() -> None:

@@ -174,7 +174,7 @@ class VwapAlgo:
     """Weights from the prior ``lookback_days`` sessions; an explicit ``fallback=twap``."""
 
     name = "vwap"
-    version = "1.0.0"
+    version = "1.0.1"
     options_schema: Mapping[str, str] = MappingProxyType(
         {"lookback_days": "int", "fallback": "enum"}
     )

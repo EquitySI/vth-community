@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 # The id is <owner>.<slug> (Spec 41 section 5). The core gives the name `vwap` to this package alone.
 [project]
 name = "equitysi.vwap"
-version = "1.0.0"
+version = "1.0.1"
 description = "Slices over a time window in proportion to the usual volume of each part."
 readme = "README.md"
 license = "MIT"
