@@ -7,6 +7,7 @@ from __future__ import annotations
 import functools
 import random
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from fractions import Fraction
@@ -392,6 +393,99 @@ R11_FAULTS: dict[str, Any] = {
 @pytest.mark.parametrize("name", R11_FAULTS)
 def test_alg_r11_a_planted_fault_is_noticed(name: str) -> None:
     assert len(broken_r11(R11_FAULTS[name])) > 10
+
+
+# ---------------------------------------------------------------------- ALG-R12
+
+
+def broken_r12(algo: Any) -> list[str]:
+    """Each ``lookback_days`` from 0 to 21, with and without the fallback, that breaks ALG-R12."""
+    order = harness.simple(qty="12", slices=3, bars=profile(20, 25, 50, 25))
+    found = []
+    for lookback in range(22):
+        for fallback in (False, True):
+            options: Order = {"lookback_days": lookback} | (
+                {"fallback": "twap"} if fallback else {}
+            )
+            if 3 <= lookback <= 20:
+                expected: Any = [3, 6, 3]
+            elif lookback in (1, 2) and fallback:
+                expected = [4, 4, 4]
+            else:
+                expected = "EXEC_PARAM", "lookback_days", str(lookback)
+            text = ""
+            try:
+                got: Any = [item.qty for item in plan_of(algo, order | {"options": options})]
+            except ExecutionError as error:
+                got = error.code, error.details.get("field"), error.details.get("value")
+                text = str(error)
+            right = got == expected
+            if lookback in (1, 2) and not fallback:
+                right = right and "3 to 20; 1 and 2 only with fallback=twap" in text
+            if not right:
+                found.append(f"ALG-R12: {options}: expected {expected}, got {got} {text}")
+    return found
+
+
+def test_alg_r12_the_lookback() -> None:
+    assert broken_r12(ALGO) == []
+
+
+def test_alg_r12_the_fallback_itself_is_checked_first() -> None:
+    """A wrong fallback is told as the wrong fallback, as in 1.0.0."""
+    order = harness.simple(qty="12", slices=3, options={"lookback_days": 2, "fallback": "market"})
+    for algo in (ALGO, RELEASED):
+        with pytest.raises(ExecutionParam) as refusal:
+            plan_of(algo, order)
+        assert refusal.value.details == {"field": "fallback", "value": "market"}
+
+
+class Asked:
+    """A planted fault of ALG-R12: the plugin is asked with other options."""
+
+    def __init__(self, change: Callable[[Order], Order]) -> None:
+        self.change = change
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(ALGO, name)
+
+    def validate(self, parent: ParentOrder, rules: Constraints) -> None:
+        ALGO.validate(self._changed(parent), rules)
+
+    def plan_with_history(
+        self, parent: ParentOrder, rules: Constraints, history: tuple[Bar, ...]
+    ) -> tuple[Slice, ...]:
+        return ALGO.plan_with_history(self._changed(parent), rules, history)
+
+    def _changed(self, parent: ParentOrder) -> ParentOrder:
+        return replace(parent, options=self.change(dict(parent.options)))
+
+
+R12_FAULTS: dict[str, Any] = {
+    "1 and 2 are accepted without the fallback": RELEASED,
+    "1 and 2 are read as 3": Asked(
+        lambda options: (
+            options | {"lookback_days": options["lookback_days"] or 3}
+            if options["lookback_days"] not in (1, 2)
+            else options | {"lookback_days": 3}
+        )
+    ),
+    "1 and 2 take the fallback that nobody asked for": Asked(
+        lambda options: options | {"fallback": "twap"}
+    ),
+    "1 and 2 are refused with the fallback too": Asked(
+        lambda options: (
+            {"lookback_days": options["lookback_days"]}
+            if options["lookback_days"] in (1, 2)
+            else options
+        )
+    ),
+}
+
+
+@pytest.mark.parametrize("name", R12_FAULTS)
+def test_alg_r12_a_planted_fault_is_noticed(name: str) -> None:
+    assert len(broken_r12(R12_FAULTS[name])) >= 2
 
 
 # ---------------------------------------------------------------------- ALG-R4 and ALG-R8

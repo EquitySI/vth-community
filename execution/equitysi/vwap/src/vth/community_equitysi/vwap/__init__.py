@@ -183,6 +183,12 @@ class VwapAlgo:
                 f"option 'fallback' of 'vwap' must be 'twap', got {fallback!r}.",
                 details={"field": "fallback", "value": str(fallback)},
             )
+        if lookback < _MIN_SESSIONS and fallback is None:
+            raise ExecutionParam(
+                f"option 'lookback_days' of 'vwap' must be {_MIN_SESSIONS} to {_MAX_LOOKBACK}; "
+                f"1 and 2 only with fallback=twap, got {lookback}.",
+                details={"field": "lookback_days", "value": str(lookback)},
+            )
         return lookback, fallback
 
     def validate(self, parent: ParentOrder, constraints: Constraints) -> None:
