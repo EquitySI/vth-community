@@ -25,6 +25,7 @@ from vector_trading.services.execution import (
     ExecutionError,
     ExecutionNoProfile,
     ExecutionParam,
+    ExecutionSliceTooSmall,
     ParentOrder,
     Refuse,
     Send,
@@ -486,6 +487,189 @@ R12_FAULTS: dict[str, Any] = {
 @pytest.mark.parametrize("name", R12_FAULTS)
 def test_alg_r12_a_planted_fault_is_noticed(name: str) -> None:
     assert len(broken_r12(R12_FAULTS[name])) >= 2
+
+
+# ---------------------------------------------------------------------- ALG-R13
+
+Valued = tuple[Order, ParentOrder, Constraints, tuple[Bar, ...]]
+
+
+def valued() -> Iterator[Valued]:
+    """1,000 orders with a smallest value around that of their smallest slice. Every bar has a close
+    of its own, some bars are of the window itself, and one order in five has no bar before it."""
+    rng = random.Random("ALG-R13")
+    for _ in range(1_000):
+        n, step = rng.randint(1, 6), Decimal(rng.choice(STEPS))
+        volumes = [rng.randint(1, 9) for _ in range(n)]
+        price = Decimal(rng.randint(20, 4_000)) / 20
+        limit = rng.choice((None, price, price + rng.randint(1, 40), max(price / 2, Decimal(1))))
+        order = harness.simple(qty=str(n * rng.randint(10, 60) * step), slices=n, step=str(step))
+        order |= {"min_qty": "0", "limit": None if limit is None else str(limit // 1)}
+        order["bars"] = [*profile(3, *volumes), [0, "1"], [30, "1"]]
+        order["options"] = {"fallback": "twap"} if harness.often(rng, 50) else {}
+        if harness.often(rng, 20):
+            order |= {"bars": [[0, "1"], [30, "1"]], "options": {"fallback": "twap"}}
+        parent = parent_of(order, "vwap")
+        late = order | {"readings": [[60 * n, None, None]]}
+        close = {at: price + rng.randint(-9, 9) * price / 20 for at, _ in order["bars"]}
+        history = tuple(
+            (bar[0], close[at], bar[2])
+            for (at, _), bar in zip(order["bars"], snapshots_of(late)[0].history, strict=True)
+        )
+        shares = exact.profile_of(order)
+        assert shares is not None
+        smallest = min(exact.quantities_of(order["qty"], order["step"], shares))
+        near = smallest * rng.choice([*close.values(), parent.limit_price or price])
+        if harness.often(rng, 50):
+            near = smallest * (lower(parent, history) or price)
+        value = near + rng.choice((0, 0, 1, -1, rng.randint(-50, 50))) * step / 1_000
+        order["min_notional"] = str(max(value, Decimal(0)))
+        yield order, parent, constraints_of(order), history
+
+
+def lower(parent: ParentOrder, history: tuple[Bar, ...]) -> Decimal | None:
+    """The lower of the limit price and the last close before the window, or the one there is."""
+    before = [bar for bar in history if bar[0] < parent.window.start]
+    prices = [max(before, key=lambda bar: bar[0])[1]] if before else []
+    return min([*prices, *([parent.limit_price] if parent.limit_price else [])], default=None)
+
+
+def broken_r13(algo: Any) -> list[str]:
+    """Each order that is planned with a slice below the smallest value, or refused without one."""
+    found = []
+    for order, parent, rules, history in valued():
+        shares = exact.profile_of(order)
+        assert shares is not None
+        expected = exact.quantities_of(order["qty"], order["step"], shares)
+        price, smallest = lower(parent, history), min(expected)
+        small = price is not None and smallest * price < rules.min_notional
+        want: Any = expected
+        if small:
+            want = "EXEC_SLICE_TOO_SMALL", str(smallest), str(rules.min_notional)
+        try:
+            algo.validate(parent, rules)
+            got: Any = [item.qty for item in algo.plan_with_history(parent, rules, history)]
+        except ExecutionError as error:
+            got = error.code, error.details["qty"], error.details["min_notional"]
+        if got != want:
+            found.append(
+                f"ALG-R13: {order['qty']} at {price}, smallest value {rules.min_notional}: "
+                f"expected {want}, got {got}"
+            )
+    return found
+
+
+#: 1 at 10 on step 0.1, and a smallest value of 5.
+VALUE = harness.simple(qty="1", slices=2, step="0.1", min_qty="0.1", min_notional="5")
+VALUE |= {"readings": [[0, "10", None], [60, "10", None]]}
+
+
+def test_alg_r13_the_smallest_value() -> None:
+    even = VALUE | {"bars": profile(3, 5, 5)}
+    uneven = VALUE | {"bars": profile(3, 9, 1)}
+    assert told(run_of(ALGO, even)) == ["0.5", "0.5"]
+    assert told(run_of(RELEASED, uneven)) == ["0.9", "EXEC_SLICE_TOO_SMALL"]
+    with pytest.raises(ExecutionSliceTooSmall) as refusal:
+        run_of(ALGO, uneven)
+    assert "plans a slice of 0.1 for BTCUSDT, below the venue minimums" in str(refusal.value)
+    found = broken_r13(ALGO)
+    assert not found, f"{len(found)} orders differ\n" + "\n".join(found[:3])
+    prices = [lower(parent, history) for _, parent, _, history in valued()]
+    assert 50 < prices.count(None) < 500
+
+
+def test_alg_r13_the_refusal_names_the_largest_count_at_that_price() -> None:
+    """0.2 is worth 2 at 10. A value of 5 needs a slice of 0.5, and 1 holds two of them."""
+    order = VALUE | {"span": 240, "bars": profile(3, 1, 1, 1, 1)}
+    with pytest.raises(ExecutionSliceTooSmall) as refusal:
+        plan_of(ALGO, order)
+    assert refusal.value.details == {
+        "qty": "0.2",
+        "n": 4,
+        "max_n": 2,
+        "min_qty": "0.1",
+        "min_notional": "5",
+    }
+
+
+def test_a_slice_below_min_qty_is_refused_in_the_words_of_1_0_0() -> None:
+    order = VALUE | {"bars": profile(3, 5, 5), "limit": "2", "tick": "1", "min_qty": "0.6"}
+    told_by = []
+    for algo in (ALGO, RELEASED):
+        with pytest.raises(ExecutionSliceTooSmall) as refusal:
+            plan_of(algo, order)
+        told_by.append((str(refusal.value), refusal.value.details))
+    assert told_by[0] == told_by[1]
+    assert told_by[0][1]["max_n"] == 0  # 1 at the limit price of 2 is worth 2, below 5
+
+
+def test_the_planner_without_history_has_no_profile() -> None:
+    order, texts = harness.simple(qty="9", slices=3), []
+    for algo in (ALGO, RELEASED):
+        with pytest.raises(ExecutionNoProfile) as refusal:
+            algo.plan(parent_of(order, "vwap"), constraints_of(order))
+        texts.append(str(refusal.value))
+    assert texts[0] == texts[1]
+
+
+def test_alg_r13_the_check_at_the_send_stays() -> None:
+    """A price can move: 0.5 is worth 5 when the plan is made and 4.5 at the second slice. And
+    without any price before the window only this check can tell."""
+    order = VALUE | {"bars": profile(3, 5, 5), "readings": [[0, "10", None], [60, "9", None]]}
+    assert told(run_of(ALGO, order)) == ["0.5", "EXEC_SLICE_TOO_SMALL"]
+    blind = order | {"bars": [], "options": {"fallback": "twap"}}
+    assert told(run_of(ALGO, blind)) == ["0.5", "EXEC_SLICE_TOO_SMALL"]
+
+
+def test_alg_r13_the_planner_without_history_takes_the_limit() -> None:
+    order = VALUE | {"limit": "10", "tick": "1", "options": {"fallback": "twap"}}
+    parent = parent_of(order, "vwap")
+    assert len(ALGO.plan(parent, constraints_of(order))) == 2
+    with pytest.raises(ExecutionSliceTooSmall):
+        ALGO.plan(parent, constraints_of(order | {"min_notional": "5.01"}))
+    no_limit = parent_of(order | {"limit": None}, "vwap")
+    assert len(ALGO.plan(no_limit, constraints_of(order | {"min_notional": "5.01"}))) == 2
+
+
+@pytest.mark.parametrize("close", ["0", "-3"])
+def test_alg_r13_a_last_close_of_0_or_less_is_worth_nothing(close: str) -> None:
+    order = VALUE | {"bars": profile(3, 5, 5)}
+    parent = parent_of(order, "vwap")
+    history = tuple((at, Decimal(close), vol) for at, _, vol in snapshots_of(order)[0].history)
+    with pytest.raises(ExecutionSliceTooSmall) as refusal:
+        ALGO.plan_with_history(parent, constraints_of(order), history)
+    assert refusal.value.details["max_n"] == 0
+    no_smallest_value = constraints_of(order | {"min_notional": "0"})
+    assert len(ALGO.plan_with_history(parent, no_smallest_value, history)) == 2
+
+
+def last_close(history: tuple[Bar, ...]) -> Decimal | None:
+    return history[-1][1] if history else None
+
+
+R13_FAULTS: dict[str, Callable[[ParentOrder, tuple[Bar, ...]], Decimal | None]] = {
+    "the value is looked at only at the send": lambda parent, history: None,
+    "the limit price is taken, not the lower one": lambda parent, history: (
+        parent.limit_price or lower(parent, history)
+    ),
+    "the last close is taken, not the lower one": lambda parent, history: lower(
+        replace(parent, limit_price=None), history
+    ),
+    "the higher price is taken": lambda parent, history: max(
+        filter(None, (parent.limit_price, lower(replace(parent, limit_price=None), history))),
+        default=None,
+    ),
+    "a close of the window itself is taken": lambda parent, history: min(
+        filter(None, (parent.limit_price, last_close(history))), default=None
+    ),
+    "the first close is taken": lambda parent, history: lower(parent, history[:1]),
+}
+
+
+@pytest.mark.parametrize("name", R13_FAULTS)
+def test_alg_r13_a_planted_fault_is_noticed(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(package, "_plan_price", R13_FAULTS[name])
+    assert len(broken_r13(ALGO)) > 10
 
 
 # ---------------------------------------------------------------------- ALG-R4 and ALG-R8

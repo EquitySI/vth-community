@@ -153,6 +153,14 @@ def _quantities(qty: Decimal, shares: tuple[Fraction, ...], step: Decimal) -> li
     return [*quantities, qty - sum(quantities, Decimal("0"))]
 
 
+def _plan_price(parent: ParentOrder, history: History) -> Decimal | None:
+    """What values a slice before it is sent: the lower of the limit price and the last close before
+    the window, the one there is, or ``None``."""
+    closes = (close for bar_at, close, _volume in reversed(history) if bar_at < parent.window.start)
+    prices = [price for price in (parent.limit_price, next(closes, None)) if price is not None]
+    return min(prices, default=None)
+
+
 class VwapAlgo:
     """Weights from the prior ``lookback_days`` sessions; an explicit ``fallback=twap``."""
 
@@ -249,6 +257,9 @@ class VwapAlgo:
         smallest = min(quantities)
         if smallest <= 0 or smallest < constraints.min_qty:
             raise self._too_small(parent, constraints, smallest, parent.limit_price)
+        price = _plan_price(parent, history) if constraints.min_notional > 0 else None
+        if price is not None and smallest * price < constraints.min_notional:
+            raise self._too_small(parent, constraints, smallest, price)
         return tuple(
             Slice(
                 index=index,
@@ -266,14 +277,17 @@ class VwapAlgo:
     ) -> ExecutionSliceTooSmall:
         """The refusal of a plan whose smallest slice is ``qty``; ``price`` values a slice."""
         n = parent.window.slices
-        max_n = largest_workable_n(
-            qty=parent.qty,
-            step=constraints.step_size,
-            min_qty=constraints.min_qty,
-            min_notional=constraints.min_notional,
-            reference_price=price,
-            n=n,
-        )
+        if price is not None and price <= 0:
+            max_n = 0  # no slice is worth anything at the last close
+        else:
+            max_n = largest_workable_n(
+                qty=parent.qty,
+                step=constraints.step_size,
+                min_qty=constraints.min_qty,
+                min_notional=constraints.min_notional,
+                reference_price=price,
+                n=n,
+            )
         return slice_too_small(
             algo=self.name,
             qty=qty,
