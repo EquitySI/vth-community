@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import socket
 import tomllib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -132,3 +132,83 @@ def test_a_404_says_that_the_unofficial_address_may_have_changed() -> None:
     with pytest.raises(DataError, match="may have changed"):
         TradingViewSource(client).fetch(Chunk("NASDAQ:DEMO", request.start, request.end), request)
     assert "Unofficial public endpoint" in TradingViewSource.notes[0]
+
+
+#: Three made-up days of NASDAQ:DEMO as the scanner sends them, and its latest 60 minute bar, which
+#: opened on 2026-11-17 at 20:30 UTC.
+DAILY = SAVED["answers"][0]["json"]["data"][0]["d"]
+HOUR = [103.2, 103.9, 103.0, 103.5, 90, 1794947400, "America/New_York"]
+
+
+def scanner(row: list[Any], ticker: str = "NASDAQ:DEMO") -> TradingViewSource:
+    """A source whose scanner knows ``ticker`` only, with ``row`` as its columns."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["symbols"] == {"tickers": [ticker]}
+        return httpx.Response(200, json={"totalCount": 1, "data": [{"s": ticker, "d": row}]})
+
+    return TradingViewSource(Http(httpx.MockTransport(answer), retries=0))
+
+
+def test_a_bar_that_ends_after_the_request_is_cut() -> None:
+    request = request_of("NASDAQ:DEMO", "60m")
+    request.end = datetime(2026, 11, 17, 21, 30, tzinfo=UTC)
+    assert scanner(HOUR).load(request)["datetime"].to_list() == [request.end]
+    request.end -= timedelta(minutes=30)
+    assert scanner(HOUR).load(request).is_empty()
+
+
+def test_the_bar_of_today_is_still_forming_and_is_not_loaded() -> None:
+    opened = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    row = [10.0, 11.0, 9.0, 10.5, 100, int(opened.timestamp()), *[None] * 12, "Etc/UTC"]
+    request = request_of("BINANCE:DEMOUSDT")
+    request.start, request.end = opened - timedelta(days=3), opened + timedelta(days=3)
+    source = scanner(row, "BINANCE:DEMOUSDT")
+    assert source.fetch(source.plan(request)[0], request)  # the scanner does send it
+    assert source.load(request).is_empty()
+
+
+def test_an_unknown_timezone_reads_the_day_in_utc() -> None:
+    """A bar that opens from 16:00 on belongs to the next day. The hour is the one in UTC when the
+    zone is unknown or missing: 15:00 UTC is before 16:00 there, and after it in Vietnam."""
+    evening = int(datetime(2026, 11, 16, 22, tzinfo=UTC).timestamp())
+    afternoon = int(datetime(2026, 11, 16, 15, tzinfo=UTC).timestamp())
+    for opened, zone, ends in (
+        (evening, "Mars/Olympus", 18),
+        (afternoon, "Mars/Olympus", 17),
+        (afternoon, None, 17),
+        (afternoon, "Asia/Ho_Chi_Minh", 18),
+    ):
+        row = [103, 104, 102.5, 103.5, 700, opened, *[None] * 12, zone]
+        frame = scanner(row).load(request_of("NASDAQ:DEMO"))
+        assert frame["datetime"].to_list() == [datetime(2026, 11, ends, tzinfo=UTC)], (opened, zone)
+
+
+def test_a_short_answer_is_padded_with_nulls() -> None:
+    assert scanner(DAILY).load(request_of("NASDAQ:DEMO"))["close"].to_list() == [102, 103, 103.5]
+    assert scanner(DAILY[:6]).load(request_of("NASDAQ:DEMO"))["close"].to_list() == [103.5]
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_an_http_error_is_a_data_error_naming_the_host(status: int) -> None:
+    client = Http(httpx.MockTransport(lambda _r: httpx.Response(status)), retries=0)
+    with pytest.raises(DataError, match=r"scanner\.tradingview\.com"):
+        TradingViewSource(client).load(request_of("NASDAQ:DEMO"))
+
+
+@pytest.mark.parametrize(
+    "symbol", ["BINANCE:BTCUSDT", "CME_MINI:ES1!", "NYSE:BRK.B", "TVC:US10Y", "HOSE:VNM"]
+)
+def test_the_usual_symbols_are_accepted(symbol: str) -> None:
+    [chunk] = TradingViewSource(http()).plan(request_of(symbol))
+    assert chunk.symbol == symbol
+
+
+@pytest.mark.parametrize("interval", ["1w", "1M", "3m", "1h"])
+def test_an_interval_the_scanner_cannot_serve_is_refused(interval: str) -> None:
+    with pytest.raises(ConfigError, match="does not serve interval"):
+        TradingViewSource(http()).plan(request_of("NASDAQ:DEMO", interval))
+
+
+def test_symbols_are_upper_cased() -> None:
+    assert TradingViewSource(http()).normalize_symbol(" nasdaq:demo ") == "NASDAQ:DEMO"
