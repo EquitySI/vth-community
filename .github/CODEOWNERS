@@ -6,6 +6,7 @@
 # the seven legacy packages and the demo_* examples among them (owner equitysi).
 *                          @EquitySI/maintainers
 /index.json                @EquitySI/maintainers
+/releases.json             @EquitySI/maintainers
 /.github/                  @EquitySI/maintainers
 /profile/equitysi/         @EquitySI/maintainers
 /connector/equitysi/       @EquitySI/maintainers

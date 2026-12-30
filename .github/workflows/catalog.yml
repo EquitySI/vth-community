@@ -1,15 +1,18 @@
 name: catalog
 
-# The only writer of index.json (Spec 41 section 15). On every push to main the generator
-# (scripts/build_catalog.py) adds a line for each version an entry states that is not listed yet,
-# with the commit that released it, recomputes `latest`, writes the listing of each entry's
+# The only writer of index.json and releases.json (Spec 41 section 15). On every push to main the
+# generator (scripts/build_catalog.py) adds a line for each version an entry states that is not
+# listed yet, with the commit that released it, recomputes `latest`, writes the listing of each entry's
 # README.md at the commit of its latest version, adds one to `revision` and sets `generated_at`;
-# the job commits index.json and pushes it with the built-in GITHUB_TOKEN. Then it pushes the tag
-# <kind>/<owner>/<name>/v<version> of every release that has none.
+# in the same run it writes the time of each new version to releases.json
+# (scripts/build_releases.py). The job commits the two files and pushes them with the built-in
+# GITHUB_TOKEN. Then it pushes the tag <kind>/<owner>/<name>/v<version> of every release that has
+# none.
 #
 # A pull request may only flip `yanked` in index.json (make check-catalog refuses any other
-# edit). A push made with GITHUB_TOKEN starts no workflow, so this commit does not run it again.
-# No secret is used; only this job may write contents.
+# edit) and never edits releases.json. A push made with GITHUB_TOKEN starts no workflow, so this
+# commit does not run it again. No secret is used; only this job may
+# write contents.
 
 on:
   push:
@@ -37,18 +40,18 @@ jobs:
       - uses: ./.github/actions/install-core
       - name: Install the four market-data packages (the core reads no recipe without its source)
         run: make install-market-data
-      - name: Write index.json
+      - name: Write index.json and releases.json
         run: python scripts/build_catalog.py --ref HEAD
-      - name: Commit index.json and push
+      - name: Commit index.json and releases.json and push
         run: |
-          if git diff --quiet -- index.json; then
-            echo "index.json is up to date."
+          if git diff --quiet -- index.json releases.json; then
+            echo "index.json and releases.json are up to date."
             exit 0
           fi
           python scripts/build_catalog.py --check --ref HEAD
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.json
+          git add index.json releases.json
           git commit -m "chore(catalog): write index.json for ${GITHUB_SHA::7}"
           git push origin HEAD:main
       # A person installs a release by its commit in index.json, so a tag that cannot be pushed is a

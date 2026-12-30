@@ -8,6 +8,7 @@ sections 15 and 17). The repository is public; so is the core, `EquitySI/vth`.
 
 ```text
 index.json                     the catalog, written only by the catalog workflow on main
+releases.json                  when each version was released, written by the same workflow
 <kind>/<owner>/<name>/         one entry of one of the five kinds
   README.md                    its page in vth: YAML front matter, text and pictures
   assets/                      the pictures
@@ -144,6 +145,18 @@ catalog does not list (its commit is the last one on `main` that touched the ent
 checks the result with the core's `parse_catalog` and commits it with the built-in `GITHUB_TOKEN`.
 A pull request may change `index.json` only to flip `yanked`.
 
+`releases.json` (schema `vth.plugin.releases.v1`) says when each version was released:
+`{"released": {"<id>": {"<version>": "2026-12-14T13:36:40Z"}}}`, in UTC. The same run writes it
+(`scripts/build_releases.py`), also when `index.json` is up to date; it is a file of its own because the
+core refuses a catalog with a key it does not know. A version that is new in the run gets the
+`generated_at` of `index.json`. One released before the file existed has the committer time of the first
+commit on `main` whose `index.json` lists it, and one in the very first `index.json` that of its own
+`commit`. The commit of a run is made a second or two after its `generated_at`, so for a new version the
+check expects the time that was written in that commit, not the time of the commit. A built-in profile has
+no time. A written time never changes, an entry that changed its id keeps its times (`former_names`), and
+no pull request edits the file. The script needs the whole history: in a shallow clone, or when a commit is
+missing, it stops, writes nothing and names `git fetch --unshallow`.
+
 ### Release a version
 
 The version is written once, in the manifest: `[project].version`, or `version` in
@@ -255,12 +268,13 @@ the repository.
   passes the entry template; a stated version that is not listed is higher than every listed one; the
   catalog as it would be after the merge parses (one owner uses a name for one kind, no former name
   another plugin has); no entry file still holds a template placeholder; no file is over 5 MB; no two
-  package names collide for pip; and, since `BASE` (default `origin/main`), `index.json` only flips
-  `yanked`. With `AUTHOR=<login>` (CI sets the pull request's author) every changed path must belong
-  to the author: `<kind>/<owner>/...` to that login, `equitysi` paths and every other path to a login
+  package names collide for pip; `releases.json` names only versions that `index.json` lists; and, since
+  `BASE` (default `origin/main`), `index.json` only flips `yanked` and `releases.json` does not change. With
+  `AUTHOR=<login>` (CI sets the pull request's author) every changed path must belong to the author:
+  `<kind>/<owner>/...` to that login, `equitysi` paths and every other path to a login
   of `.github/MAINTAINERS` as it is at the base;
 * `python scripts/build_catalog.py --check --ref <BASE>`: every version released at `BASE` has
-  its line and `index.json` is what the generator writes;
+  its line and `index.json` and `releases.json` are what the generator writes;
 * `pytest tests scripts/tests`: the rules above on small git repositories built in a temporary
   folder, and `make new`, `make check`, `make build` and the mock host on copies of the templates.
 
