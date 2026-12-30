@@ -153,6 +153,15 @@ def _quantities(qty: Decimal, shares: tuple[Fraction, ...], step: Decimal) -> li
     return [*quantities, qty - sum(quantities, Decimal("0"))]
 
 
+def _step_changed(state: ParentState, quantities: list[Decimal], step: Decimal) -> bool:
+    """Whether ``quantities``, worked out on ``step``, are not those of the plan: the order is off
+    the step, an earlier slice is 0, or a child was planned with another quantity."""
+    planned = {child.index: child.qty for child in state.children}
+    return state.parent.qty % step != 0 or any(
+        qty <= 0 or planned.get(index, qty) != qty for index, qty in enumerate(quantities[:-1])
+    )
+
+
 def _plan_price(parent: ParentOrder, history: History) -> Decimal | None:
     """What values a slice before it is sent: the lower of the limit price and the last close before
     the window, the one there is, or ``None``."""
@@ -315,7 +324,18 @@ class VwapAlgo:
         except ExecutionNoProfile as error:
             return Refuse(error.code, str(error))
         step = snapshot.constraints.step_size
-        qty = _quantities(parent.qty, shares, step)[index]
+        quantities = _quantities(parent.qty, shares, step)
+        qty = quantities[index]
+        share = _share_of(parent.qty, shares[index], step)
+        if index == n - 1 and share <= 0 and _step_changed(state, quantities, step):
+            # The rest is not the planned slice: on a step above every share it is the whole order.
+            # On the step of the plan a last share below one step is normal, the rest fills it up.
+            return Refuse(
+                ExecutionSliceTooSmall.code,
+                f"algorithm 'vwap' cannot send a slice of {share} for {parent.symbol}: step_size "
+                f"is {step} and min_qty is {snapshot.constraints.min_qty}; use a longer "
+                "--interval or a larger order.",
+            )
         if qty <= 0 or qty < snapshot.constraints.min_qty:
             refusal = ExecutionSliceTooSmall(
                 f"algorithm 'vwap' plans a slice of {qty} for {parent.symbol}, below min_qty "

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import functools
 import random
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -18,8 +19,10 @@ import harness
 import pytest
 import released
 from harness import DAY, STEPS, Order, constraints_of, parent_of, plan_of, run_of, snapshots_of
+from vector_trading.connectors.models import OrderStatus
 from vector_trading.services.execution import (
     Bar,
+    ChildState,
     Constraints,
     Decision,
     ExecutionError,
@@ -27,6 +30,7 @@ from vector_trading.services.execution import (
     ExecutionParam,
     ExecutionSliceTooSmall,
     ParentOrder,
+    ParentState,
     Refuse,
     Send,
     Side,
@@ -670,6 +674,177 @@ R13_FAULTS: dict[str, Callable[[ParentOrder, tuple[Bar, ...]], Decimal | None]] 
 def test_alg_r13_a_planted_fault_is_noticed(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(package, "_plan_price", R13_FAULTS[name])
     assert len(broken_r13(ALGO)) > 10
+
+
+# ---------------------------------------------------------------------- the last slice
+
+#: The text of the refusal: the quantity, the step, the smallest quantity and what helps.
+TEXT = re.compile(
+    r"algorithm 'vwap' cannot send a slice of (\S+) for BTCUSDT: step_size is (\S+) and min_qty is "
+    r"(\S+); use a longer --interval or a larger order\."
+)
+
+
+def decided(algo: Any, order: Order, index: int, planned: list[Decimal]) -> Decision | str:
+    """The decision about slice ``index`` when it is due, after the children ``planned``."""
+    parent = parent_of(order, "vwap")
+    children = tuple(
+        ChildState(number, f"order-1-{number:04}", qty, None, OrderStatus.FILLED)
+        for number, qty in enumerate(planned[:index])
+    )
+    sent = sum(planned[:index], Decimal(0))
+    state = ParentState(parent, 1, children, sent, parent.qty - sent, index)
+    snapshot = snapshots_of(order | {"readings": [[60 * index, "100", None]]})[0]
+    try:
+        return algo.decide(snapshot, state)
+    except ValueError as error:
+        return f"ValueError: {error}"
+
+
+def broken_last(algo: Any) -> list[str]:
+    """Each last slice that is decided wrongly: 1,000 random orders with a plan on step 1, and a
+    step of now that is the same, or around the last share or the whole order."""
+    found = []
+    rng = random.Random("the last slice")
+    for _ in range(1_000):
+        n = rng.randint(1, 6)
+        volumes = [rng.randint(1, 9) * rng.choice((1, 1, 10)) for _ in range(n)]
+        qty = rng.randint(1, 20) * rng.choice((n, sum(volumes), 1))
+        shares = [Fraction(volume, sum(volumes)) for volume in volumes]
+        planned = exact.quantities_of(str(qty), "1", shares)
+        if min(planned) <= 0:
+            continue
+        last = int(planned[-1])
+        step = rng.choice((1, 1, 2, 3, last, last + 1, qty, qty + 1, rng.randint(1, qty)))
+        order = harness.simple(qty=str(qty), slices=n, step=str(step), bars=profile(3, *volumes))
+        got = decided(algo, order, n - 1, planned)
+        now = exact.quantities_of(str(qty), str(step), shares)
+        share = qty * shares[-1] // step * step
+        if now[-1] == planned[-1] and last % step == 0:
+            expected = f"{last} is sent"  # the plan's own slice, as 1.0.0 sent it
+            right = isinstance(got, Send) and got.child.qty == last
+        elif share == 0:
+            expected = "refused"
+            text = TEXT.fullmatch(got.message) if isinstance(got, Refuse) else None
+            right = text is not None and [Fraction(t) for t in text.groups()] == [0, step, 1]
+            right = right and got.code == "EXEC_SLICE_TOO_SMALL"
+        else:
+            # Another slice above 0: the runtime stops it with EXEC_PLUGIN, as core Spec 35 says.
+            expected = f"{now[-1]}, not the planned {last}"
+            right = isinstance(got, Send) and got.child.qty == now[-1]
+        if not right:
+            found.append(f"last slice: {qty} by {volumes}, step {step}: want {expected}, got {got}")
+    return found
+
+
+def run_changed(order: Order, at: int, algo: Any = ALGO, **change: str) -> list[Decision]:
+    """The whole run when the market has ``change`` from reading ``at`` on. ``run_algo`` refuses a
+    child that is not the planned one, as the runtime does."""
+    snapshots = snapshots_of(order)
+    late = [replace(item, constraints=constraints_of(order | change)) for item in snapshots[at:]]
+    return run_algo(algo, parent_of(order, "vwap"), [*snapshots[:at], *late])
+
+
+NINE = harness.simple(qty="9", slices=3, bars=profile(3, 5, 5, 5))
+
+
+def test_a_larger_step_at_the_last_slice_stops_the_run() -> None:
+    """The rest on the last slice would be the whole order, 9: refused, and the text says 0."""
+    assert told(run_changed(NINE, 0)) == ["3", "3", "3"]
+    decisions = run_changed(NINE, 2, step="5")
+    assert told(decisions) == ["3", "3", "EXEC_SLICE_TOO_SMALL"]
+    assert TEXT.fullmatch(decisions[-1].message).groups() == ("0", "5", "1")
+    even = harness.simple(qty="12", slices=3, bars=profile(3, 5, 5, 5))
+    with pytest.raises(AssertionError, match="qty 12 does not match slice 2"):
+        run_changed(even, 2, algo=RELEASED, step="5")
+    found = broken_last(ALGO)
+    assert not found, f"{len(found)} orders differ\n" + "\n".join(found[:3])
+
+
+def test_a_last_share_below_one_step_is_sent_with_the_rest() -> None:
+    """The step did not change: 10 by the volumes 50, 50, 1 is 4, 4, 2, and the last share alone is
+    0. 1.0.0 sent it and so does 1.0.1."""
+    order = harness.simple(qty="10", slices=3, bars=profile(3, 50, 50, 1))
+    assert told(run_of(ALGO, order)) == told(run_of(RELEASED, order)) == ["4", "4", "2"]
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        ("1", ["3", "3", "3"]),
+        ("3", ["3", "3", "3"]),
+        ("3.001", ["3", "3", "EXEC_SLICE_TOO_SMALL"]),
+        ("9", ["3", "3", "EXEC_SLICE_TOO_SMALL"]),
+        ("10", ["3", "3", "EXEC_SLICE_TOO_SMALL"]),
+    ],
+)
+def test_the_step_of_the_last_slice_at_its_limits(step: str, expected: list[str]) -> None:
+    assert told(run_changed(NINE, 2, step=step)) == expected
+
+
+def test_a_larger_step_before_the_last_slice_is_refused_in_the_words_of_1_0_0() -> None:
+    for least in ("0", "1"):
+        for index in (0, 1):
+            order = NINE | {"step": "5", "min_qty": least}
+            ours, theirs = (
+                decided(algo, order, index, [Decimal(3)] * 3) for algo in (ALGO, RELEASED)
+            )
+            assert isinstance(ours, Refuse)
+            assert ours == theirs
+
+
+def test_the_whole_order_is_never_the_last_slice() -> None:
+    """Not even when nobody says what was sent before: 12 lies on a step of 6, its slices do not."""
+    order = harness.simple(qty="12", slices=3, step="6", bars=profile(3, 5, 5, 5))
+    assert told([decided(ALGO, order, 2, [])]) == ["EXEC_SLICE_TOO_SMALL"]
+
+
+@pytest.mark.parametrize("step", ["0", "-1"])
+def test_a_step_of_0_or_less_is_an_error_as_in_1_0_0(step: str) -> None:
+    """The core refuses such an instrument before the plugin sees it."""
+    order = NINE | {"step": step}
+    for algo in (ALGO, RELEASED):
+        assert decided(algo, order, 0, []) == f"ValueError: step must be > 0, got {step}."
+
+
+def test_a_step_that_grows_and_comes_back_stops_nothing() -> None:
+    first, second, third = snapshots_of(NINE)
+    larger = constraints_of(NINE | {"step": "5"})
+    early = replace(first, at=third.at - timedelta(seconds=1), constraints=larger)
+    decisions = run_algo(ALGO, parent_of(NINE, "vwap"), [first, second, early, third])
+    assert [item.child.qty for item in decisions if isinstance(item, Send)] == [3, 3, 3]
+    assert not any(isinstance(item, Refuse) for item in decisions)
+
+
+def test_a_larger_min_qty_on_the_same_step_stops_the_run_as_in_1_0_0() -> None:
+    """11 is 3, 3, 5. With a smallest quantity of 4 at the second slice the last one is not sent."""
+    order = NINE | {"qty": "11"}
+    for algo in (ALGO, RELEASED):
+        assert told(run_changed(order, 0, algo)) == ["3", "3", "5"]
+        assert told(run_changed(order, 1, algo, min_qty="3")) == ["3", "3", "5"]
+        assert told(run_changed(order, 1, algo, min_qty="4")) == ["3", "EXEC_SLICE_TOO_SMALL"]
+        assert told(run_changed(order, 2, algo, min_qty="4")) == ["3", "3", "5"]
+        assert told(run_changed(order, 2, algo, min_qty="6")) == ["3", "3", "EXEC_SLICE_TOO_SMALL"]
+
+
+LAST_FAULTS: dict[str, Callable[..., bool]] = {
+    "the whole order is sent as the last slice": lambda state, quantities, step: False,
+    "a last share below one step is always refused": lambda state, quantities, step: True,
+    "only an order off the step is noticed": lambda state, quantities, step: (
+        state.parent.qty % step != 0
+    ),
+    "the children that were sent are not compared": lambda state, quantities, step: (
+        state.parent.qty % step != 0 or min(quantities[:-1], default=Decimal(1)) <= 0
+    ),
+}
+
+
+@pytest.mark.parametrize("name", LAST_FAULTS)
+def test_the_last_slice_a_planted_fault_is_noticed(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(package, "_step_changed", LAST_FAULTS[name])
+    assert len(broken_last(ALGO)) > 10
 
 
 # ---------------------------------------------------------------------- ALG-R4 and ALG-R8
