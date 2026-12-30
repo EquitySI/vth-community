@@ -79,7 +79,7 @@ that one flipped byte fails verification. No real key or signature is stored any
 
 | Step | Fields | Behaviour |
 |---|---|---|
-| `credentials` | `consumer_id` (text), `consumer_secret` (secret), `private_key` (secret, multiline) | parses the key, then `POST AccessToken {consumerID, consumerSecret, twoFactorType: 1, isSave: false}` as a read-token probe. A rejected key pair is `CONNECTOR_AUTH_FAILED`. |
+| `credentials` | `consumer_id` (text), `consumer_secret` (secret), `private_key` (secret, multiline), `account_no` (text), `symbols` (text, optional) | refuses a wrong account number or symbol list on its field with nothing sent, parses the key, then `POST AccessToken {consumerID, consumerSecret, twoFactorType: 1, isSave: false}` as a read-token probe. A rejected key pair is `CONNECTOR_AUTH_FAILED`. |
 | `challenge` | `method` (select: `PIN`, `SMS OTP`, `Email OTP`, `Smart OTP`), `code` (OTP, optional) | PIN and Smart OTP need `code` now. For SMS/Email, a call with only `method` invokes `POST GetOTP` and leaves the same step pending (five-minute window, hint set); the next call carries `method + code`. `twoFactorType` is 0 for PIN and 1 for every OTP method. On success both tokens are stored and the plan completes. |
 | `complete` | none | descriptor only: the 8-hour token was issued. |
 
@@ -201,7 +201,7 @@ for `LO`.
 ## Constraints (static)
 
 The Trading API exposes no symbol list and no per-symbol rule endpoint, so
-`instrument_source="static"` and the symbols come from `options.symbols` (`SYMBOL:exchange`). The
+`instrument_source="static"` and the symbols come from the field `symbols` (`SYMBOL:exchange`). The
 rules come from the core profiles and the exchange rules:
 
 | Exchange | Tick (VND) | Board lot | Max per order | Daily band | `min_notional` |
@@ -234,7 +234,7 @@ The card said UPCOM lot 1; both the exchange rules and the core `vn_stock_upcom`
 `buying_power = purchasingPower`, positions from settled `onHand`. Currency is `VND`;
 `account_id` is the connector reference `ssi:<account>`, never the venue account number. Every
 query and order needs the venue account number because SSI has no account-list endpoint; it comes
-from `options.account_no` and is scrubbed from venue messages before they reach an error.
+from the field `account_no` and is scrubbed from venue messages before they reach an error.
 
 ## Fills
 
@@ -297,12 +297,31 @@ polls, as specified.
 * The account number and `deviceID` are required on every order; `deviceID` is the operator's
   device identifier option (never a credential).
 
+## The account number and the symbols
+
+Both are fields of the credentials step, no secrets, stored with the account. The core's service builds
+a connector from the stored fields only (`ConnectorConfig.options` stays empty there), so a value is read
+from the field first and then from the option of the same name.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `account_no` | yes | SSI cash trading account number: 1 to 32 letters, digits and `-`, with a digit |
+| `symbols` | no | `SYMBOL:exchange` list, e.g. `SSI:hose,PVS:hnx,ACB:upcom`; the static instrument source |
+
+* A wrong value is `CONNECTOR_CONFIG` on its field, when the account is added and at the step, before a
+  request. The message repeats no typed value; for the list it names the place of the wrong entry.
+* An account that was stored before 0.3.0 has the three keys alone. Its reads raise `AuthRequired` with a
+  message and the step `credentials` holding these two fields, and send nothing. `auth` with nothing typed
+  returns that step. No stored value is changed. A sign-in that waited at the code starts again.
+* A sign-in with another account number takes effect when SSI accepted the keys, and starts an empty order
+  ledger: an order of the first account is never bound to a row of the second.
+* A caller that sets `options` is never asked for the fields.
+
 ## Options
 
 | Option | Default | Meaning |
 |---|---|---|
-| `account_no` | — (required for authenticated calls) | SSI cash trading account number |
-| `symbols` | empty | `SYMBOL:exchange` list, e.g. `SSI:hose,PVS:hnx,ACB:upcom`; the static instrument source |
+| `account_no`, `symbols` | empty | used when the field of that name is not set; the number is not checked |
 | `device_id` | `vector-trading` | value of `deviceId` on orders; set a stable device identifier |
 | `two_factor_type` | `1` | 0 PIN / 1 OTP, used only for a silent `refresh()` in a new process |
 
@@ -323,7 +342,7 @@ account numbers are sensitive (a host logging decision, not a connector field).
 3. **Two tokens**, not one: read token for queries, trading token for signed calls; both 8 h.
 4. **Price band**: not representable in `Constraints`; the venue enforces it, documented in the
    capability notes. No local band check (C7).
-5. **No symbol or account list endpoint**: symbols and the account number are options.
+5. **No symbol or account list endpoint**: symbols and the account number are typed by the person.
 6. **`requestID`**: up to eight digits (the table says eight, the v2.4 sample uses seven; eight are
    always sent), not echoed by `orderBook`; derived from `client_order_id`, and a client order is
    bound only when the attributes identify exactly one venue order. Identical orders stay `UNKNOWN`

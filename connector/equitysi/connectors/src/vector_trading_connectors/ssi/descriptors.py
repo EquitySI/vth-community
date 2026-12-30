@@ -6,6 +6,7 @@ thing a CLI, API, web or mobile client reads before authentication.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from typing import Final
 
@@ -21,13 +22,16 @@ from vector_trading.connectors.models import (
 )
 
 __all__ = [
+    "ACCOUNT_FIELDS",
     "CAPABILITIES",
     "CHALLENGE_STEP",
     "CHALLENGE_TTL",
     "COMPLETE_STEP",
+    "CREDENTIALS_AGAIN",
     "CREDENTIALS_STEP",
     "CREDENTIAL_FIELDS",
     "METHODS",
+    "MISSING_FIELDS",
     "OTP_METHODS",
 ]
 
@@ -37,6 +41,28 @@ METHODS: Final = ("PIN", "SMS OTP", "Email OTP", "Smart OTP")
 OTP_METHODS: Final = frozenset({"SMS OTP", "Email OTP"})
 #: An authentication-code entry is short-lived; the caller starts over after this.
 CHALLENGE_TTL: Final = timedelta(minutes=5)
+
+#: What SSI has no request for, so the person types it: the account number and the symbols.
+ACCOUNT_FIELDS: Final = (
+    FieldSpec(
+        name="account_no",
+        label="Account number",
+        kind=FieldKind.TEXT,
+        required=True,
+        help="The number of your SSI cash trading account. SSI needs it for every read and order.",
+    ),
+    FieldSpec(
+        name="symbols",
+        label="Symbols",
+        kind=FieldKind.TEXT,
+        required=False,
+        help=(
+            "The stocks to use, each with its exchange (hose, hnx or upcom), such as "
+            "SSI:hose,PVS:hnx. Without one the balance is read, and no order can be planned."
+        ),
+        placeholder="SSI:hose,PVS:hnx",
+    ),
+)
 
 CREDENTIAL_FIELDS: Final = (
     FieldSpec(
@@ -63,6 +89,7 @@ CREDENTIAL_FIELDS: Final = (
             "paste it whole, newlines allowed."
         ),
     ),
+    *ACCOUNT_FIELDS,
 )
 
 CREDENTIALS_STEP: Final = AuthStep(
@@ -70,10 +97,26 @@ CREDENTIALS_STEP: Final = AuthStep(
     kind=AuthKind.CREDENTIALS,
     title="SSI connection keys",
     description=(
-        "Paste the three values of the iBoard API connection key. The ConsumerID and secret are "
-        "checked with a read-token request; the private key is parsed and used to sign orders."
+        "Paste the three values of the iBoard API connection key, and type the number of your "
+        "cash trading account and the symbols. The ConsumerID and secret are checked with a "
+        "read-token request; the private key is parsed and used to sign orders."
     ),
     fields=CREDENTIAL_FIELDS,
+)
+
+#: What an account says that was added before 0.3.0 asked for the two fields.
+MISSING_FIELDS: Final = (
+    "This SSI account has no account number and no symbols yet: it was added before vth asked for "
+    "them. Every stored value is kept. Sign in again and enter the two."
+)
+
+#: The first step for such an account: the two fields alone, for the keys are stored.
+CREDENTIALS_AGAIN: Final = replace(
+    CREDENTIALS_STEP,
+    title="SSI account number and symbols",
+    description="Type the number of your SSI cash trading account and the symbols to use.",
+    fields=ACCOUNT_FIELDS,
+    hint=MISSING_FIELDS,
 )
 
 CHALLENGE_STEP: Final = AuthStep(
@@ -127,11 +170,11 @@ CAPABILITIES: Final = Capabilities(
         "LIVE only: SSI publishes no public test host for FastConnect Trading. LIMIT/DAY only: "
         "the cash API order types are the session-bound LO/ATO/ATC/MP/MTL/MOK/MAK/PLO, of which "
         "only LO is a plain limit order and it carries no time in force. Symbols come from the "
-        "'symbols' option (SYMBOL:exchange) because the Trading API has no symbol list. The "
+        "'symbols' field (SYMBOL:exchange) because the Trading API has no symbol list. The "
         "exchange's daily price band (+/-7% HOSE, 10% HNX, 15% UPCOM) is enforced by the venue and "
         "cannot be expressed in Constraints; the connector reports the finest exchange tick and "
         "enforces HOSE's tiered tick (10/50/100) before sending. SSI does not return requestID in "
         "its order book, so identical orders are reported UNKNOWN and cancelled only by venue "
-        "order id. Options: account_no (required), symbols, device_id, two_factor_type."
+        "order id. Options: device_id, two_factor_type."
     ),
 )

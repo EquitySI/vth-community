@@ -31,11 +31,13 @@ __all__ = [
     "OPEN_STATUSES",
     "STATUS_MAP",
     "ExchangeRule",
+    "SymbolsError",
     "exchange_rule",
     "instrument",
     "map_status",
     "ms_datetime",
     "number",
+    "parse_account_number",
     "parse_order_state",
     "parse_positions",
     "parse_symbols",
@@ -75,6 +77,9 @@ OPEN_STATUSES: Final = frozenset(
 )
 
 _SYMBOL = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
+#: An account number typed by a person: letters, digits and ``-``, with a digit in it. So a sign, a
+#: fraction, ``NaN`` and a word are none.
+_ACCOUNT_NUMBER = re.compile(r"(?=.*[0-9])[A-Za-z0-9][A-Za-z0-9-]{0,31}")
 
 
 @dataclass(frozen=True)
@@ -147,28 +152,43 @@ def price_tick(exchange: str, price: Decimal) -> Decimal:
     return Decimal("100")
 
 
-def parse_symbols(raw: str) -> tuple[tuple[str, str], ...]:
-    """Parse the ``symbols`` option: ``SSI:hose,PVS:hnx,ACB:upcom``.
+class SymbolsError(ValueError):
+    """A malformed ``symbols`` list; ``entry`` is the place of the wrong one, from 1."""
 
-    Raises ``ValueError`` with a value-free message for a malformed entry.
-    """
+    def __init__(self, message: str, entry: int) -> None:
+        super().__init__(message)
+        self.entry = entry
+
+
+def parse_account_number(raw: str) -> str:
+    """The account number in ``raw``; ``ValueError``, which repeats no value, for anything else."""
+    number = raw.strip()
+    if _ACCOUNT_NUMBER.fullmatch(number) is None:
+        raise ValueError("an account number is 1 to 32 letters, digits and '-', with a digit")
+    return number
+
+
+def parse_symbols(raw: str) -> tuple[tuple[str, str], ...]:
+    """Parse a ``symbols`` list: ``SSI:hose,PVS:hnx,ACB:upcom``; ``SymbolsError`` when malformed."""
     if not raw.strip():
         return ()
     found: list[tuple[str, str]] = []
     seen: set[str] = set()
-    for entry in raw.split(","):
+    for place, entry in enumerate(raw.split(","), start=1):
         item = entry.strip()
         if not item:
-            raise ValueError("the symbols option has an empty entry")
+            raise SymbolsError("the symbols option has an empty entry", place)
         symbol, separator, exchange = item.partition(":")
         symbol = symbol.strip().upper()
         exchange = exchange.strip().lower()
         if not separator or not _SYMBOL.match(symbol):
-            raise ValueError(f"symbol entry '{item}' is not SYMBOL:exchange")
+            raise SymbolsError(f"symbol entry '{item}' is not SYMBOL:exchange", place)
         if exchange not in EXCHANGES:
-            raise ValueError(f"exchange of '{symbol}' must be one of {', '.join(EXCHANGES)}")
+            raise SymbolsError(
+                f"exchange of '{symbol}' must be one of {', '.join(EXCHANGES)}", place
+            )
         if symbol in seen:
-            raise ValueError(f"symbol '{symbol}' appears twice")
+            raise SymbolsError(f"symbol '{symbol}' appears twice", place)
         seen.add(symbol)
         found.append((symbol, exchange))
     return tuple(found)

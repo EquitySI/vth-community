@@ -99,7 +99,7 @@ def map_ssi_error(
         if code in {"204", "ORD025"} or "not opened" in lowered or "not exist" in lowered:
             return ConnectorConfigError(
                 f"SSI did not accept the configured account ({code}: {text}). "
-                "Set options.account_no to one of your SSI cash trading accounts.",
+                "Sign in again with the number of one of your SSI cash trading accounts.",
                 field="account_no",
                 details=details,
             )
