@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, date, datetime
+from datetime import timedelta
 from decimal import ROUND_DOWN, Decimal
 from fractions import Fraction
 from math import floor
@@ -43,6 +43,7 @@ _WEIGHT_PLACES = Decimal("1e-18")
 _DEFAULT_LOOKBACK = 5
 _MAX_LOOKBACK = 20
 _MIN_SESSIONS = 3
+_DAY = timedelta(days=1)
 
 
 def _profile(
@@ -51,47 +52,45 @@ def _profile(
     """The weight of each bucket as the plan stores it, its exact share of the volume, and the
     usable-session count of one parent. A weight has 18 places, so a quantity comes from the share.
 
-    Only bars strictly before ``window.start`` are read and only prior UTC dates count as
-    sessions, so the profile is closed and causal (Spec 06 section 5). A session is usable when
-    it has at least one bar in one of the parent's buckets; an empty bucket in a usable session
-    is ``EXEC_NO_PROFILE`` with the bucket indexes.
+    Session ``k`` is the window ``k`` whole days earlier: the bars with
+    ``start - k days < bar time <= end - k days``. Only bars strictly before ``window.start`` are
+    read, so the profile is closed and causal (Spec 06 section 5). A session is usable when it has
+    at least one bar in one of the parent's buckets; an empty bucket in a usable session is
+    ``EXEC_NO_PROFILE`` with the bucket indexes, and so is a window longer than a day.
     """
     window_interval = parent.window.require_interval("vwap")
-    n = int((parent.window.end - parent.window.start) // window_interval)
-    interval = int(window_interval.total_seconds())
     start = parent.window.start
-    start_time = start.timetz()
-    by_date: dict[date, list[Bar]] = {}
+    span = parent.window.end - start
+    if span > _DAY:
+        raise ExecutionNoProfile(
+            f"algorithm 'vwap' has no volume profile for {parent.symbol}: the window {span} is "
+            "longer than 24 hours; use --fallback twap or a shorter window.",
+            details={"symbol": parent.symbol, "sessions": 0, "empty_buckets": []},
+        )
+    n = int(span // window_interval)
+    interval = int(window_interval.total_seconds())
+    by_day: dict[int, list[tuple[int, Decimal]]] = {}
     for bar_at, _close, volume in history:
-        if bar_at >= start or bar_at.date() >= start.date():
+        if bar_at >= start:
             continue
-        by_date.setdefault(bar_at.date(), []).append((bar_at, _close, volume))
-    dates = sorted(by_date, reverse=True)
+        days_back, before = divmod(start - bar_at, _DAY)
+        seconds = int((_DAY - before).total_seconds())  # after the start of its session
+        if 0 < seconds <= n * interval:
+            by_day.setdefault(days_back + 1, []).append(((seconds - 1) // interval, volume))
     sessions: list[list[Decimal]] = []
     traded = [Fraction(0)] * n
     empty: set[int] = set()
-    for session_date in dates:
-        bucket_start = datetime.combine(session_date, start_time)
-        if bucket_start.tzinfo is None:  # pragma: no cover - timetz() keeps UTC for a Window
-            bucket_start = bucket_start.replace(tzinfo=UTC)
+    for day in sorted(by_day)[:lookback_days]:
         volumes = [Decimal("0")] * n
         seen = [False] * n
-        for bar_at, _close, volume in by_date[session_date]:
-            seconds = int((bar_at - bucket_start).total_seconds())
-            if seconds <= 0 or seconds > n * interval:
-                continue
-            index = (seconds - 1) // interval
+        for index, volume in by_day[day]:
             volumes[index] += volume
             traded[index] += Fraction(volume)
             seen[index] = True
-        if not any(seen):
-            continue
         for index, present in enumerate(seen):
             if not present or volumes[index] <= 0:
                 empty.add(index)
         sessions.append(volumes)
-        if len(sessions) >= lookback_days:
-            break
     if len(sessions) < _MIN_SESSIONS:
         raise ExecutionNoProfile(
             f"algorithm 'vwap' needs at least {_MIN_SESSIONS} prior sessions for "

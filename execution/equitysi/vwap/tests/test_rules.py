@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import functools
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from fractions import Fraction
 from typing import Any
@@ -17,12 +18,18 @@ import pytest
 import released
 from harness import DAY, STEPS, Order, constraints_of, parent_of, plan_of, run_of, snapshots_of
 from vector_trading.services.execution import (
+    Bar,
+    Constraints,
     Decision,
     ExecutionError,
+    ExecutionNoProfile,
     ExecutionParam,
+    ParentOrder,
     Refuse,
     Send,
+    Side,
     Slice,
+    Window,
     floor_to_step,
     run_algo,
 )
@@ -206,6 +213,187 @@ def test_alg_r10_a_planted_fault_is_noticed(monkeypatch: pytest.MonkeyPatch) -> 
     assert len(broken_r10(ALGO)) > 100
 
 
+# ---------------------------------------------------------------------- ALG-R11
+
+#: 23:00 to 01:00 in two slices, with the volumes 10 and 30 on each of the three days before.
+MIDNIGHT = harness.simple(
+    qty="8",
+    slices=2,
+    start="2026-01-05T23:00:00+00:00",
+    span=7_200,
+    interval=3_600,
+    bars=[[at - DAY * day, v] for day in (3, 2, 1) for at, v in ((3_600, "10"), (7_200, "30"))],
+    readings=[[0, "100", None], [3_600, "100", None], [7_199, "100", None]],
+)
+
+
+def windows() -> Iterator[Order]:
+    """1,000 windows that start at any minute of a day and last up to 30 hours. The bars lie on and
+    beside the edges of the sessions, between them, and on the day of the window itself; the plan is
+    asked for at the end of the window, so that it sees them all."""
+    rng = random.Random("ALG-R11")
+    for _ in range(1_000):
+        interval = rng.choice((600, 1_800, 3_600, 7_200, 10_800, 43_200))
+        n = rng.randint(1, min(12, 108_000 // interval))
+        n = DAY // interval if harness.often(rng, 10) else n
+        span = interval * n + rng.choice((0, 0, 0, 1, interval // 2))
+        volumes: dict[int, int] = {}
+        for days in range(1, rng.choice((3, 3, 4, 5, 6, 2)) + 1):
+            for index in range(n):
+                end = interval * (index + 1) - DAY * days
+                volumes[end - rng.choice((0, 0, 1, interval - 1))] = rng.randint(1, 9)
+                volumes[end - rng.randrange(interval)] = rng.randint(1, 9)
+            if harness.often(rng, 8):  # an empty bucket
+                gone = interval * rng.randrange(n) - DAY * days
+                volumes = {at: v for at, v in volumes.items() if not gone < at <= gone + interval}
+            for edge in (-DAY * days, span - DAY * days, span - DAY * days + 1):
+                if harness.often(rng, 40):
+                    volumes[edge] = rng.randint(100, 900)
+        if harness.often(rng, 60):  # the day of the window itself
+            volumes |= dict.fromkeys((0, 1, interval // 2, interval, span), 5_000)
+        minute = rng.choice((0, rng.randrange(1_440), rng.randrange(1_380, 1_440)))
+        yield harness.simple(
+            qty=str(n * rng.randint(20, 90)),
+            slices=1,
+            start=f"2026-01-05T{minute // 60:02}:{minute % 60:02}:00+00:00",
+            span=span,
+            interval=interval,
+            options=rng.choice(({}, {}, {"lookback_days": 3}, {"lookback_days": 20})),
+            bars=[[at, str(volumes[at])] for at in sorted(volumes)],
+            readings=[[span + 1, "100", None]],
+        )
+
+
+def inside_a_day(order: Order) -> bool:
+    start = datetime.fromisoformat(order["start"])
+    return (start + timedelta(seconds=order["span"])).date() == start.date()
+
+
+def broken_r11(algo: Any) -> list[str]:
+    """Each window whose plan does not come from the sessions of ALG-R11."""
+    found = []
+    for order in windows():
+        sessions, shares = exact.shares_of(order)
+        got = plan(order, algo)
+        told = f"ALG-R11: {order['start']}, {order['span']} s in {order['interval']} s"
+        if sessions < 3 or shares is None:
+            if got != "EXEC_NO_PROFILE":
+                found.append(f"{told}: {sessions} sessions, {shares}, and yet {got}")
+            continue
+        expected = exact.quantities_of(order["qty"], order["step"], shares)
+        if min(expected) <= 0:
+            right = got == "EXEC_SLICE_TOO_SMALL"
+        elif not isinstance(got, str):
+            near = [abs(Fraction(i.weight) - share) for i, share in zip(got, shares, strict=True)]
+            right = [i.qty for i in got] == expected and max(near) <= WEIGHT * len(got)
+        else:
+            right = False
+        if not right:
+            found.append(f"{told}: expected {expected}, got {got}")
+    return found
+
+
+def weights_of(module: Any, order: Order) -> Any:
+    """``profile_weights`` of ``module``, or the text and the details of its refusal."""
+    lookback = order["options"].get("lookback_days", 5)
+    try:
+        return module.profile_weights(
+            parent_of(order, "vwap"), snapshots_of(order)[0].history, lookback
+        )
+    except ExecutionNoProfile as error:
+        return str(error), error.details
+
+
+def test_alg_r11_a_window_over_midnight() -> None:
+    own_day = [[1_800, "5000"], [3_600, "5000"]]  # 23:30 and 00:00 of the window's own day
+    for order in (MIDNIGHT, MIDNIGHT | {"bars": [*MIDNIGHT["bars"], *own_day]}):
+        at_the_end = order | {"readings": order["readings"][-1:]}
+        assert [str(i.weight) for i in plan(at_the_end)] == [f"0.{'25':0<18}", f"0.{'75':0<18}"]
+        assert told(run_of(ALGO, order)) == ["2", "6", "plan-complete"]
+    assert plan(MIDNIGHT, RELEASED) == "EXEC_NO_PROFILE"
+    found = broken_r11(ALGO)
+    assert not found, f"{len(found)} windows differ\n" + "\n".join(found[:3])
+    late = [order for order in windows() if not inside_a_day(order)]
+    assert len([order for order in late if not isinstance(plan(order), str)]) > 200
+    same = [order for order in windows() if inside_a_day(order)]
+    assert len(same) > 200
+    for order in same:
+        ours, theirs = weights_of(package, order), weights_of(released, order)
+        assert ours == theirs, f"ALG-R11: {order}: 1.0.0 {theirs}, got {ours}"
+
+
+def test_alg_r11_a_bar_inside_a_second_counts_as_in_1_0_0() -> None:
+    """A window may start inside a second. Its sessions are cut to whole seconds as before."""
+    start = datetime(2026, 1, 5, 9, 0, 0, 500_000, tzinfo=UTC)
+    window = Window(start, start + timedelta(minutes=2), timedelta(minutes=1))
+    parent = ParentOrder("a", "fake:main", "BTCUSDT", Side.BUY, Decimal(9), None, window, "vwap")
+    history = tuple(
+        (start - timedelta(days=day) + timedelta(seconds=at), Decimal(100), Decimal(volume))
+        for day in (3, 2, 1)
+        for at, volume in ((-0.5, 900), (0.5, 900), (59.5, 1), (60.5, 2), (119.5, 5), (121.5, 900))
+    )
+    ours = package.profile_weights(parent, history, 5)
+    assert ours == released.profile_weights(parent, history, 5)
+    assert ours == ((Decimal("0.375"), Decimal("0.625")), 3)
+
+
+@pytest.mark.parametrize(("longer", "planned"), [(-1, True), (0, True), (1, False)])
+def test_alg_r11_a_window_of_24_hours_is_the_longest(longer: int, planned: bool) -> None:
+    bars = [[21_600 * i - DAY * day, "1"] for day in (4, 3, 2, 1) for i in range(1, 5)]
+    order = harness.simple(qty="6", slices=1, span=DAY + longer, interval=21_600, bars=bars)
+    n = 3 if longer < 0 else 4
+    expected = {3: [2, 2, 2], 4: [1, 1, 1, 3]}[n]
+    got = plan(order | {"options": {"lookback_days": 3}})
+    # The bar at the start of the window is not before it, so session 1 of 24 hours has no last bar.
+    if longer == 0:
+        assert got == "EXEC_NO_PROFILE"
+        bars.append([-1, "1"])
+        got = plan(order | {"bars": sorted(bars), "options": {"lookback_days": 3}})
+    assert got == "EXEC_NO_PROFILE" if not planned else [item.qty for item in got] == expected
+    fallback = plan(order | {"options": {"fallback": "twap", "lookback_days": 3}})
+    assert [item.qty for item in fallback] == expected
+
+
+class Fed:
+    """A planted fault of ALG-R11: the plugin reads other bars than it should."""
+
+    def __init__(self, change: Callable[[Bar, datetime], Bar | None]) -> None:
+        self.change = change
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(ALGO, name)
+
+    def plan_with_history(
+        self, parent: ParentOrder, rules: Constraints, history: tuple[Bar, ...]
+    ) -> tuple[Slice, ...]:
+        changed = [self.change(bar, parent.window.start) for bar in history]
+        return ALGO.plan_with_history(parent, rules, tuple(bar for bar in changed if bar))
+
+
+R11_FAULTS: dict[str, Any] = {
+    "a session is a UTC day, not the shifted window": RELEASED,
+    "a bar of the window's own day counts": Fed(
+        lambda bar, start: bar if bar[0] < start else (bar[0] - timedelta(days=1), *bar[1:])
+    ),
+    "the bar at the start of a session counts": Fed(
+        lambda bar, start: (
+            (bar[0] + timedelta(seconds=1), *bar[1:]) if (start - bar[0]).seconds == 0 else bar
+        )
+    ),
+    "the bar at the end of a session does not count": Fed(
+        lambda bar, start: (bar[0] + timedelta(seconds=1), *bar[1:])
+    ),
+    "the last session is not read": Fed(
+        lambda bar, start: bar if bar[0] < start - timedelta(days=1) else None
+    ),
+}
+
+
+@pytest.mark.parametrize("name", R11_FAULTS)
+def test_alg_r11_a_planted_fault_is_noticed(name: str) -> None:
+    assert len(broken_r11(R11_FAULTS[name])) > 10
+
+
 # ---------------------------------------------------------------------- ALG-R4 and ALG-R8
 
 
@@ -218,7 +406,7 @@ def test_alg_r4_fewer_than_three_sessions_plan_nothing_without_the_fallback() ->
     seen = {True: 0, False: 0}
     for _, drawn in harness.cases("ALG-R4", ALGO.name):
         order = usable(drawn)
-        sessions, shares = harness.shares_of(order)
+        sessions, shares = exact.shares_of(order)
         n = order["span"] // order["interval"]
         few, history = sessions < 3, snapshots_of(order)[0].history
         parent = parent_of(order, "vwap")
