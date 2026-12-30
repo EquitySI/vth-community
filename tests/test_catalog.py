@@ -18,12 +18,16 @@ import subprocess
 import sys
 import zlib
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 import yaml
-from vector_trading.services import plugin_profiles, profiles
-from vector_trading.services.settings import load_settings
+from vector_trading._core import TradingCalendar
+from vector_trading.services import data, ohlcv, plugin_profiles, profiles
+from vector_trading.services.settings import Settings, load_settings
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
@@ -723,10 +727,11 @@ def test_a_built_in_profile_never_holds_a_profile_yaml(repo: Repo) -> None:
     assert repo.validate() == 1
 
 
-#: The five profiles that leave the core, and the hash each one keeps (FINAL-5512).
+#: The five profiles that leave the core, and the hash each one keeps (FINAL-5512). The VN30 futures
+#: have a new one since 1.2.0, which opens at 08:45 (FINAL-5532); 1.1.0 had a4455c67f4b5839f.
 MOVED_PROFILES = {
     "binance-perp": "cd4266d0552ab0ed",
-    "vn-futures-vn30": "a4455c67f4b5839f",
+    "vn-futures-vn30": "4e6c73bfd9ba6e8c",
     "vn-stock-hnx": "f06ab408e29b2a73",
     "vn-stock-hose": "b36cbcfa051f01df",
     "vn-stock-upcom": "123031a78c5ac7db",
@@ -824,8 +829,9 @@ def test_a_moved_profile_installs_and_keeps_its_hash(
     settings = load_settings({"VT_HOME": str(tmp_path / "vt")}).ensure()
     market = name.replace("-", "_")
     text = (ROOT / "profile/equitysi" / name / "src/profile.yaml").read_text(encoding="utf-8")
+    version = "1.2.0" if name == "vn-futures-vn30" else "1.1.0"
     result = plugin_profiles.place_profile(
-        f"equitysi/{name}", "1.1.0", "0" * 40, text, src=True,
+        f"equitysi/{name}", version, "0" * 40, text, src=True,
         source={"id": "community", "url": "https://github.com/EquitySI/vth-community"},
         settings=settings, dry_run=False, notice=lambda _line: None,
     )  # fmt: skip
@@ -834,6 +840,98 @@ def test_a_moved_profile_installs_and_keeps_its_hash(
     assert not held.builtin and held.path == settings.profiles_dir / f"{market}.yaml"
     [row] = [r for r in profiles.list_profiles(settings) if r["id"] == market]
     assert row["profile_hash"] == MOVED_PROFILES[name]
+
+
+# The VN30 futures open at 08:45 (FINAL-5532): the exchange's contract table, item 9.
+
+VN30_FUTURES = ROOT / "profile/equitysi/vn-futures-vn30"
+VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+@pytest.fixture
+def vn30_home(tmp_path: Path) -> Settings:
+    """A home with the entry's profile, as an install writes it."""
+    settings = load_settings({"VT_HOME": str(tmp_path / "vt")}).ensure()
+    setup = yaml.safe_load((VN30_FUTURES / "src/profile.yaml").read_text(encoding="utf-8"))
+    (settings.profiles_dir / "vn_futures_vn30.yaml").write_text(
+        yaml.safe_dump(setup["profile"], sort_keys=False), encoding="utf-8"
+    )
+    return settings
+
+
+def _minutes(settings: Settings, *starts: datetime) -> None:
+    """A 1m bar of VN30F1M for each start, stored as a download of the DNSE plugin stores it: a bar
+    is stamped with its end, and each one has other prices."""
+    n = len(starts)
+    ohlcv.ingest_columns(
+        settings,
+        {
+            "datetime": [(start + timedelta(minutes=1)).astimezone(UTC) for start in starts],
+            "symbol": ["VN30F1M"] * n,
+            "open": [10_000.0 + i for i in range(n)],
+            "high": [10_002.0 + i for i in range(n)],
+            "low": [9_999.0 + i for i in range(n)],
+            "close": [10_001.0 + i for i in range(n)],
+            "volume": [10.0] * n,
+        },
+        source="dnse", market="futures", interval="1m",
+    )  # fmt: skip
+
+
+def _problems(settings: Settings, interval: str) -> list[dict[str, Any]]:
+    """What `vth data validate` with the profile says of the stored bars."""
+    frame, _ = ohlcv.panel_frame(settings, {"instruments": ["VN30F1M"], "interval": interval})
+    return data.panel_problems(frame, profiles.get_profile(settings, "vn_futures_vn30"))
+
+
+def test_the_vn30_futures_session_opens_at_0845_and_closes_as_before(vn30_home: Settings) -> None:
+    """A bar that starts at 08:45 is in the session and one at 08:44 is not. The pause and the close
+    at 14:45 are those of 1.1.0."""
+    clock = ["08:44", "08:45", "08:59", "09:00", "11:29", "11:30", "12:59", "13:00", "14:44", "14:45"]
+    day = datetime(2026, 11, 16, tzinfo=VIETNAM)
+    starts = [day + timedelta(hours=int(c[:2]), minutes=int(c[3:])) for c in clock]
+    _minutes(vn30_home, *starts)
+    outside = [
+        datetime.fromisoformat(p["datetime"]).astimezone(VIETNAM) - timedelta(minutes=1)
+        for p in _problems(vn30_home, "1m")
+        if p["rule"] == "outside_session"
+    ]
+    assert [f"{start:%H:%M}" for start in outside] == ["08:44", "11:30", "12:59", "14:45"]
+
+
+def test_the_vn30_futures_minutes_from_0845_give_the_daily_bars_of_before(
+    vn30_home: Settings,
+) -> None:
+    """Three whole days of minutes from 08:45: no warning, and each daily bar has its first minute at
+    08:45 and ends at 14:45, as with 1.1.0. The third day has no later bar, so it is not over."""
+    days = [datetime(2026, 11, day, tzinfo=VIETNAM) for day in (16, 17, 18)]
+    clock = [*range(8 * 60 + 45, 11 * 60 + 30), *range(13 * 60, 14 * 60 + 45)]
+    _minutes(vn30_home, *(day + timedelta(minutes=m) for day in days for m in clock))
+    assert _problems(vn30_home, "1m") == []
+    assert {p["rule"] for p in _problems(vn30_home, "1d")} <= {"short_history"}  # two bars
+    frame, _ = ohlcv.panel_frame(vn30_home, {"instruments": ["VN30F1M"], "interval": "1d"})
+    n = len(clock)
+    assert frame.select("datetime", "open", "high", "low", "close", "volume").rows() == [
+        (
+            (day + timedelta(hours=14, minutes=45)).astimezone(UTC),
+            10_000.0 + i * n, 10_001.0 + (i + 1) * n, 9_999.0 + i * n, 10_000.0 + (i + 1) * n, 10.0 * n,
+        )
+        for i, day in enumerate(days[:2])
+    ]  # fmt: skip
+    calendar = TradingCalendar(profiles.get_profile(vn30_home, "vn_futures_vn30"))
+    assert calendar.bar_start("2026-11-16T07:45:00Z", "1d") == "2026-11-16T01:45:00Z"  # 08:45
+    assert calendar.daily_bar_end("2026-11-16") == "2026-11-16T07:45:00Z"  # 14:45
+
+
+def test_the_vn30_futures_readme_names_the_hash_and_the_source_of_the_time() -> None:
+    text = (VN30_FUTURES / "README.md").read_text(encoding="utf-8")
+    front, body = text.split("---\n", 2)[1:]
+    version = yaml.safe_load((VN30_FUTURES / "src/profile.yaml").read_text("utf-8"))["version"]
+    assert version == "1.2.0"
+    assert list(yaml.safe_load(front)["changelog"]) == [version, "1.1.0", "1.0.0"]
+    assert f"`{MOVED_PROFILES['vn-futures-vn30']}`" in body
+    assert "https://hnx.vn/vi-vn/huong-dan/chi-tiet-thu-tuc-36-65.html" in body
+    assert "https://hnx.vn/en-gb/chi-tiet-su-kien-60000956-0-hnx.html?_page=1" in body
 
 
 def test_a_profile_entry_with_no_version_that_is_not_a_core_profile_has_no_line(
