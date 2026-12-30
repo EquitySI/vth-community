@@ -20,15 +20,15 @@ def test_the_core_accepts_the_algorithm_and_its_lint_finds_nothing() -> None:
     check_algo(VwapAlgo)
 
 
-def test_the_algorithm_declares_what_the_core_s_did() -> None:
+def test_the_algorithm_declares_what_the_core_s_did_but_for_its_version() -> None:
     algo = VwapAlgo()
-    assert (algo.name, algo.version, algo.contract_revision) == ("vwap", "1.0.0", 1)
+    assert (algo.name, algo.version, algo.contract_revision) == ("vwap", "1.0.1", 1)
     assert dict(algo.options_schema) == {"lookback_days": "int", "fallback": "enum"}
     assert getattr(algo, "needs_touch", False) is False
 
 
 def test_the_manifest_reaches_no_host_and_sends_nothing() -> None:
-    assert PROJECT["project"]["version"] == "1.0.0"
+    assert PROJECT["project"]["version"] == "1.0.1"
     assert PROJECT["project"]["entry-points"] == {
         "vector_trading.execution": {"vwap": "vth.community_equitysi.vwap:VwapAlgo"}
     }
