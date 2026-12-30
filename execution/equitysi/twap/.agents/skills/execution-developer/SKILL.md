@@ -68,9 +68,9 @@ the plugin, with pictures from `assets/` where they belong (no HTML, links only 
 
 ## Prefer built-ins
 
-- `market`, `limit`, `best-bid-ask`, `twap` and `vwap` ship in the core
-  (`vector_trading.services.execution.algos.BUILTIN_ALGOS`), and `iceberg` in
-  `execution/equitysi/iceberg`. If one of them, or a preset of its options, does the job, use it: do
+- `market` and `limit` ship in the core (`vector_trading.services.execution.algos.BUILTIN_ALGOS`).
+  `best-bid-ask`, `twap`, `vwap` and `iceberg` are plugins of this repository, in
+  `execution/equitysi/<name>`. If one of them, or a preset of its options, does the job, use it: do
   not write a new algorithm.
 - Reuse the core's types (`Child`, `Slice`, `Send`, `Wait`, `Finish`, `PriceRule`) and its rounding
   to `constraints.step_size`; do not reimplement them.
