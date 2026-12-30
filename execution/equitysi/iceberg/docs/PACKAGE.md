@@ -3,7 +3,7 @@
 `equitysi.iceberg` is an execution algorithm package for vth's execution seam (Spec 35 section
 12). It ships one algorithm the core does not have, **`iceberg`**: a fixed visible clip at the
 parent's limit price, one clip per window interval, with the remainder on the last clip. The core
-already has `market`, `limit`, `best-bid-ask`, `twap` and `vwap`.
+already has `market` and `limit`; `best-bid-ask`, `twap` and `vwap` are plugins of this repository.
 
 | Algorithm | Slices | Price rule | TIF | Proven |
 |---|---|---|---|---|

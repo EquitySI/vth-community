@@ -6,7 +6,7 @@ An iceberg shows a small visible tip and hides the rest. Core's seam has no venu
 order type, so this algorithm emulates the tip at the execution layer:
 
 1. `clip_qty` is the visible tip. The plan repeats it and puts the arithmetic remainder on the
-   **last** slice, exactly where core's `twap` and `vwap` put theirs.
+   **last** slice, exactly where the plugins `twap` and `vwap` put theirs.
 2. Clips are due on the window's grid: `window.start + i * window.interval`. One clip per
    interval, never faster.
 3. Every child is `LIMIT@parent.limit_price` with `GTC`, so the tip rests. Before the next slice
@@ -29,7 +29,7 @@ the first send (Spec 35 §4 and §7) and the runtime refuses a `Send` that devia
 (`EXEC_PLUGIN`). A POV algorithm here would therefore be one of two dishonest things:
 
 - a schedule sized from a **historical** volume profile, which is VWAP under another name — and
-  core already ships VWAP; or
+  the plugin `vwap` already does that; or
 - a plan it cannot honour, which the runtime stops as a plugin violation.
 
 An iceberg's inputs are all in the parent: the tip size, the price and the interval. The plan is
