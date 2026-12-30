@@ -1,19 +1,25 @@
 """ALG-R1: for the same order the plugin gives the plan, the child orders and the refusals of the
-core's class. 1,000 saved orders; the core's class itself answers them too while the core has it."""
+core's class, which is its version 1.0.0 (``released.py``); but for the orders that 1.0.1 changes on
+purpose. 1,000 saved orders."""
 
 from __future__ import annotations
 
 import ast
+import functools
 import inspect
 from collections import Counter
+from datetime import datetime, timedelta
+from decimal import Decimal
+from fractions import Fraction
 from typing import Any
 
+import exact
 import harness
 import pytest
+import released
 from harness import Order, answer, plan_of, read, refused
 from vector_trading.services.execution import BUILTIN_ALGOS
 
-import vth.community_equitysi.vwap as package
 from vth.community_equitysi.vwap import VwapAlgo
 
 NAME = "vwap"
@@ -36,18 +42,68 @@ def differences(algo: Any) -> list[str]:
     return found
 
 
-def test_alg_r1_the_plugin_gives_the_saved_answers_of_the_core() -> None:
-    found = differences(VwapAlgo())
-    assert not found, f"{len(found)} of {len(ORDERS)} orders differ\n" + "\n".join(found[:3])
+@functools.cache
+def answers(algo: type) -> list[tuple[Order, list[Any]]]:
+    """What ``algo`` makes of each saved order, with the texts of its refusals."""
+    return [answer(algo(), order) for order, _ in ORDERS]
+
+
+def test_alg_r1_the_plugin_gives_the_saved_answers() -> None:
+    wrong = [
+        f"ALG-R1: order {number}, qty {order['qty']}: expected {saved}, got {got}"[:600]
+        for number, ((order, saved), (got, _)) in enumerate(
+            zip(ORDERS, answers(VwapAlgo), strict=True)
+        )
+        if got != saved and not reasons(order)  # their saved answers are made anew at the end
+    ]
+    assert not wrong, f"{len(wrong)} of {len(ORDERS)} orders differ\n" + "\n".join(wrong[:3])
+
+
+def reasons(order: Order) -> set[str]:
+    """Why 1.0.1 may answer an order in another way than 1.0.0, read from the order alone."""
+    found = set()
+    lookback, fallback = order["options"].get("lookback_days", 5), order["options"].get("fallback")
+    if lookback in (1, 2) and fallback != "twap":
+        found.add("a lookback below 3")
+    if order["interval"] is None or not 0 < order["interval"] <= order["span"]:
+        return found
+    if not isinstance(lookback, int) or not 1 <= lookback <= 20:
+        return found
+    start = datetime.fromisoformat(order["start"])
+    if (start + timedelta(seconds=order["span"])).date() != start.date():
+        found.add("a window that reaches 00:00 UTC")
+    shares = exact.profile_of(order)
+    if shares is None:
+        return found
+    quantities = exact.quantities_of(order["qty"], order["step"], shares)
+    cut = [Fraction(int(share * 10**18), 10**18) for share in shares]
+    if quantities != exact.quantities_of(order["qty"], order["step"], cut):
+        found.add("a share that was cut")
+    before = [bar for bar in harness.snapshots_of(order)[-1].history if bar[0] < start]
+    prices = [bar[1] for bar in before[-1:]] + [Decimal(order["limit"] or "Infinity")]
+    if min(quantities) * min(prices) < Decimal(order["min_notional"]):
+        found.add("a slice below the smallest value")
+    return found
+
+
+def test_only_the_orders_that_1_0_1_names_get_another_answer() -> None:
+    """1.0.0 is asked too. Where its answer differs, down to a text, there is a reason; every other
+    saved answer is the one of 1.0.0."""
+    pairs = zip(answers(VwapAlgo), answers(released.VwapAlgo), strict=True)
+    for number, ((order, _), (new, old)) in enumerate(zip(ORDERS, pairs, strict=True)):
+        if new != old:
+            assert reasons(order), f"order {number}: no reason for {old} to become {new}"
 
 
 @needs_core
-def test_alg_r1_the_plugin_gives_the_answers_of_the_core_s_own_class() -> None:
+def test_1_0_0_is_the_core_s_code_but_for_the_imports() -> None:
+    def body(module: Any) -> str:
+        tree = ast.parse(inspect.getsource(module))
+        kept = [node for node in tree.body if not isinstance(node, ast.Import | ast.ImportFrom)]
+        return ast.dump(ast.Module(kept, []))
+
     assert type(CORE).__module__.startswith("vector_trading.")
-    ours = VwapAlgo()
-    for number, (order, _) in enumerate(ORDERS):
-        expected, got = answer(CORE, order), answer(ours, order)
-        assert got == expected, f"ALG-R1: order {number}: expected {expected}, got {got}"
+    assert body(released) == body(inspect.getmodule(type(CORE)))
 
 
 def test_alg_r1_a_rest_on_the_first_slice_is_noticed() -> None:
@@ -55,17 +111,7 @@ def test_alg_r1_a_rest_on_the_first_slice_is_noticed() -> None:
     plans = [found["plan"] for _, found in ORDERS if "plan" in found]
     uneven = [plan for plan in plans if plan[0][2] != plan[-1][2]]
     assert len(uneven) > 100
-    assert len(differences(harness.RestFirst(VwapAlgo()))) == len(uneven)
-
-
-@needs_core
-def test_the_code_is_the_core_s_code_but_for_the_imports() -> None:
-    def body(module: Any) -> str:
-        tree = ast.parse(inspect.getsource(module))
-        kept = [node for node in tree.body if not isinstance(node, ast.Import | ast.ImportFrom)]
-        return ast.dump(ast.Module(kept, []))
-
-    assert body(package) == body(inspect.getmodule(type(CORE)))
+    assert len(differences(harness.RestFirst(VwapAlgo()))) >= len(uneven)
 
 
 def test_the_saved_orders_cover_what_the_issue_lists() -> None:

@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from decimal import ROUND_DOWN, Decimal
+from fractions import Fraction
+from math import floor
 from types import MappingProxyType
 from typing import Any
 
@@ -27,12 +29,12 @@ from vector_trading.services.execution import (
     Snapshot,
     Wait,
     check_parent,
-    floor_to_step,
     grid,
+    largest_workable_n,
     parse_options,
     resolve_standard,
+    slice_too_small,
     uniform_weights,
-    vwap_slices,
 )
 
 __all__ = ["VwapAlgo", "profile_weights"]
@@ -43,10 +45,11 @@ _MAX_LOOKBACK = 20
 _MIN_SESSIONS = 3
 
 
-def profile_weights(
+def _profile(
     parent: ParentOrder, history: tuple[Bar, ...], lookback_days: int
-) -> tuple[tuple[Decimal, ...], int]:
-    """The normalized bucket weights and the usable-session count of one parent.
+) -> tuple[tuple[Decimal, ...], tuple[Fraction, ...], int]:
+    """The weight of each bucket as the plan stores it, its exact share of the volume, and the
+    usable-session count of one parent. A weight has 18 places, so a quantity comes from the share.
 
     Only bars strictly before ``window.start`` are read and only prior UTC dates count as
     sessions, so the profile is closed and causal (Spec 06 section 5). A session is usable when
@@ -65,6 +68,7 @@ def profile_weights(
         by_date.setdefault(bar_at.date(), []).append((bar_at, _close, volume))
     dates = sorted(by_date, reverse=True)
     sessions: list[list[Decimal]] = []
+    traded = [Fraction(0)] * n
     empty: set[int] = set()
     for session_date in dates:
         bucket_start = datetime.combine(session_date, start_time)
@@ -78,6 +82,7 @@ def profile_weights(
                 continue
             index = (seconds - 1) // interval
             volumes[index] += volume
+            traded[index] += Fraction(volume)
             seen[index] = True
         if not any(seen):
             continue
@@ -124,7 +129,29 @@ def profile_weights(
         )
     weights = [(mean / total).quantize(_WEIGHT_PLACES, rounding=ROUND_DOWN) for mean in means[:-1]]
     weights.append(Decimal("1") - sum(weights, Decimal("0")))
-    return tuple(weights), len(sessions)
+    exact_total = sum(traded)
+    return tuple(weights), tuple(volume / exact_total for volume in traded), len(sessions)
+
+
+def profile_weights(
+    parent: ParentOrder, history: tuple[Bar, ...], lookback_days: int
+) -> tuple[tuple[Decimal, ...], int]:
+    """The normalized bucket weights and the usable-session count of one parent."""
+    weights, _shares, sessions = _profile(parent, history, lookback_days)
+    return weights, sessions
+
+
+def _share_of(qty: Decimal, share: Fraction, step: Decimal) -> Decimal:
+    """``floor_to_step(qty * share)`` with nothing rounded before the floor."""
+    if step <= 0:
+        raise ValueError(f"step must be > 0, got {step}.")
+    return floor(Fraction(qty) * share / Fraction(step)) * step
+
+
+def _quantities(qty: Decimal, shares: tuple[Fraction, ...], step: Decimal) -> list[Decimal]:
+    """The exact share of each slice on ``step``, and the rest of the order on the last slice."""
+    quantities = [_share_of(qty, share, step) for share in shares[:-1]]
+    return [*quantities, qty - sum(quantities, Decimal("0"))]
 
 
 class VwapAlgo:
@@ -166,20 +193,21 @@ class VwapAlgo:
 
     def _weights(
         self, parent: ParentOrder, history: tuple[Bar, ...]
-    ) -> tuple[tuple[Decimal, ...], str]:
+    ) -> tuple[tuple[Decimal, ...], tuple[Fraction, ...], str]:
+        """The stored weight and the exact share of each slice, and the name of the profile."""
         lookback, fallback = self._options(parent)
-        if fallback == "twap":
-            try:
-                weights, _ = profile_weights(parent, history, lookback)
-            except ExecutionNoProfile:
-                return uniform_weights(parent.window.slices), "uniform"
-            return weights, "volume"
-        weights, _ = profile_weights(parent, history, lookback)
-        return weights, "volume"
+        try:
+            weights, shares, _ = _profile(parent, history, lookback)
+        except ExecutionNoProfile:
+            if fallback != "twap":
+                raise
+            n = parent.window.slices
+            return uniform_weights(n), (Fraction(1, n),) * n, "uniform"
+        return weights, shares, "volume"
 
     def profile(self, parent: ParentOrder, history: tuple[Bar, ...]) -> str:
         """``touch`` is never this algorithm's; a real profile is ``volume``, a fallback uniform."""
-        return self._weights(parent, history)[1]
+        return self._weights(parent, history)[2]
 
     def profile_error_details(self, parent: ParentOrder, snapshot: Snapshot) -> dict[str, Any]:
         """The ``EXEC_NO_PROFILE`` details the runtime reports when ``decide`` refuses."""
@@ -199,27 +227,56 @@ class VwapAlgo:
                 "use --fallback twap or run the executor source.",
                 details={"symbol": parent.symbol, "sessions": 0, "empty_buckets": []},
             )
-        return vwap_slices(
-            parent,
-            constraints,
-            uniform_weights(parent.window.slices),
-            algo=self.name,
-            price_rule=PriceRule.LIMIT if parent.limit_price is not None else PriceRule.MARKET,
-            price=parent.limit_price,
-        )
+        return self._slices(parent, constraints, ())
 
     def _plan_with_history(
         self, parent: ParentOrder, constraints: Constraints, history: History
     ) -> tuple[Slice, ...]:
         """The persisted plan: the volume profile, or the explicit uniform fallback."""
-        weights, _profile = self._weights(parent, history)
-        return vwap_slices(
-            parent,
-            constraints,
-            weights,
+        return self._slices(parent, constraints, history)
+
+    def _slices(
+        self, parent: ParentOrder, constraints: Constraints, history: History
+    ) -> tuple[Slice, ...]:
+        times = grid(parent, self.name)
+        weights, shares, _name = self._weights(parent, history)
+        quantities = _quantities(parent.qty, shares, constraints.step_size)
+        smallest = min(quantities)
+        if smallest <= 0 or smallest < constraints.min_qty:
+            raise self._too_small(parent, constraints, smallest, parent.limit_price)
+        return tuple(
+            Slice(
+                index=index,
+                due_at=due,
+                qty=quantities[index],
+                price_rule=PriceRule.LIMIT if parent.limit_price is not None else PriceRule.MARKET,
+                price=parent.limit_price,
+                weight=weights[index],
+            )
+            for index, due in enumerate(times)
+        )
+
+    def _too_small(
+        self, parent: ParentOrder, constraints: Constraints, qty: Decimal, price: Decimal | None
+    ) -> ExecutionSliceTooSmall:
+        """The refusal of a plan whose smallest slice is ``qty``; ``price`` values a slice."""
+        n = parent.window.slices
+        max_n = largest_workable_n(
+            qty=parent.qty,
+            step=constraints.step_size,
+            min_qty=constraints.min_qty,
+            min_notional=constraints.min_notional,
+            reference_price=price,
+            n=n,
+        )
+        return slice_too_small(
             algo=self.name,
-            price_rule=PriceRule.LIMIT if parent.limit_price is not None else PriceRule.MARKET,
-            price=parent.limit_price,
+            qty=qty,
+            n=n,
+            max_n=max_n,
+            min_qty=constraints.min_qty,
+            min_notional=constraints.min_notional,
+            symbol=parent.symbol,
         )
 
     def decide(self, snapshot: Snapshot, state: ParentState) -> Decision:
@@ -235,18 +292,11 @@ class VwapAlgo:
         if snapshot.at < due:
             return Wait(due)
         try:
-            weights, _profile = self._weights(parent, snapshot.history)
+            weights, shares, _name = self._weights(parent, snapshot.history)
         except ExecutionNoProfile as error:
             return Refuse(error.code, str(error))
         step = snapshot.constraints.step_size
-        if index == n - 1:
-            allocated = sum(
-                (floor_to_step(parent.qty * weight, step) for weight in weights[:-1]),
-                Decimal("0"),
-            )
-            qty = parent.qty - allocated
-        else:
-            qty = floor_to_step(parent.qty * weights[index], step)
+        qty = _quantities(parent.qty, shares, step)[index]
         if qty <= 0 or qty < snapshot.constraints.min_qty:
             refusal = ExecutionSliceTooSmall(
                 f"algorithm 'vwap' plans a slice of {qty} for {parent.symbol}, below min_qty "

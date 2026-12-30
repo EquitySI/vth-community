@@ -1,12 +1,14 @@
 """Random orders, what an algorithm makes of each, and the saved answers of the core (ALG-R1).
 
-This file is the same in the entries ``twap``, ``vwap`` and ``best-bid-ask``. ``saved/orders.json``
-holds 1,000 orders and what the core's own class made of them. It was written once, with the core
-commit that it names:
+The entries ``twap`` and ``best-bid-ask`` have this file too. Here the bars close at the price of
+the order's own market, because ``vwap`` 1.0.1 reads the last close. ``saved/orders.json`` holds
+1,000 orders and what the core's own class made of them. It was written once, with the core commit
+that it names:
 
     python tests/harness.py <algorithm> <core commit>
 
-It is a record of the core's code, so it is never written again to make a failing test pass.
+It is a record of the core's code, so it is never written again to make a failing test pass. Only
+the answers that ``vwap`` 1.0.1 changes on purpose were made anew: ``test_equality.py`` counts them.
 Every order is made up. Quantities and prices are decimal text; times are seconds after the
 window's start.
 """
@@ -366,9 +368,9 @@ def parent_of(order: Order, algo: str) -> ParentOrder:
 def snapshots_of(order: Order) -> list[Snapshot]:
     """The readings of the order; each one sees the bars that ended before it."""
     start, rules = datetime.fromisoformat(order["start"]), constraints_of(order)
+    close = next((Decimal(price) for _, price, _ in order["readings"] if price), Decimal(100))
     bars: list[Bar] = [
-        (start + timedelta(seconds=at), Decimal(100), Decimal(volume))
-        for at, volume in order["bars"]
+        (start + timedelta(seconds=at), close, Decimal(volume)) for at, volume in order["bars"]
     ]
     snapshots = []
     for seconds, reference, quote in order["readings"]:
