@@ -607,6 +607,28 @@ def _has_no_data(_request: httpx.Request) -> httpx.Response:
     return httpx.Response(200, json={"message": "Success", "status": 200, "data": [None]})
 
 
+def test_a_venue_message_never_shows_the_account_number() -> None:
+    """Neither the stored one nor the one that was typed at the sign-in."""
+    venue = Venue()
+    text = {"message": f"ORD025: {NUMBER} is not opened", "status": 400, "data": None}
+
+    async def body() -> None:
+        for fields, typed in ((FIELDS, KEYS), ({}, FIELDS)):
+            venue.answer = lambda _request: None
+            connector = venue.connector(fields)
+            await connector.connect()
+            await connector.auth(dict(typed))
+            await connector.auth(dict(CODE))
+            venue.answer = lambda _request: httpx.Response(200, json=text)
+            with pytest.raises(ConnectorConfigError) as caught:
+                await connector.account()
+            shown = str(caught.value.to_dict())
+            assert NUMBER not in shown
+            assert "***" in shown
+
+    run(body())
+
+
 @pytest.mark.parametrize("answer", [_hangs, _is_no_json, _has_no_data])
 @pytest.mark.parametrize("path", ["cashAcctBal", "stockPosition"])
 def test_one_bad_answer_leaves_the_other_reads(
