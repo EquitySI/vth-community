@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 26,
-  "generated_at": "2026-12-30T00:02:49Z",
+  "revision": 27,
+  "generated_at": "2026-12-30T00:35:27Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -1998,11 +1998,16 @@
       "package": "equitysi.twap",
       "title": "TWAP",
       "tier": "official",
-      "latest": "1.0.0",
+      "latest": "1.0.1",
       "versions": [
         {
           "version": "1.0.0",
           "commit": "50e627a125821367ec9078e658cae1374cc5322b",
+          "yanked": false
+        },
+        {
+          "version": "1.0.1",
+          "commit": "9402374617fafd30c06d76b78acaa00b9c339bf3",
           "yanked": false
         }
       ],
