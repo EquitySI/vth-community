@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import inspect
 import json
 import shutil
 import sys
 import tomllib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from importlib import metadata
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -126,9 +128,24 @@ def _forget() -> dict[str, Any]:
     return {name: sys.modules.pop(name) for name in names}
 
 
+def _only_from(site: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hide each installed package outside ``site`` that registers one of the four source ids: after
+    ``make install`` or ``make install-legacy`` every one of them would be there twice."""
+    find = metadata.MetadataPathFinder.find_distributions
+
+    def found(*args: Any, **kwargs: Any) -> Iterator[metadata.Distribution]:
+        for dist in find(*args, **kwargs):
+            ids = {e.name for e in dist.entry_points if e.group == sources.ENTRY_POINT_GROUP}
+            if ids.isdisjoint(SOURCE_IDS) or Path(str(dist.locate_file(""))) == site:
+                yield dist
+
+    monkeypatch.setattr(metadata.MetadataPathFinder, "find_distributions", staticmethod(found))
+
+
 @pytest.fixture
 def plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[sources._Sources]:
-    """``SOURCES`` as a new process builds it with the four packages installed."""
+    """``SOURCES`` as a new process builds it with the four packages of this checkout installed, and
+    no other copy of them."""
     site = tmp_path / "site"
     site.mkdir()
     for source_id in SOURCE_IDS:
@@ -142,6 +159,7 @@ def plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[sources
 
     before = _forget()
     monkeypatch.syspath_prepend(str(site))
+    _only_from(site, monkeypatch)
     monkeypatch.setattr(plugin_packages, "cached_entry", cached_entry)
     sources.discover_sources(refresh=True)
     listed = sources._Sources(sources._CORE)
@@ -167,11 +185,12 @@ def vendor(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, plugins: sources._So
     return served
 
 
-def test_the_four_packages_serve_the_source_ids(plugins: sources._Sources) -> None:
+def test_the_four_packages_serve_the_source_ids(plugins: sources._Sources, tmp_path: Path) -> None:
     assert sources.source_problems() == ()
     for source_id in SOURCE_IDS:
         module = f"vth.community_equitysi.{source_id}_market_data"
         assert plugins[source_id].__module__ == module
+        assert Path(inspect.getfile(plugins[source_id])).is_relative_to(tmp_path / "site")
         assert type(sources.get_source(source_id)) is plugins[source_id]
         assert not sources.needs_login(source_id)
 
