@@ -85,6 +85,31 @@ def test_alg_r3_each_slice_is_the_floor_of_its_weight_and_the_rest_is_last() -> 
     assert planned > 0
 
 
+def test_alg_r9_each_slice_is_the_floor_of_its_exact_share_and_the_rest_is_last() -> None:
+    order = harness.simple(qty="9", slices=3, bars=profile(3, 5, 5, 5))
+    assert [str(item.qty) for item in plan(order)] == ["3", "3", "3"], "ALG-R9: 9 in 3 slices"
+    planned = 0
+    for _, drawn in harness.cases("ALG-R9", ALGO.name):
+        # From 02:15 on the longest window, 15 hours, ends on the same UTC day.
+        order = usable(drawn) | {"min_qty": "0", "min_notional": "0", "start": harness.STARTS[1]}
+        sessions, shares = shares_of(order)
+        got = plan(order)
+        if sessions < 3 or shares is None:
+            continue
+        step, lots = Decimal(order["step"]), Fraction(order["qty"]) / Fraction(order["step"])
+        whole = [int(lots * share) for share in shares[:-1]]
+        expected = [part * step for part in [*whole, int(lots) - sum(whole)]]
+        if min(expected) <= 0:
+            assert got == "EXEC_SLICE_TOO_SMALL", f"ALG-R9: {order}: {got}"
+            continue
+        planned += 1
+        quantities = [item.qty for item in got]
+        assert quantities == expected, f"ALG-R9: {order}: expected {expected}, got {quantities}"
+        sent = [item.child.qty for item in run_of(ALGO, order) if isinstance(item, Send)]
+        assert sent == expected[: len(sent)], f"ALG-R9: {order}: expected {expected}, {sent=}"
+    assert planned > 500
+
+
 def test_alg_r4_fewer_than_three_sessions_plan_nothing_without_the_fallback() -> None:
     two = harness.simple(qty="10", slices=3, bars=profile(2, 25, 50, 25))
     fallback = two | {"options": {"fallback": "twap"}}
