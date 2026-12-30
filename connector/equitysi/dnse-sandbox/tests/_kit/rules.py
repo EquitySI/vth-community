@@ -1,6 +1,6 @@
 """The rules SPL-R1 to SPL-R8 and RED-R1 on one connector class, each with its allowed and its
-refused case, and the checks of REMB-R1 and DNO-R1 to DNO-R19, which the tests of the DNSE connectors
-call.
+refused case, and the checks of REMB-R1, DNO-R1 to DNO-R19 and DNO-R21, which the tests of the DNSE
+connectors call.
 
 A plugin's ``tests/test_rules.py`` subclasses ``Rules`` once for each connector it has. A property runs
 ``CASES`` drawn cases from a fixed seed; a failure names the case. SPL-R9, the copies, is
@@ -2849,6 +2849,324 @@ async def through_the_service_the_three_orders(
             assert (len(stored), unreadable) == (booked, 0), seconds
             assert sorted(fill["fill_id"] for fill in stored) == wanted, seconds
     assert sum(Decimal(fill["qty"]) for fill in stored) == 400
+
+
+# ---------------------------------------------------------------------- DNO-R21, for DNSE
+
+#: What DNSE may write as the price of a fill of an order at 25,000; ``GONE``: the field is not there.
+_FILL_PRICES: Final = (GONE, GONE, None, None, 0, -100, 24900)
+
+
+def _is_unknown(price: Any) -> bool:
+    """Whether DNSE names no price at all: 0 is a price that it wrote."""
+    return price is GONE or price is None
+
+
+async def _reader(first: Seat, base: ModuleType, unlisted: set[str]) -> Seat:
+    """A new connector of this process. On live DNSE lists every execution, so there the orders in
+    ``unlisted`` take the way of the order detail by hand."""
+    seat = await _next_process(first, fills_page_size="50")
+    call = seat.connector._call
+
+    async def without_executions(method: str, path: str, **how: Any) -> Any:
+        if "/executions/" in path and path.rpartition("/")[2] in unlisted:
+            raise base._NotOnSandbox("not found")
+        return await call(method, path, **how)
+
+    if seat.connector.config.environment is Environment.LIVE:
+        seat.connector._call = without_executions
+    return seat
+
+
+async def an_unknown_price_can_be_settled(
+    desk: Desk, seats: tuple[Seat, ...], base: ModuleType, patch: pytest.MonkeyPatch
+) -> None:
+    """DNO-R21: 1,000 drawn orders at 25,000 over the environments of ``seats``, the source of the fill,
+    its price in the list and in the second read, and the age of the last change. Each is read by new
+    connectors of one process, against a read that asks for all: the same page, or the same error.
+
+    A fill without a price is kept only on the sandbox, from the order detail, 2 minutes after the last
+    change and while neither answer names a price. Its price and its fee stay unknown. When DNSE names a
+    price later, the order is asked for and the page has that price."""
+    rng, seen = random.Random(SEED), set()
+    for seat in seats:
+        seat.answer = SecondRead(seat.mock, listed=True)
+
+    async def read(first: Seat, number: str, asks: bool, case: Any) -> Any:
+        """The next read, which asks for the order or not, and what a read that asks for all gives."""
+        kept, seat = base.settled.KEPT, await _reader(first, base, first.answer.unlisted)
+        a_new_process(base, patch)
+        every = await _read(await _reader(first, base, first.answer.unlisted), None)
+        patch.setattr(base.settled, "KEPT", kept)
+        ended, page = await _read(seat, None)
+        assert _asked_for(seat) == ([number] if asks else []), case
+        assert ended == every[0], case
+        assert ended != "ok" or page == every[1], case
+        return page if ended == "ok" else None
+
+    for number_of_case in range(CASES):
+        first = _one(rng, seats)
+        environment, mock = first.connector.config.environment, first.mock
+        mock._orders.clear(), mock._executions.clear(), mock.late.clear()
+        a_new_process(base, patch)
+        source, in_list, price = (
+            _one(rng, ("order", "order", "execution")), _one(rng, _FILL_PRICES),
+            _one(rng, _FILL_PRICES),
+        )  # fmt: skip
+        age = _one(rng, (0, 60, 119, 119.999999, 120, 120, 120.000001, 3600, 259200))
+        rest, late = _one(rng, (0, 0, 100)), _one(rng, (0, 0, 0, 100))
+        case = (number_of_case, environment.value, source, in_list, price, age, rest, late)
+        number = mock.past_order(
+            mock.clock() - timedelta(seconds=age), 100, quantity=100 + rest,
+            orderStatus="Canceled" if rest else "Filled",
+        )  # fmt: skip
+        row, (report,), mock.late = mock._orders[number], mock._executions[number], {number: late}
+        for fields, name, value in ((row, "averagePrice", in_list), (report, "lastPrice", price)):
+            fields.pop(name) if value is GONE else fields.update({name: value})
+        first.answer.unlisted = {number} if source == "order" else set()
+        first.answer.changes = {number: {"averagePrice": price}}
+
+        named = not _is_unknown(price) and price > 0
+        unknown = source == "order" and _is_unknown(price) and _is_unknown(in_list)
+        fits = named or (unknown and environment is Environment.SANDBOX)
+        kept = fits and age >= 120 and not late
+        for turn in range(3):
+            page = await read(first, number, not (turn and kept), case)
+            for fill in page.fills if page else ():
+                if source == "order":
+                    assert fill.to_dict()["source"] == "order", case
+                    assert fill.price == (24900 if named else None), case
+                    assert (fill.fee is None) is (not named), case
+                else:
+                    assert fill.price == (0 if _is_unknown(price) else price), case
+        seen.add((environment, source, unknown, age >= 120, kept))
+
+        # DNSE names a price later: the line differs, and the page has that price.
+        row["averagePrice"] = report["lastPrice"] = 24800
+        mock.late, first.answer.changes = {}, {}
+        for turn in range(2):
+            page = await read(first, number, not (turn and age >= 120), case)
+            assert [fill.price for fill in page.fills] == [24800], case
+    for seat in seats:
+        environment = seat.connector.config.environment
+        for age_fits in (True, False):
+            kept = age_fits and environment is Environment.SANDBOX
+            assert (environment, "order", True, age_fits, kept) in seen
+
+
+async def _reads_of_one_order(
+    first: Seat,
+    base: ModuleType,
+    patch: pytest.MonkeyPatch,
+    *,
+    in_list: Any = GONE,
+    in_detail: Any = GONE,
+    ago: float = 120,
+    listed: bool = False,
+) -> list[tuple[bool, Any, Any]]:
+    """Three reads by new connectors of one new process: whether each asked for the order, and the price
+    and the fee of its fill. The order is 100 of 100 at 25,000, filled ``ago`` seconds before the first
+    read. With ``listed`` its execution has no price either."""
+    a_new_process(base, patch)
+    first.mock._orders.clear(), first.mock._executions.clear()
+    first.answer = SecondRead(first.mock, listed=True)
+    number = first.mock.past_order(first.mock.clock() - timedelta(seconds=ago), 100)
+    first.mock._orders[number].update(averagePrice=in_list)
+    if in_list is GONE:
+        del first.mock._orders[number]["averagePrice"]
+    for report in first.mock._executions[number]:
+        del report["lastPrice"]
+    first.answer.changes = {number: {"averagePrice": in_detail}}
+    first.answer.unlisted = set() if listed else {number}
+    return [await _one_read(first, base) for _ in range(3)]
+
+
+async def _one_read(first: Seat, base: ModuleType) -> tuple[bool, Any, Any]:
+    """The next read by a new connector: whether it asked for the one order, its price and its fee."""
+    seat = await _reader(first, base, first.answer.unlisted)
+    (fill,) = (await _fits(seat)).fills
+    return bool(_asked_for(seat)), fill.price, fill.fee
+
+
+#: What a read gives that asked for an order without a price, and one that did not.
+_ASKED: Final = (True, None, None)
+_FROM_MEMORY: Final = (False, None, None)
+
+
+async def an_order_without_a_price_by_its_examples(
+    first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
+) -> None:
+    """DNO-R21 by its example: a sandbox order that filled 100 of 100 for 2 minutes, without a price, is
+    asked for once and costs no request at the next read. Its price and its fee stay unknown. One second
+    less: it is asked for again, until the 2 minutes are over. A new process asks for it once."""
+    for price in (GONE, None):
+        said = await _reads_of_one_order(first, base, patch, in_list=price, in_detail=price)
+        assert said == [_ASKED, _FROM_MEMORY, _FROM_MEMORY], price
+        a_new_process(base, patch)
+        assert await _one_read(first, base) == _ASKED
+        assert await _one_read(first, base) == _FROM_MEMORY
+        said = await _reads_of_one_order(
+            first, base, patch, in_list=price, in_detail=price, ago=119
+        )
+        assert said == [_ASKED] * 3, price
+        first.mock.clock.advance(timedelta(seconds=1))
+        assert await _one_read(first, base) == _ASKED
+        assert await _one_read(first, base) == _FROM_MEMORY
+
+
+async def an_order_without_a_price_is_asked_for_on_live(
+    first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
+) -> None:
+    """DNO-R21, refused: the same order on ``LIVE`` is asked for at every read."""
+    assert first.connector.config.environment is Environment.LIVE
+    for ago in (120, 3600):
+        assert await _reads_of_one_order(first, base, patch, ago=ago) == [_ASKED] * 3
+
+
+async def an_execution_without_a_price_is_asked_for(
+    first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
+) -> None:
+    """DNO-R21, refused: a fill of an execution without a price, on the sandbox and on live, also when the
+    other part of the order has one. And no price without an order detail that says so."""
+    said = await _reads_of_one_order(first, base, patch, ago=3600, listed=True)
+    assert said == [(True, 0, 0)] * 3
+    for without in (0, 1):
+        a_new_process(base, patch)
+        first.mock._orders.clear(), first.mock._executions.clear()
+        ended = first.mock.clock() - timedelta(hours=1)
+        number = first.mock.past_order(ended, 60, 40)
+        del first.mock._executions[number][without]["lastPrice"]
+        for _ in range(3):
+            seat = await _reader(first, base, set())
+            assert len((await _fits(seat)).fills) == 2
+            assert _asked_for(seat) == [number], without
+
+    row = {**first.mock.order(number), "averagePrice": None}
+    fills = (base.wire.order_fill(row, row, "of the order"),)
+    assert fills[0].price is None
+    for detail, environment, settled in (
+        (row, Environment.SANDBOX, True),
+        (None, Environment.SANDBOX, False),
+        (row, Environment.LIVE, False),
+        (None, Environment.LIVE, False),
+    ):
+        said = base.settled.is_settled(row, detail, fills, first.mock.clock(), environment)
+        assert said is settled, (detail is None, environment)
+
+
+async def a_price_of_0_in_the_detail_is_asked_for(
+    first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
+) -> None:
+    """DNO-R21, refused: the order detail names a price of 0. The price of the fill is unknown, as before,
+    and the order is asked for at every read, whatever the list has."""
+    for in_list in (GONE, None, 0, 24900):
+        for zero in (0, "0", "0.00"):
+            said = await _reads_of_one_order(
+                first, base, patch, in_list=in_list, in_detail=zero, ago=3600
+            )
+            assert said == [_ASKED] * 3, (in_list, zero)
+
+
+async def a_price_that_only_the_list_names_is_asked_for(
+    first: Seat, base: ModuleType, patch: pytest.MonkeyPatch
+) -> None:
+    """DNO-R21, refused: the list names a price and the order detail none, so the price is not unknown.
+    The order is asked for at every read, until the detail has the price."""
+    for in_list in (24900, "24900", 0):
+        for in_detail in (GONE, None):
+            said = await _reads_of_one_order(
+                first, base, patch, in_list=in_list, in_detail=in_detail, ago=3600
+            )
+            assert said == [_ASKED] * 3, (in_list, in_detail)
+        first.answer.changes = {}
+        for number in first.mock._orders:
+            first.mock._orders[number]["averagePrice"] = 24900
+        said = [await _one_read(first, base) for _ in range(2)]
+        assert [(asked, price) for asked, price, _ in said] == [(True, 24900), (False, 24900)]
+
+
+async def a_price_that_is_named_later_is_read(
+    first: Seat, base: ModuleType, patch: pytest.MonkeyPatch, *, later: bool
+) -> None:
+    """DNO-R21: an order without a price is in memory, or with ``later`` a new process reads it. DNSE names
+    a price: the order is asked for, the fill has this price and its fee, and the next read costs no
+    request. DNSE names another one, and none: each time the page has what DNSE says now."""
+    said = await _reads_of_one_order(first, base, patch, ago=3600)
+    assert said == [_ASKED, _FROM_MEMORY, _FROM_MEMORY]
+    first.answer.changes, (row,) = {}, first.mock._orders.values()
+    for price in (24900, 24800, None):
+        row.update(averagePrice=price)
+        if later:
+            a_new_process(base, patch)
+        first_one, second = [await _one_read(first, base) for _ in range(2)]
+        assert first_one[:2] == (True, price)
+        assert (first_one[2] is None) is (price is None)
+        assert second == (False, *first_one[1:])
+
+
+#: What DNO-R21 refuses, each as a change of the code that the property must notice.
+FAULTS_OF_AN_UNKNOWN_PRICE: Final = (
+    "kept on live",
+    "kept at a price of 0",
+    "kept while the list alone names a price",
+    "kept without the price of an execution",
+    "kept 1 second before the 2 minutes",
+    "kept while its fills do not add up",
+    "kept when a price is named later",
+    "not kept at all",
+    "the limit price is the price of the fill",
+    "the limit price is kept as the price of the fill",
+    "a fee of 0 is kept",
+)
+
+
+def plant(base: ModuleType, patch: pytest.MonkeyPatch, fault: str) -> None:
+    """From now on the DNSE code has ``fault``, one of ``FAULTS_OF_AN_UNKNOWN_PRICE``."""
+    assert fault in FAULTS_OF_AN_UNKNOWN_PRICE
+    settled, wire = base.settled, base.wire
+    is_settled, keep, order_fill = settled.is_settled, settled.Kept.keep, wire.order_fill
+
+    def without(row: Any, *prices: Any) -> Any:
+        named = row is not None and row.get("averagePrice") in prices
+        return {**row, "averagePrice": None} if named else row
+
+    def settles(row: Any, detail: Any, fills: Any, at: Any, environment: Any) -> bool:
+        if fault == "kept on live":
+            environment = Environment.SANDBOX
+        if fault == "kept at a price of 0":
+            row, detail = without(row, 0), without(detail, 0)
+        if fault == "kept while the list alone names a price":
+            row = without(row, row.get("averagePrice"))
+        if fault == "kept without the price of an execution" and detail is None:
+            fills = [replace(fill, price=fill.price or Decimal(1)) for fill in fills]
+        if fault == "kept 1 second before the 2 minutes" and at is not None:
+            at += timedelta(seconds=1)
+        if fault == "kept while its fills do not add up":
+            row = {**row, "quantity": sum(fill.qty for fill in fills)}
+            row["fillQuantity"] = row["quantity"] = int(row["quantity"])
+        if fault == "not kept at all" and any(fill.price is None for fill in fills):
+            return False
+        return bool(is_settled(row, detail, fills, at, environment))
+
+    def at_the_limit(row: Any, fill: Any) -> Any:
+        if fill is None or fill.price is not None:
+            return fill
+        if fault == "a fee of 0 is kept":
+            return replace(fill, fee=Decimal(0))
+        return replace(fill, price=Decimal(row["price"]), fee=Decimal(0))
+
+    patch.setattr(settled, "is_settled", settles)
+    if fault == "kept when a price is named later":
+        patch.setattr(settled, "_LINE", tuple(n for n in settled._LINE if n != "averagePrice"))
+    if fault == "the limit price is the price of the fill":
+        patch.setattr(wire, "order_fill", lambda row, *a: at_the_limit(row, order_fill(row, *a)))
+    if fault in ("the limit price is kept as the price of the fill", "a fee of 0 is kept"):
+        patch.setattr(
+            settled.Kept, "keep",
+            lambda kept, account, row, fills: keep(
+                kept, account, row, [at_the_limit(row, fill) for fill in fills]
+            ),
+        )  # fmt: skip
 
 
 class Rules(DemoOnly):

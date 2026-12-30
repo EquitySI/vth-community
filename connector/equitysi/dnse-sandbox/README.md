@@ -7,6 +7,13 @@ license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 former_names: [dnse, equitysi-dnse]
 changelog:
+  "2.0.5": |-
+    - A finished order of DNSE's sandbox is read once and not again at every read, also when DNSE gives no price
+      of its fill: 2 minutes after its last change it costs no request in the same vth process. The price and
+      the fee stay unknown. When DNSE names a price later, the order is read again.
+    - The error about the missing list of shares says that a limit order works for any stock with price step
+      100 VND and lot 100.
+    - No new request is sent to DNSE.
   "2.0.4": |-
     A stock order on DNSE's sandbox works again with a vth that ships no market profile. Without market data
     the price step is 100 VND and the lot 100 shares, as before. No request changes.
@@ -108,7 +115,7 @@ order request has the symbol, side, size, price and account number.
 - DNSE keeps no order id of yours. When no answer comes to an order, vth shows it as unknown and does not
   send it again; look for it in DNSE's sandbox.
 - DNSE's sandbox lists today's orders and those of earlier days too.
-- It gives no price and no fee of a fill, so vth shows them as unknown and reads such fills from DNSE each time. vth
-  keeps the fills that have a price.
+- It gives no price and no fee of a fill, so vth shows them as unknown. vth stores only the fills that have a price:
+  each new vth process reads the others from DNSE once.
 - The trading token ends after 8 hours; then the one-time code is asked again.
 - No real money was ever used with this connector, and it cannot use any.

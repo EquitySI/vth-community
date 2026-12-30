@@ -1,4 +1,4 @@
-"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R20 on this package's
+"""The rules SPL-R1 to SPL-R8, RED-R1, REMB-R1 and DNO-R1 to DNO-R21 on this package's
 connector (`_kit/rules.py`)."""
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from vector_trading.connectors.errors import RateLimited, UnknownOrderState
 from vector_trading.connectors.models import Environment
 
 from _kit.rules import (
+    FAULTS_OF_AN_UNKNOWN_PRICE,
     Rules,
     SecondRead,
     a_caller_that_checks_first_stores_no_refused_order,
@@ -29,13 +30,20 @@ from _kit.rules import (
     a_later_fill_is_booked_once,
     a_live_time_never_stops_a_read,
     a_page_is_complete_up_to_its_cursor,
+    a_price_of_0_in_the_detail_is_asked_for,
+    a_price_that_is_named_later_is_read,
+    a_price_that_only_the_list_names_is_asked_for,
     an_answer_that_is_no_order_does_not_fit,
+    an_execution_without_a_price_is_asked_for,
     an_open_order_gives_what_the_list_names,
     an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
     an_order_is_named_by_number_day_and_send_time,
     an_order_is_waited_for_at_most_two_minutes,
     an_order_leaves_after_its_own_check_only,
+    an_order_without_a_price_by_its_examples,
+    an_order_without_a_price_is_asked_for_on_live,
+    an_unknown_price_can_be_settled,
     each_field_alone_stops_the_read,
     every_refusal_comes_at_the_check,
     now_holds,
@@ -45,6 +53,7 @@ from _kit.rules import (
     only_a_settled_order_is_kept,
     only_the_fills_wait,
     only_the_order_that_was_sent,
+    plant,
     reads_describe_the_same_order,
     submit_uses_only_its_own_check,
     the_check_refuses_what_submit_refuses,
@@ -73,9 +82,10 @@ PROCESSES = pytest.mark.parametrize("later", [False, True], ids=["same process",
 READS = pytest.mark.parametrize("listed", [True, False], ids=["executions", "detail"])
 
 
-_PRICE = "vth keeps a fill, and an order that is settled, only with the price of the fill"
+_PRICE = "vth's own store keeps a fill only with its price"
 _PARTS = "the fills of one order in parts, which are its executions"
 _MICROSECONDS = "times with microseconds"
+_NAMED = "a price in the list or in the detail, which may be there or not"
 #: The tests that need what only the form of DNSE's document has, and what that is. A test with
 #: ``listed=True`` needs the executions. Every other test of the sandbox runs on answers in the shape that
 #: the sandbox sent, where a fill has no price and no fee.
@@ -92,16 +102,15 @@ DOCUMENT: dict[str, str] = {
     "test_dno_r12_through_the_service_old_orders_are_asked_once": _PRICE,
     "test_dno_r14_through_the_service_the_three_orders": _PRICE,
     "test_find_order_has_an_upper_time_limit": _MICROSECONDS,
-    "test_old_orders_cost_no_requests": _PRICE,
-    "test_the_fills_are_those_of_a_full_read": _PRICE,
-    "test_only_a_settled_order_is_kept": _PRICE,
-    "test_dno_r11_an_order_is_kept_by_its_examples": _PRICE,
-    "test_dno_r10_the_name_is_worked_out_at_each_read": _PRICE,
-    "test_dno_r10_two_accounts_never_share_an_order": _PRICE,
-    "test_dno_r10_two_reads_at_the_same_time": _PRICE,
+    "test_only_a_settled_order_is_kept": _MICROSECONDS,
+    "test_dno_r11_an_order_is_kept_by_its_examples": _NAMED,
     "test_the_order_list_is_read_to_its_end": _PARTS,
     "test_an_order_is_waited_for_at_most_two_minutes": _MICROSECONDS,
-    "test_a_later_fill_is_booked_once": _PRICE,
+    "test_dno_r21_an_unknown_price_can_be_settled": _NAMED,
+    "test_dno_r21_the_property_notices_a_planted_fault": _NAMED,
+    "test_dno_r21_a_price_of_0_in_the_detail_is_asked_for": _NAMED,
+    "test_dno_r21_a_price_that_only_the_list_names_is_asked_for": _NAMED,
+    "test_dno_r21_a_price_that_is_named_later_is_read": _NAMED,
 }
 
 
@@ -731,3 +740,81 @@ def test_dno_r20_an_order_without_market_data(
     asyncio.run(
         testing.an_order_without_market_data(DnseSandbox, monkeypatch, tmp_path, shipped=shipped)
     )
+
+
+# --------------------------------------------------------------- DNO-R21
+
+
+def test_dno_r21_an_unknown_price_can_be_settled(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seats = await _signed_in(), await _signed_in(OnLive)
+        await an_unknown_price_can_be_settled(DESKS["dnse"], seats, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+@pytest.mark.parametrize("fault", FAULTS_OF_AN_UNKNOWN_PRICE)
+def test_dno_r21_the_property_notices_a_planted_fault(
+    fault: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def work() -> None:
+        seats = await _signed_in(), await _signed_in(OnLive)
+        plant(base, monkeypatch, fault)
+        with pytest.raises(AssertionError):
+            await an_unknown_price_can_be_settled(DESKS["dnse"], seats, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r21_an_order_without_a_price_by_its_examples(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await an_order_without_a_price_by_its_examples(await _signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r21_an_order_without_a_price_is_asked_for_on_live(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def work() -> None:
+        seat = await _signed_in(OnLive)
+        await an_order_without_a_price_is_asked_for_on_live(seat, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+@SIDES
+def test_dno_r21_an_execution_without_a_price_is_asked_for(
+    cls: type[DnseSandbox], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def work() -> None:
+        await an_execution_without_a_price_is_asked_for(await _signed_in(cls), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r21_a_price_of_0_in_the_detail_is_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        await a_price_of_0_in_the_detail_is_asked_for(await _signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r21_a_price_that_only_the_list_names_is_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def work() -> None:
+        await a_price_that_only_the_list_names_is_asked_for(await _signed_in(), base, monkeypatch)
+
+    asyncio.run(work())
+
+
+@PROCESSES
+def test_dno_r21_a_price_that_is_named_later_is_read(
+    later: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def work() -> None:
+        seat = await _signed_in()
+        await a_price_that_is_named_later_is_read(seat, base, monkeypatch, later=later)
+
+    asyncio.run(work())

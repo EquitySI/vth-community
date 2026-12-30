@@ -17,6 +17,8 @@ DNO-R14 to DNO-R17 and DNO-R19 of FINAL-5531, for DNSE: a page of fills is compl
 lists the executions on live, so DNO-R18, about the order detail, has no case here. Nor has DNO-R20 of
 FINAL-5536: tick and lot without market data are for the sandbox, and on live a stock that DNSE does not
 list is refused.
+DNO-R21 of FINAL-5537, for DNSE: only on the sandbox can an order without a price be settled. The cases here are
+the refused ones of live, where such an order is asked for at every read.
 LIV-R5, the update from 0.1.2, is ``test_functional.py``. A property runs 1,000 drawn cases from a
 fixed seed. Made-up keys and recorded answers only: nothing opens a socket.
 """
@@ -50,12 +52,15 @@ from _kit.rules import (
     a_live_time_never_stops_a_read,
     a_page_is_complete_up_to_its_cursor,
     an_answer_that_is_no_order_does_not_fit,
+    an_execution_without_a_price_is_asked_for,
     an_open_order_gives_what_the_list_names,
     an_order_is_kept_by_its_examples,
     an_order_is_looked_for_5_minutes,
     an_order_is_named_by_number_day_and_send_time,
     an_order_is_waited_for_at_most_two_minutes,
     an_order_leaves_after_its_own_check_only,
+    an_order_without_a_price_is_asked_for_on_live,
+    an_unknown_price_can_be_settled,
     as_it_was_saved,
     each_field_alone_stops_the_read,
     every_refusal_comes_at_the_check,
@@ -1067,3 +1072,34 @@ def test_dno_r14_through_the_service_the_three_orders(
             later=later,
         )
     )
+
+
+# --------------------------------------------------------------- DNO-R21
+
+
+def test_dno_r21_an_unknown_price_can_be_settled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On live alone: whatever the source and the age, an order without a price is asked for."""
+
+    async def work() -> None:
+        seats = (await DNSE.signed_in(),)
+        await an_unknown_price_can_be_settled(DNSE.desk, seats, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r21_an_order_without_a_price_is_asked_for_on_live(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await an_order_without_a_price_is_asked_for_on_live(seat, base, monkeypatch)
+
+    asyncio.run(work())
+
+
+def test_dno_r21_an_execution_without_a_price_is_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work() -> None:
+        seat = await DNSE.signed_in()
+        await an_execution_without_a_price_is_asked_for(seat, base, monkeypatch)
+
+    asyncio.run(work())
