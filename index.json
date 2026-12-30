@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v3",
-  "revision": 29,
-  "generated_at": "2026-12-30T02:55:28Z",
+  "revision": 30,
+  "generated_at": "2026-12-30T23:43:16Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -11,7 +11,7 @@
       "package": "vector-trading-connectors",
       "title": "Venue connectors",
       "tier": "official",
-      "latest": "0.2.5",
+      "latest": "0.3.0",
       "versions": [
         {
           "version": "0.1.0",
@@ -57,6 +57,11 @@
         {
           "version": "0.2.5",
           "commit": "7c60a99211414db24aec4474e201cc6dc8892006",
+          "yanked": false
+        },
+        {
+          "version": "0.3.0",
+          "commit": "f6dbac50b81ee7101fdd8f75ecce136a3f9ee1c2",
           "yanked": false
         }
       ],
