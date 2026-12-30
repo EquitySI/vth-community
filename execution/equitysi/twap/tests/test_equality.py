@@ -59,13 +59,27 @@ def test_alg_r1_a_rest_on_the_first_slice_is_noticed() -> None:
 
 
 @needs_core
-def test_the_code_is_the_core_s_code_but_for_the_imports() -> None:
-    def body(module: Any) -> str:
+def test_the_code_is_the_core_s_code_but_for_the_imports_the_version_and_alg_r14() -> None:
+    """1.0.1 is the core's code and one more check, the one of ALG-R14, that refuses."""
+
+    def body(module: Any) -> ast.Module:
         tree = ast.parse(inspect.getsource(module))
         kept = [node for node in tree.body if not isinstance(node, ast.Import | ast.ImportFrom)]
-        return ast.dump(ast.Module(kept, []))
+        return ast.Module(kept, [])
 
-    assert body(package) == body(inspect.getmodule(type(CORE)))
+    ours, core = body(package), body(inspect.getmodule(type(CORE)))
+    [algo] = [node for node in ours.body if isinstance(node, ast.ClassDef)]
+    [version] = [node for node in ast.walk(algo) if getattr(node, "value", None) == "1.0.1"]
+    version.value = "1.0.0"
+    decide = algo.body[-1]
+    checks = [
+        node for node in decide.body if isinstance(node, ast.If) and "Refuse" in ast.dump(node)
+    ]
+    [check] = checks
+    assert [type(node) for node in check.body] == [ast.Return]
+    assert not check.orelse
+    decide.body.remove(check)
+    assert ast.dump(ours) == ast.dump(core)
 
 
 def test_the_saved_orders_cover_what_the_issue_lists() -> None:
