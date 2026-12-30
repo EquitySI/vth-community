@@ -10,13 +10,13 @@ from __future__ import annotations
 import json
 import socket
 import tomllib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-from vector_trading.errors import DataError
+from vector_trading.errors import ConfigError, DataError
 from vector_trading.extensions.testing import check_source
 from vector_trading.services import downloads, ohlcv
 from vector_trading.services.settings import load_settings
@@ -121,6 +121,43 @@ def test_a_daily_bar_is_dated_at_its_day_in_vietnam() -> None:
         start = datetime(2026, 11, 16, hour, tzinfo=UTC)
         assert bar_end("1d", start) == datetime(2026, 11, 16, 7, 45, tzinfo=UTC)
         assert bar_end("1d", start, "15:00") == datetime(2026, 11, 16, 8, 0, tzinfo=UTC)
+
+
+def test_minute_history_of_stocks_is_clamped_and_other_sizes_are_refused() -> None:
+    """400 days of minutes: a stock starts where the vendor's minutes start, a future is not cut."""
+    source = DnseSource(http())
+    now = datetime.now(UTC)
+    start = now - timedelta(days=400)
+    stock = DownloadRequest("dnse", "hose", ["FPT"], "1m", start, now)
+    chunks = source.plan(stock)
+    depth = timedelta(days=dnse_market_data.STOCK_MINUTE_DEPTH_DAYS)
+    assert depth == timedelta(days=95)
+    assert timedelta(0) <= chunks[0].start - (now - depth) < timedelta(minutes=1)
+    assert stock.extra["clamped_start"] == chunks[0].start.isoformat()
+    futures = DownloadRequest("dnse", "futures", ["VN30F1M"], "1m", start, now)
+    assert source.plan(futures)[0].start == start  # futures keep years of minutes
+    assert "clamped_start" not in futures.extra
+    with pytest.raises(ConfigError, match="does not serve interval '60m'"):
+        source.plan(DownloadRequest("dnse", "hose", ["FPT"], "60m", start, now))
+
+
+def test_400_days_of_futures_minutes_are_asked_in_parts_of_180_days_without_a_gap() -> None:
+    asked: list[tuple[int, int]] = []
+
+    def empty(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/chart-api/v2/ohlcs/derivative"
+        asked.append((int(request.url.params["from"]), int(request.url.params["to"])))
+        return httpx.Response(200, json={"t": None})
+
+    source = DnseSource(Http(httpx.MockTransport(empty), retries=0, sleep=lambda _seconds: None))
+    end = datetime(2026, 11, 20, tzinfo=UTC)
+    start = end - timedelta(days=400)
+    request = DownloadRequest("dnse", "futures", ["VN30F1M"], "1m", start, end)
+    for chunk in source.plan(request):
+        assert source.fetch(chunk, request) == []
+    assert [(to - since) / 86_400 for since, to in asked] == [180, 180, 40]
+    assert [since for since, _ in asked[1:]] == [to for _, to in asked[:-1]]  # no gap
+    assert (asked[0][0], asked[-1][1]) == (int(start.timestamp()), int(end.timestamp()))
 
 
 def test_a_host_outside_the_manifest_is_refused() -> None:
