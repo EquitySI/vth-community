@@ -31,6 +31,12 @@ DEMOS = {
     "connector/equitysi/okx-sandbox": "src/vth/community_equitysi/okx_sandbox/_okx",
 }
 
+#: The chat harnesses whose programs print the same `stream-json`.
+STREAMS = {
+    "harness/equitysi/claude-code": "src/vth/community_equitysi/claude_code/_stream_json",
+    "harness/kimnt93/qwen-code": "src/vth/community_kimnt93/qwen_code/_stream_json",
+}
+
 
 def git(root: Path, *args: str) -> None:
     names = {
@@ -137,6 +143,21 @@ def test_the_demo_connectors_hold_the_shared_code_byte_for_byte() -> None:
     assert {f"{entry}/{folder}" for entry, folder in DEMOS.items()} <= held
     assert {f"{entry}/tests/_kit" for entry in DEMOS} <= held
     assert [line for copy in vendor.copies(ROOT) for line in copy.differences()] == []
+
+
+def test_the_harnesses_of_one_stream_hold_the_shared_reader() -> None:
+    held = {copy.place: copy for copy in vendor.copies(ROOT)}
+    for entry, folder in STREAMS.items():
+        copy = held[f"{entry}/{folder}"]
+        assert copy.source == ROOT / vendor.SHARED / "stream_json"
+        assert copy.differences() == []
+
+
+def test_every_shared_folder_has_a_name_that_python_can_import() -> None:
+    """The copy of ``shared/<name>/`` is the package ``_<name>``: a ``-`` would never be found."""
+    shared = [path.name for path in (ROOT / vendor.SHARED).iterdir() if path.is_dir()]
+    assert "stream_json" in shared
+    assert [name for name in shared if not f"_{name}".isidentifier()] == []
 
 
 # ------------------------------------------------- the exact exceptions of the moved text
