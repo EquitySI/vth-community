@@ -39,9 +39,12 @@ class Recorded(Run):
 
     saved: dict[str, Any] = {}
 
-    def __init__(self, words: list[str], *, environment: dict[str, str], **more: Any) -> None:
+    def __init__(
+        self, words: list[str], *, environment: dict[str, str] | None, **more: Any
+    ) -> None:
         super().__init__(words, environment=environment, **more)
-        set_here = {k: v for k, v in environment.items() if os.environ.get(k) != v}
+        given = environment or {}  # None: the program is asked for its list of models
+        set_here = {k: v for k, v in given.items() if os.environ.get(k) != v}
         self.saved.update(words=words[1:], environment=set_here, output=[])
 
     def lines(self) -> Iterator[bytes]:
