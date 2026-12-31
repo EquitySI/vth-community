@@ -66,7 +66,20 @@ prints, and each way it fails.
 | `output`, `errors`, `exit_code` | what the program printed, one record or text for each line, and its exit code |
 | `home` | the text of the settings file, by its path: `{".my-agent/settings.json": "{\"model\": \"my-2\"}"}` |
 | `words`, `environment`, `folder` | how the program was called |
-| `opened`, `events`, `failure` | the conversation id, the events, and the one error or `null` |
+| `opened`, `events`, `failure` | the ids that `Conversation` told while the turn ran, the events, and the one error or `null` |
+
+When your program lists its models, save its lists too, in `lists` beside `turns`: a list, a list of a person
+with a model of their own in the settings, no list, and what it prints when nobody is signed in.
+
+| Field of a list | Holds |
+|---|---|
+| `models`, `errors`, `exit_code` | what the program printed when it was asked for its models |
+| `home` | files of the home by their path: the settings file, and the file of `models_file` |
+| `harness_home` | the folder below the home that `--harness-home` names |
+| `efforts_of` | the models whose efforts are asked; `null` for a turn that names no model |
+| `words`, `environment` | how the program was asked |
+| `source`, `items`, `efforts` | what vth shows: `live` or `static`, the models with their default, and the efforts |
+| `says` | a piece of the reason that is shown when there is no list |
 
 ## 3. Write `start`
 
@@ -77,8 +90,32 @@ person chose some. Give the words in the order the program wants them. Put the m
 `models_of(settings)` gets the fields that you name in `settings`, from the program's own settings file. Give the
 model that the file names, so that vth shows the right default. Delete it when you read no settings.
 
+Say in `Settings(..., models=("model",))` which of the fields hold the **name of a model**. vth leaves a long value
+out, because it could be a key, but the name of a model may be long, such as
+`accounts/x/models/qwen3-coder-480b-a35b-instruct`. A name that starts like a key is never taken.
+
 When the program needs a variable, name it in `environment` of the class and of
 `[tool.vth.harness]`, and set it in `Start(words, {"NAME": "value"})`.
+
+### When your program lists its models
+
+`models_words` are the words that print the list, and `parse_models(output)` reads it. `models` of the class are
+shown when there is no list.
+
+| Say | When |
+|---|---|
+| `Model(id, efforts=("low", "high"))` | the program says which efforts this model takes |
+| `Model(id, efforts=())` | the program says that it takes none |
+| `Model(id)` | the program does not say it: the model gets the `efforts` of your class |
+| `Model(id, is_default=True)` | the program calls it its default: it counts when neither the settings nor `default_model` name one |
+| `lists_efforts = False` | the list never says which efforts a model takes; vth then starts nothing to ask |
+| `models_limit = 20` | the list takes longer than 10 seconds; at most 60 |
+| `no_models(output, errors)` | the program says why it lists none, such as that nobody is signed in: give the `Failure`, else `None` |
+| `models_file = Settings(...)` | the program keeps the same list in a file, in the folder of `settings` |
+
+vth reads the `models_file` only when the command gives no list. `parse_models` then gets the fields that you
+declared, each in its place, as JSON text, and never the file. In a field, `*` stands for every entry of a list:
+`models.*.id`, `models.*.efforts.*`.
 
 ## 4. Write the reader
 
@@ -91,13 +128,18 @@ When the program needs a variable, name it in `environment` of the class and of
 | `Tool(key, name, input, state, output)` | a tool step: once when it starts, once with its output, under one key |
 | `Agent(key, name, text, state, output)` | a message to another agent; `agent_of(command)` finds one in a shell command |
 | `Notice(message)` | one line for the person, such as that the program tries again |
-| `Conversation(id)` | the id of this conversation; the next turn gets it |
+| `Conversation(id)` | the id of this conversation, at once; the next turn gets it also after a stop or a failure |
 | `Usage(tokens)` | the tokens so far |
 | `Connection(reached)` | whether the program reaches its service |
 | `End(failure)` | end the turn now; vth stops the program |
 
 Yield nothing for a line you do not know, and **never raise**: a program prints new records after an
 update, prints warnings between them, and may be cut off in the middle of one.
+
+**Where the id of the conversation goes.** Yield `Conversation` only when your program can go on with a turn that
+was cut off. When it cannot, yield none and give the id at the end, in `Answer(conversation=id)`: a turn that was
+stopped or failed has no `Answer`, so the chat stays on the conversation it had. Told too early, an id that the
+program does not know is asked for again in every later message, and each of them fails.
 
 `end` gives exactly one `Answer()` or one `Failure`:
 
@@ -112,6 +154,7 @@ A person reads this before they say yes to the install:
 - `programs` in `[tool.vth.harness]`: each program that may be started;
 - `settings`: the one settings file of the program that vth reads for you, and the fields of it. Name
   no field that holds a secret; the check refuses one. Delete the line when you read none;
+- `models_file`, written like `settings`: the file where the program keeps its list of models, and the fields of it;
 - `environment`: each variable that you set for the program;
 - `sends` in `[tool.vth]`: what the **program** sends, and to whom, in one line of 300 characters at most;
 - `hosts` stays empty, because the class contacts nobody.
@@ -121,7 +164,7 @@ The class may ask for nothing that this file does not state.
 ## 6. Check it
 
 `make check` in the entry's folder runs offline and starts no program of yours. It reads the source
-(`SYN-LINT`), plays the saved turns (`CON-HARNESS`), and then proves three rules with turns and damaged
+(`SYN-LINT`), plays the saved turns and lists (`CON-HARNESS`), and then proves three rules with turns and damaged
 output of its own:
 
 | Rule | Says |
