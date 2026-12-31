@@ -1,7 +1,7 @@
 {
-  "schema": "vth.plugin.catalog.v3",
-  "revision": 30,
-  "generated_at": "2026-12-30T23:43:16Z",
+  "schema": "vth.plugin.catalog.v4",
+  "revision": 31,
+  "generated_at": "2026-12-31T12:57:06Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -2056,6 +2056,31 @@
         "vth-community",
         "execution",
         "vwap"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "equitysi.demo-harness",
+      "kind": "harness",
+      "owner": "equitysi",
+      "name": "demo-harness",
+      "package": "equitysi.demo-harness",
+      "title": "Demo harness",
+      "tier": "official",
+      "latest": "0.1.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "67b67586f5a1c4ba939344965999241aea9274d6",
+          "yanked": false
+        }
+      ],
+      "summary": "A demo chat harness: chat in vth with a small script that repeats your message. No account, no network.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "demo"
       ],
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues"
