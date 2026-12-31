@@ -162,8 +162,8 @@ they were released in; `built_in` for a built-in profile) and `yanked`, and the 
 Version 4 is version 3 with the kind `harness`; the lines of the other kinds have the same fields. The
 scripts read both and write version 4, so the first run of the workflow after they came to `main` turns
 a version 3 file into version 4 and changes no line of it. Until then `make check` passes on the version
-3 file: no pull request writes the step. An app that knows no version 4 says that it cannot read the
-catalog, and one that knows it leaves out a line of a kind it does not know. This repository may
+3 file: no pull request writes the step. A vth that is too old for version 4 refuses the catalog and asks
+for a newer vth; one that reads it leaves out a line of a kind it does not know. This repository may
 hold no such line: the checks and the generator refuse it.
 
 **Only the `catalog` workflow writes it.** On every push to `main` it runs
