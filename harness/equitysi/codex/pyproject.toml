@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
+[project]
+name = "equitysi.codex"
+version = "1.0.0"
+description = "A chat harness for vth: chat with Codex through its program codex."
+license = "MIT"
+# The manifest is installed too, so that vth can compare it with the class.
+license-files = ["LICENSE", "pyproject.toml"]
+requires-python = ">=3.11"
+# Empty on purpose: the class only declares and translates.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point. Its name is the harness name, the one a person types in `vth chat send --harness`,
+# and it equals `name` of the class.
+[project.entry-points."vector_trading.harnesses"]
+codex = "vth.community_equitysi.codex:Codex"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). `hosts` stays
+# empty: the class contacts nobody. `sends` says what the PROGRAM sends, and to whom: a person
+# reads it before the yes.
+[tool.vth]
+kind = "harness"
+contract_revision = 1
+hosts = []
+sends = "Your messages, the files you attach, what the agent reads on this PC and its web searches go from the program codex to OpenAI, or to the model provider that you set in its settings. The plugin sends nothing."
+
+# What the class may ask for: the program that is started, and the two files of the program with
+# the fields that are read: its settings, and its own copy of the list of models.
+# `make check` refuses a class that asks for more.
+[tool.vth.harness]
+programs = ["codex"]
+settings = { folder = ".codex", file = "config.toml", fields = ["model"] }
+
+[tool.vth.harness.models_file]
+folder = ".codex"
+file = "models_cache.json"
+fields = [
+  "models.*.slug",
+  "models.*.display_name",
+  "models.*.description",
+  "models.*.visibility",
+  "models.*.context_window",
+  "models.*.supported_reasoning_levels.*.effort",
+]
+
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_equitysi.codex*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
