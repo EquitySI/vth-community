@@ -132,7 +132,8 @@ output of its own:
 
 ## 7. Try it in vth
 
-At the repository root, `--dry-run` shows what a person reads before the yes and installs nothing:
+Type these yourself, in a terminal at the repository root: `vth plugins install` and `remove` take no order from
+a program or an agent. `--dry-run` shows what a person reads before the yes, and installs nothing:
 
 ```sh
 vth plugins install your-login/my-harness --path harness/your-login/my-harness --dry-run

@@ -132,6 +132,8 @@ And in the entry:
 
 - Do not save a real turn as it came: no key, account, name or path of a person.
 - Do not run `tests/turn.py` in a check or in CI.
+- Do not install the plugin into the vth of a person: `vth plugins install` runs only when the person
+  types it. `make build` loads the entry as that command does.
 - Do not change `src/` of a released version without a new version number, and do not make a folder
   named after a version.
 - Do not edit `index.json`: the catalog workflow writes it after the merge.
