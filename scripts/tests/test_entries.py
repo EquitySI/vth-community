@@ -120,7 +120,7 @@ def test_new_entry_has_the_new_identity(repo: Path, kind: str) -> None:
             assert name not in text and name.replace("-", "_") not in text, path
     assert "ROOT ?= ../../..\n" in (folder / "Makefile").read_text()
     assert f"kind: {kind}\n" in (folder / "README.md").read_text()
-    if kind in ("connector", "dataset", "execution"):
+    if kind in entries.PACKAGE_KINDS:
         assert (folder / "src/vth/community_alice_b/my_thing/__init__.py").is_file()
         assert 'name = "alice-b.my-thing"' in (folder / "pyproject.toml").read_text()
     assert (folder / "src").is_dir()
@@ -228,10 +228,11 @@ def test_a_recipe_with_src_is_checked_and_built(
 
 
 def own_listing(folder: Path) -> None:
-    """The placeholders of a new entry replaced, as its author does: the text of ``README.md`` and
-    the example picture."""
-    listing = folder / "README.md"
-    listing.write_text(listing.read_text().replace("vth-template-placeholder", "An example"))
+    """The placeholders of a new entry replaced, as its author does: the text of ``README.md``, the
+    example picture and, in a harness, what its program sends."""
+    for path in (folder / "README.md", folder / "pyproject.toml"):
+        if path.is_file():
+            path.write_text(path.read_text().replace("vth-template-placeholder", "An example"))
     for picture in (folder / "assets").glob("*"):
         picture.write_bytes(picture.read_bytes().replace(b"vth-template-placeholder", b"x" * 24))
 
@@ -430,7 +431,7 @@ def released(repo: Path, kind: str, *, yanked: bool = False) -> tuple[entries.En
             "versions": [{**version, "yanked": yanked}]}  # fmt: skip
     if kind in entries.PACKAGE_KINDS:
         line["package"] = "kimnt93.first"
-    catalog = {"schema": "vth.plugin.catalog.v3", "entries": [line]}
+    catalog = {"schema": "vth.plugin.catalog.v4", "entries": [line]}
     (repo / "index.json").write_text(json.dumps(catalog))
     return entry, folder
 

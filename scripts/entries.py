@@ -1,6 +1,6 @@
 """The layout of the repository, shared by every script (Spec 41 sections 1.1, 15.7 and 17).
 
-Every entry is ``<kind>/<owner>/<name>/`` for one of the five kinds (``KINDS``): its listing is
+Every entry is ``<kind>/<owner>/<name>/`` for one of the six kinds (``KINDS``): its listing is
 ``README.md`` (YAML front matter and a markdown description) with its images in ``assets/``, its
 code is in ``src/``, and its version is written once, in its manifest:
 
@@ -8,7 +8,7 @@ code is in ``src/``, and its version is written once, in its manifest:
 * ``profile``: ``src/profile.yaml``; an official entry without one, whose name is a profile the core
   ships, is built in;
 * ``dataset``: ``src/dataset.json`` (a recipe), or a Python source package;
-* ``connector``, ``execution``: a Python package (``pyproject.toml``, ``src/``, ``tests/``).
+* ``connector``, ``execution``, ``harness``: a Python package (``pyproject.toml``, ``src/``, ``tests/``).
 
 A version is a release, one commit on ``main``, and no folder is named after one.
 
@@ -42,10 +42,12 @@ from vector_trading.extensions.release import (
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 
-#: The five kinds, each the top folder of its entries.
+#: The six kinds, each the top folder of its entries.
 KINDS: Final = PLUGIN_KINDS
 #: The kinds whose versions may be Python packages (``dataset`` may also be a recipe).
 PACKAGE_KINDS: Final = PACKAGE_PLUGIN_KINDS
+#: The kinds whose versions are always Python packages.
+PACKAGE_ONLY_KINDS: Final = tuple(kind for kind in PACKAGE_KINDS if kind != "dataset")
 PROJECT: Final = "pyproject.toml"
 LISTING: Final = "README.md"
 #: The one version of a built-in profile (it has no manifest of its own).
@@ -204,7 +206,7 @@ def is_version(text: str) -> bool:
 
 
 def kind_of(text: str) -> str:
-    """The kind ``text`` names: one of the five, or a former name of one (``plugin`` is a page,
+    """The kind ``text`` names: one of the six, or a former name of one (``plugin`` is a page,
     ``data`` a dataset, ``broker`` a connector)."""
     return plugin_kind(text)
 

@@ -14,14 +14,15 @@ where the placeholder rule does not apply; an entry made from it fails that rule
 placeholder is replaced.
 
 Then the core's logic check (`python -m vector_trading.extensions.logic`, Spec 43 section 5) judges
-an entry of a kind that has rules (a connector, an execution algorithm, a profile): it must keep
-every rule of the kind. A broken rule fails the entry and is named; so does a rule that is not
-proved, because the check could not run. A number of a profile that no rule covers is told as "not
-claimed" and fails nothing. Only `--static`, which runs no code, prints "not proved" and leaves the
-exit code to the other checks. Templates are not judged. A rule that a released entry is known to
-break is a mark in `scripts/logic_known.json`, a file only the maintainers change: the entry, its
-version, the rule, the link of the issue and the git tree hash of the entry's `src/`. It counts for
-a broken rule only, never for one that is not proved, and only while that hash is the same.
+an entry of a kind that has rules (a connector, an execution algorithm, a market profile, a chat
+harness): it must keep every rule of the kind. A broken rule fails the entry and is named; so does a
+rule that is not proved, because the check could not run. A number of a profile that no rule covers
+is told as "not claimed" and fails nothing. Only `--static`, which runs no code, prints "not proved"
+and leaves the exit code to the other checks. Templates are not judged. A rule that a released entry
+is known to break is a mark in `scripts/logic_known.json`, a file only the maintainers change: the
+entry, its version, the rule, the link of the issue and the git tree hash of the entry's `src/`. It
+counts for a broken rule only, never for one that is not proved, and only while that hash is the
+same.
 
 A private folder `_<name>` of an entry that is a copy of `shared/<name>` must equal it byte for byte
 (`scripts/vendor.py`); a file that differs, is missing or is extra fails the entry and is named.

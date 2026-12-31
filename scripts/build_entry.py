@@ -3,8 +3,8 @@
     python scripts/build_entry.py --type dataset --entry dataset/<owner>/<name>   # one entry
     python scripts/build_entry.py --all                                          # every entry
 
-A package (a connector, a dataset source, an execution algorithm, the legacy packages included)
-is installed from its source, `pyproject.toml` and what it names, with
+A package (a connector, a dataset source, an execution algorithm, a chat harness, the legacy
+packages included) is installed from its source, `pyproject.toml` and what it names, with
 `pip install --no-deps --target <stage>`, the installer's own command (setuptools alone: no kind
 ships compiled code, Spec 41 section 17.7); then the core's public stage check
 (`vector_trading.services.plugin_stage.check_stage`, the installer's two checks) judges the stage:
@@ -31,6 +31,7 @@ from check_entry import one
 from entries import (
     BUILD_FOLDERS,
     KINDS,
+    PACKAGE_ONLY_KINDS,
     ROOT,
     Entry,
     built_in,
@@ -109,7 +110,7 @@ def build_one(entry: Entry, root: Path, scratch: Path) -> tuple[list[str], list[
     if is_package(entry, root):
         failed = build_package(home(entry, root), scratch)
         return failed, [] if failed else [f"installed and loaded: {version_of(entry, root)}"]
-    if entry.kind in ("connector", "execution"):
+    if entry.kind in PACKAGE_ONLY_KINDS:
         return ["no pyproject.toml."], []
     return build_copy(entry, stage(entry, root, scratch)), []
 

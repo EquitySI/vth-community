@@ -1,0 +1,126 @@
+{
+  "schema": "vt.harness.answers.v1",
+  "harness": "equitysi-demo-harness",
+  "turns": [
+    {
+      "name": "an answer",
+      "turn": {"message": "hello, demo agent"},
+      "output": [
+        {"type": "session", "id": "demo-b76d59de", "model": "demo-1"},
+        {"type": "text", "text": "hello,"},
+        {"type": "text", "text": " demo"},
+        {"type": "text", "text": " agent"},
+        {"type": "usage", "tokens": {"input_tokens": 3, "output_tokens": 3}}
+      ],
+      "errors": [],
+      "exit_code": 0,
+      "words": ["run", "--json", "hello, demo agent"],
+      "environment": {},
+      "folder": null,
+      "opened": ["demo-b76d59de"],
+      "events": [
+        {"event": "delta", "text": "hello,"},
+        {"event": "delta", "text": " demo"},
+        {"event": "delta", "text": " agent"},
+        {"event": "result", "conversation_id": "demo-b76d59de", "response": "hello, demo agent", "usage": {"input_tokens": 3, "output_tokens": 3}, "status": "SUCCESS"}
+      ],
+      "failure": null
+    },
+    {
+      "name": "a conversation that goes on, with another model",
+      "turn": {"message": "and again", "model": "demo-2", "conversation_id": "demo-c0c1a2b3"},
+      "output": [
+        {"type": "session", "id": "demo-c0c1a2b3", "model": "demo-2"},
+        {"type": "text", "text": "and"},
+        {"type": "text", "text": " again"},
+        {"type": "usage", "tokens": {"input_tokens": 2, "output_tokens": 2}}
+      ],
+      "errors": [],
+      "exit_code": 0,
+      "words": ["run", "--json", "--model", "demo-2", "--resume", "demo-c0c1a2b3", "and again"],
+      "environment": {},
+      "folder": null,
+      "opened": ["demo-c0c1a2b3"],
+      "events": [
+        {"event": "delta", "text": "and"},
+        {"event": "delta", "text": " again"},
+        {"event": "result", "conversation_id": "demo-c0c1a2b3", "response": "and again", "usage": {"input_tokens": 2, "output_tokens": 2}, "status": "SUCCESS"}
+      ],
+      "failure": null
+    },
+    {
+      "name": "a thinking step and a tool step",
+      "turn": {"message": "/steps"},
+      "output": [
+        {"type": "session", "id": "demo-5c0688d1", "model": "demo-1"},
+        {"type": "thinking", "text": "I look at the message first."},
+        {"type": "tool", "id": "t1", "name": "count", "input": "/steps"},
+        {"type": "tool", "id": "t1", "name": "count", "output": "6 characters"},
+        {"type": "text", "text": "/steps"},
+        {"type": "usage", "tokens": {"input_tokens": 1, "output_tokens": 1}}
+      ],
+      "errors": [],
+      "exit_code": 0,
+      "words": ["run", "--json", "/steps"],
+      "environment": {},
+      "folder": null,
+      "opened": ["demo-5c0688d1"],
+      "events": [
+        {"event": "reasoning", "key": "r:64b32eb0bf0312fa", "text": "I look at the message first."},
+        {"event": "tool", "key": "t1", "name": "count", "input": "/steps", "state": "running"},
+        {"event": "tool", "key": "t1", "name": "count", "state": "done", "output": "6 characters"},
+        {"event": "delta", "text": "/steps"},
+        {"event": "result", "conversation_id": "demo-5c0688d1", "response": "/steps", "usage": {"input_tokens": 1, "output_tokens": 1}, "status": "SUCCESS"}
+      ],
+      "failure": null
+    },
+    {
+      "name": "a failure that the program names",
+      "turn": {"message": "/fail"},
+      "output": [
+        {"type": "session", "id": "demo-a39fcd53", "model": "demo-1"},
+        {"type": "error", "text": "you asked for a failure"}
+      ],
+      "errors": [],
+      "exit_code": 3,
+      "words": ["run", "--json", "/fail"],
+      "environment": {},
+      "folder": null,
+      "opened": ["demo-a39fcd53"],
+      "events": [],
+      "failure": {"error": "ConfigError", "message": "Harness 'equitysi-demo-harness' exited with code 3: you asked for a failure"}
+    },
+    {
+      "name": "nobody is signed in",
+      "turn": {"message": "/signed-out"},
+      "output": [
+        {"type": "session", "id": "demo-a1d9d890", "model": "demo-1"},
+        {"type": "error", "text": "signed out"}
+      ],
+      "errors": [],
+      "exit_code": 1,
+      "words": ["run", "--json", "/signed-out"],
+      "environment": {},
+      "folder": null,
+      "opened": ["demo-a1d9d890"],
+      "events": [],
+      "failure": {"error": "ConfigError", "message": "demo-agent is not signed in. Run 'demo-agent login'."}
+    },
+    {
+      "name": "a program that was cut off",
+      "turn": {"message": "/cut"},
+      "output": [
+        {"type": "session", "id": "demo-0ec5adc1", "model": "demo-1"},
+        "{\"type\": \"text\", \"te"
+      ],
+      "errors": [],
+      "exit_code": 1,
+      "words": ["run", "--json", "/cut"],
+      "environment": {},
+      "folder": null,
+      "opened": ["demo-0ec5adc1"],
+      "events": [],
+      "failure": {"error": "ConfigError", "message": "Harness 'equitysi-demo-harness' exited with code 1"}
+    }
+  ]
+}

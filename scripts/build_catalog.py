@@ -1,4 +1,4 @@
-"""Write ``index.json`` (``vth.plugin.catalog.v3``) from the entry folders (Spec 41 section 15.7).
+"""Write ``index.json`` (``vth.plugin.catalog.v4``) from the entry folders (Spec 41 section 15.7).
 
     python scripts/build_catalog.py [--ref REF] [--check] [--repo DIR]
     python scripts/build_catalog.py --tags [--repo DIR]
@@ -31,8 +31,12 @@ an install gives; a built-in profile is read at ``REF``.
 It keeps every other version of the existing ``index.json`` as it is (a version is only appended; a
 pull request may flip ``yanked``), recomputes ``latest``, adds one to ``revision`` and sets
 ``generated_at``. The result is parsed by the core's ``parse_catalog``, which reads the manifest of
-every version at its commit, before it is written; nothing is written when nothing but ``revision``
-and ``generated_at`` would change.
+every version at its commit, before it is written, and a line that the core would leave out is
+refused; nothing is written when nothing but ``revision`` and ``generated_at`` would change.
+
+Version 4 is version 3 with the kind ``harness``. The existing file may be of either version: the
+first run on a version 3 file writes version 4, also when nothing was released, and changes no line.
+``--check`` compares the lines only, so it passes on a version 3 file until that run.
 
 ``--check`` writes nothing: it exits 1 when a version released at ``REF`` has no line, or when
 ``index.json`` differs from what the generator writes at ``REF`` (a stale or hand-edited catalog).
@@ -67,6 +71,7 @@ from entries import (
     LISTING,
     MOVED_PROFILES,
     PACKAGE_KINDS,
+    PACKAGE_ONLY_KINDS,
     PROJECT,
     ROOT,
     Failed,
@@ -82,7 +87,12 @@ from entries import (
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
-from vector_trading.extensions.catalog import CATALOG_SCHEMA_V3, parse_catalog, version_key
+from vector_trading.extensions.catalog import (
+    CATALOG_SCHEMA_V3,
+    CATALOG_SCHEMA_V4,
+    parse_catalog,
+    version_key,
+)
 from vector_trading.extensions.contracts import CATALOG_PATH, parse_dataset
 from vector_trading.extensions.manifest import parse_js_manifest, parse_package_manifest
 from vector_trading.extensions.readme import parse_readme
@@ -95,6 +105,9 @@ from vector_trading.extensions.release import (
 
 _SOURCE_ID: Final = "vth-community"
 _IGNORED_KEYS: Final = ("revision", "generated_at")
+#: The versions of ``index.json`` that are read. The generator writes the last one.
+SCHEMAS: Final = (CATALOG_SCHEMA_V3, CATALOG_SCHEMA_V4)
+SCHEMA_NAMES: Final = " or ".join(SCHEMAS)
 
 Key = tuple[str, str, str]
 
@@ -135,7 +148,7 @@ class Found:
 
 
 def entry_folders(paths: Iterable[str]) -> tuple[dict[str, str], list[str]]:
-    """``({entry folder: kind}, stray paths)`` of the five kind folders."""
+    """``({entry folder: kind}, stray paths)`` of the six kind folders."""
     folders: dict[str, str] = {}
     stray: list[str] = []
     for path in paths:
@@ -165,7 +178,7 @@ def find(tree: Tree, folder: str, kind: str) -> Found:
         found.package = package_name(kind, owner, name)
     try:
         ids.check_owner(owner, maintainer=True)
-        if package or kind in ("connector", "execution"):
+        if package or kind in PACKAGE_ONLY_KINDS:
             ids.check_slug(name)
         else:
             ids.check_js_name(name)
@@ -354,8 +367,8 @@ def generate(
 ) -> dict[str, Any]:
     """The catalog of ``tree`` on top of the existing document ``old`` (``revision`` and
     ``generated_at`` are left as ``old`` has them; ``stamp`` sets them)."""
-    if old is not None and old.get("schema") != CATALOG_SCHEMA_V3:
-        raise Failed(f"{CATALOG_PATH} is {old.get('schema')!r}, not {CATALOG_SCHEMA_V3}.")
+    if old is not None and old.get("schema") not in SCHEMAS:
+        raise Failed(f"{CATALOG_PATH} is {old.get('schema')!r}, not {SCHEMA_NAMES}.")
     found, _stray = discover(tree)
     problems = [p for f in found for p in f.problems]
     if problems:
@@ -372,7 +385,7 @@ def generate(
                 built[item.key] = line
     lines = [built.pop(key, line) for key, line in old_lines]
     lines.extend(built[key] for key in sorted(built))
-    document: dict[str, Any] = {"schema": CATALOG_SCHEMA_V3}
+    document: dict[str, Any] = {"schema": CATALOG_SCHEMA_V4}
     for field_name in _IGNORED_KEYS:
         if old is not None and field_name in old:
             document[field_name] = old[field_name]
@@ -401,12 +414,18 @@ def dumps(document: dict[str, Any]) -> str:
 
 def parse(text: str, at: TreeAt) -> None:
     """The core's ``parse_catalog`` over ``text``, with the manifest of every version read at its
-    commit."""
+    commit. ``ConfigError`` also for a line of a kind that this core does not know: in version 4 the
+    core only leaves it out and counts it, so nobody would see that plugin."""
 
     def manifest_at(commit: str, path: str) -> str | None:
         return at(commit).text(path)
 
-    parse_catalog(text, source_id=_SOURCE_ID, revision="x", manifest_at=manifest_at)
+    read = parse_catalog(text, source_id=_SOURCE_ID, revision="x", manifest_at=manifest_at)
+    if read.left_out:
+        lines = "1 line" if read.left_out == 1 else f"{read.left_out} lines"
+        raise ConfigError(
+            f"{CATALOG_PATH} has {lines} of a kind that the core at CORE_REVISION does not know."
+        )
 
 
 def trees(repo: Path) -> TreeAt:

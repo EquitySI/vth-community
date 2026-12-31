@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug> (Spec 41 section 5).
+[project]
+name = "equitysi.demo-harness"
+version = "0.1.0"
+description = "A chat harness for vth: the demo program that repeats your message."
+license = "MIT"
+# The manifest is installed too, so that vth can compare it with the class.
+license-files = ["LICENSE", "pyproject.toml"]
+requires-python = ">=3.11"
+# Empty on purpose: the class only declares and translates.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point. Its name is the harness name, the one a person types in `vth chat send --harness`,
+# and it equals `name` of the class.
+[project.entry-points."vector_trading.harnesses"]
+equitysi-demo-harness = "vth.community_equitysi.demo_harness:DemoAgent"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). `hosts` stays
+# empty: the class contacts nobody. `sends` says what the PROGRAM sends, and to whom: a person
+# reads it before the yes.
+[tool.vth]
+kind = "harness"
+contract_revision = 1
+hosts = []
+sends = "Nothing. demo-agent is a script that repeats your message on this PC and opens no connection."
+
+# What the class may ask for: the program that is started, and the one settings file of the program
+# with the fields that are read. `make check` refuses a class that asks for more.
+[tool.vth.harness]
+programs = ["demo-agent"]
+settings = { folder = ".demo-agent", file = "settings.json", fields = ["model"] }
+
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_equitysi.demo_harness*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"

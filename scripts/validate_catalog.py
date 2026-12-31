@@ -7,11 +7,12 @@ The rules exist once, in the core (``vector_trading.extensions``): the catalog i
 an entry (``scripts/check_entry.py``) refuses a folder named after a version and a released version
 that changed. This script adds what only this repository can show (Spec 41 sections 15 and 17):
 
-* **catalog and git** (``vth.plugin.catalog.v3``): the commit of every version exists, is reachable
-  from ``--main`` (default ``origin/main``, else ``main``) and holds the manifest of that name and
-  version; a built-in profile names the core profile its entry stands for. Every id and version of
-  ``releases.json`` is in it;
-* **entries:** every folder under the five kinds is ``<kind>/<owner>/<name>`` with a manifest that
+* **catalog and git** (``vth.plugin.catalog.v4``, or v3 until the generator ran once more): the
+  commit of every version exists, is reachable from ``--main`` (default ``origin/main``, else
+  ``main``) and holds the manifest of that name and version; a built-in profile names the core
+  profile its entry stands for. No line is of a kind that the core does not know. Every id and
+  version of ``releases.json`` is in it;
+* **entries:** every folder under the six kinds is ``<kind>/<owner>/<name>`` with a manifest that
   states its version (or a built-in profile), no reserved owner (``equitysi`` is the maintainers'),
   no name that repeats its owner; a version that is not listed is higher than every listed one; its
   ``README.md`` listing passes the entry template, no file of an entry still holds the template's
@@ -46,6 +47,8 @@ from typing import Any, Final
 
 import build_releases
 from build_catalog import (
+    SCHEMA_NAMES,
+    SCHEMAS,
     Found,
     TreeAt,
     discover,
@@ -74,7 +77,7 @@ from entries import (
 from vector_trading.errors import ConfigError
 from vector_trading.extensions import entry as entries
 from vector_trading.extensions import ids
-from vector_trading.extensions.catalog import CATALOG_SCHEMA_V3, version_key
+from vector_trading.extensions.catalog import version_key
 from vector_trading.extensions.contracts import CATALOG_PATH, FILE_MAX_BYTES
 from vector_trading.extensions.rules import PLACEHOLDER_MARK
 
@@ -103,8 +106,8 @@ def check_catalog(
         document = json.loads(text)
     except ValueError as exc:
         return [f"{CATALOG_PATH} is not valid JSON ({exc})."], None
-    if not isinstance(document, dict) or document.get("schema") != CATALOG_SCHEMA_V3:
-        return [f"{CATALOG_PATH} must be a {CATALOG_SCHEMA_V3} document."], None
+    if not isinstance(document, dict) or document.get("schema") not in SCHEMAS:
+        return [f"{CATALOG_PATH} must be a {SCHEMA_NAMES} document."], None
     out = _commits(repo, document, main_ref)
     if not out:
         try:
