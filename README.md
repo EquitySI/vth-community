@@ -1,15 +1,15 @@
 # vth-community
 
-The community catalog of vth: market profiles, broker connectors, datasets, execution algorithms
-and pages, one folder per entry, and `index.json`, the one catalog the core reads (Spec 41
-sections 15 and 17). The repository is public; so is the core, `EquitySI/vth`.
+The community catalog of vth: market profiles, broker connectors, datasets, execution algorithms,
+pages and chat harnesses, one folder per entry, and `index.json`, the one catalog the core reads
+(Spec 41 sections 15 and 17). The repository is public; so is the core, `EquitySI/vth`.
 
 ## Layout
 
 ```text
 index.json                     the catalog, written only by the catalog workflow on main
 releases.json                  when each version was released, written by the same workflow
-<kind>/<owner>/<name>/         one entry of one of the five kinds
+<kind>/<owner>/<name>/         one entry of one of the six kinds
   README.md                    its page in vth: YAML front matter, text and pictures
   assets/                      the pictures
   src/                         all its code
@@ -20,6 +20,7 @@ dataset/<owner>/<name>/        a data source, Python only          pyproject.tom
 execution/<owner>/<name>/      an execution algorithm, Python      pyproject.toml src/ tests/
 page/<owner>/<name>/           a page in a frame or a worker       src/vth-plugin.json src/index.html ...
 profile/<owner>/<name>/        a market profile                    src/profile.yaml
+harness/<owner>/<name>/        a chat harness, Python              pyproject.toml src/ tests/
 shared/<venue>/                venue code that several packages hold a copy of
 _template/<kind>/              the template of each kind: `make new` copies it
 mk/entry.mk                    the commands of one entry; each entry's Makefile includes it
@@ -48,6 +49,20 @@ Four sources of `dataset/equitysi/` are the core's data sources as plugins and k
 `binance-market-data` (`binance`), `dnse-market-data` (`dnse`), `yahoo-market-data` (`yahoo`) and
 `tradingview-market-data` (`tradingview`).
 
+### The kinds
+
+The folder, the `TYPE` of the commands and the `kind` of a manifest are one word. vth shows the name
+in the second column:
+
+| `kind` | In vth | What it is |
+|---|---|---|
+| `profile` | Market profile | the lots, ticks, fees, calendar and limits of a market |
+| `connector` | Connector | how vth reads an account at a venue and sends its orders |
+| `dataset` | Dataset | market data: a data source, or a recipe for one of the sources |
+| `execution` | Execution algorithm | how a large order is cut into small ones |
+| `page` | Page | a page of your own in the app |
+| `harness` | Chat harness | the program of a coding agent, which you then chat with in vth |
+
 ### Examples
 
 One example per kind, tied to no person, owned by `equitysi`. Read one before you start:
@@ -59,6 +74,7 @@ One example per kind, tied to no person, owned by `equitysi`. Read one before yo
 | `dataset/equitysi/demo-dataset` | a data source whose bars are computed on the machine |
 | `execution/equitysi/demo-execution` | an algorithm: half of the parent at the start, the rest at the midpoint |
 | `page/equitysi/demo-page` | a page that reads the host's datasets and draws a line |
+| `harness/equitysi/demo-harness` | a chat harness for a small script that repeats your message: no account, no network |
 
 ### The demo connectors and `shared/`
 
@@ -107,7 +123,7 @@ source is its `docs/PACKAGE.md`.
 ## Add an entry
 
 1. Start it from its template, at the repository root:
-   `make new TYPE=<profile|connector|dataset|execution|page> OWNER=<login> SLUG=<name>`. It
+   `make new TYPE=<profile|connector|dataset|execution|page|harness> OWNER=<login> SLUG=<name>`. It
    copies `_template/<kind>/` to `<kind>/<login>/<name>/` and writes your identity in the files
    and the package folder. Each template has a `README.md` (what the kind is and how to
    contribute), guides in `docs/` and an agent skill, `.agents/skills/<kind>-developer/SKILL.md`:
@@ -129,14 +145,26 @@ source is its `docs/PACKAGE.md`.
 A dataset and an execution algorithm are Python only: the core's PY-ONLY rule refuses compiled
 code, and nothing is built for a platform.
 
+A chat harness holds no program: the person installs it and signs in to it, and vth starts it. The
+class in the entry only says with which words the program is started and what its output means, so it
+starts no process, reads no file and opens no connection. Its `hosts` is empty, and its `sends` says
+what the program sends, and to whom.
+
 ## Catalog
 
-`index.json` (schema `vth.plugin.catalog.v3`) has one line per entry: `id`, `kind`, `owner`,
+`index.json` (schema `vth.plugin.catalog.v4`) has one line per entry: `id`, `kind`, `owner`,
 `name`, `package` (a package's distribution name), `title`, `tier` (derived from the owner),
 `runtime` (a page), `latest`, every version with its `commit` (the first 27 also name the `folder`
 they were released in; `built_in` for a built-in profile) and `yanked`, and the listing (`summary`,
 `tags`, `license`, `support_url`, `cover` and `screenshots` with their sha256 and size, `hosts`,
 `permissions`). It also has `revision` (one more at every write) and `generated_at`.
+
+Version 4 is version 3 with the kind `harness`; the lines of the other kinds have the same fields. The
+scripts read both and write version 4, so the first run of the workflow after they came to `main` turns
+a version 3 file into version 4 and changes no line of it. Until then `make check` passes on the version
+3 file: no pull request writes the step. An app that knows no version 4 says that it cannot read the
+catalog, and one that knows it leaves out a line of a kind it does not know. This repository may
+hold no such line: the checks and the generator refuse it.
 
 **Only the `catalog` workflow writes it.** On every push to `main` it runs
 `python scripts/build_catalog.py`, which adds a line for each version a manifest states and the
@@ -223,6 +251,7 @@ prints these lines.
   |---|---|---|
   | `connector` | PKG-CON-R1, PKG-CON-R2 | it runs every behaviour of its contract on the connector, with the package's own contract class and mock venue and without a network, and counts the writes of 1,000 submits. A suite may define only the members in the core's `CONTRACT_HOOKS`, such as `make_connector`; it overrides and skips no behaviour, and an order is sent at most once |
   | `execution` | PKG-EXE-R1 to R3 | the code answers 1,000 drawn orders in a process of its own, and the core judges the answers |
+  | `harness` | PKG-HAR-R1 to R3 | the class answers the saved turns and drawn ones in a process of its own: the same words for the same turn, a reader that never raises and gives one answer or one reason, and nothing asked for that the manifest does not state |
   | `profile` | PKG-PRO-R1 | it compares lot, tick, minimums, fees and leverage with the ranges that its money rules are proved over; no code runs |
 
   A broken rule fails the entry and is named with what broke it; so does a rule that is not proved

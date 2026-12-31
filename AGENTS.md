@@ -7,8 +7,8 @@ you change that entry.
 
 ## Start
 
-- Every entry is `<kind>/<owner>/<name>/`, the kind one of `profile`, `connector`, `dataset`,
-  `execution` and `page`: a `README.md` (the plugin's page in vth: front matter, text and pictures),
+- Every entry is `<kind>/<owner>/<name>/`, the kind one of `profile` (a market profile), `connector`,
+  `dataset`, `execution` (an execution algorithm), `page` and `harness` (a chat harness): a `README.md` (the plugin's page in vth: front matter, text and pictures),
   its code in `src/`, and `tests/`, `docs/` and `assets/`. No folder is named after a version.
 - To build or change one entry, read its skill first:
   `<entry>/.agents/skills/<kind>-developer/SKILL.md` (the template's copy is in
@@ -26,6 +26,11 @@ you change that entry.
     The reference is `page/kimnt93/system-glance` (its `docs/DEVELOPING.md` is for AI
     contributors).
 - A dataset and an execution algorithm are Python only; the core refuses compiled code.
+- A chat harness only declares and translates: how the program of a coding agent is started, and what
+  its output means. It starts no process, reads no file and no environment, opens no connection and
+  handles no key; vth does that. No check starts the program. `tests/turn.py` of an entry runs one
+  real turn with the sign-in of the person and at their cost: never run it without their yes. The one
+  you may run is that of `harness/equitysi/demo-harness`, whose program is a script in its `tests/`.
 - The demo connectors (`connector/equitysi/{binance-demo,okx-sandbox,bybit-sandbox,dnse-sandbox}`) hold
   copies of `shared/`: `_<venue>` below `src/` and `_kit` below `tests/`. Never edit a copy: change
   `shared/<name>/` and run `make vendor`. `make check` compares them byte for byte.
@@ -84,6 +89,8 @@ worker of an owner other than `equitysi`) and `HC-VIEW`.
   once. Its suite defines only the members in `CONTRACT_HOOKS`
   (`vector_trading/connectors/contract.py`), such as `make_connector`, and overrides no behaviour.
 - `PKG-EXE-R1` to `R3`, an execution algorithm: its answers to drawn orders.
+- `PKG-HAR-R1` to `R3`, a chat harness: the same words for the same turn, a reader that never raises and
+  ends with one answer or one reason, and nothing asked for that the manifest does not state.
 - `PKG-PRO-R1`, a profile: its numbers are in the ranges that the money rules are proved over. A
   number that no rule covers yet is shown as `not claimed` and fails nothing.
 
