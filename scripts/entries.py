@@ -8,7 +8,8 @@ code is in ``src/``, and its version is written once, in its manifest:
 * ``profile``: ``src/profile.yaml``; an official entry without one, whose name is a profile the core
   ships, is built in;
 * ``dataset``: ``src/dataset.json`` (a recipe), or a Python source package;
-* ``connector``, ``execution``, ``harness``: a Python package (``pyproject.toml``, ``src/``, ``tests/``).
+* ``connector``, ``execution``, ``harness``: a Python package (``pyproject.toml``, ``src/``,
+  ``tests/``).
 
 A version is a release, one commit on ``main``, and no folder is named after one.
 

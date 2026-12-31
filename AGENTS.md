@@ -8,8 +8,9 @@ you change that entry.
 ## Start
 
 - Every entry is `<kind>/<owner>/<name>/`, the kind one of `profile` (a market profile), `connector`,
-  `dataset`, `execution` (an execution algorithm), `page` and `harness` (a chat harness): a `README.md` (the plugin's page in vth: front matter, text and pictures),
-  its code in `src/`, and `tests/`, `docs/` and `assets/`. No folder is named after a version.
+  `dataset`, `execution` (an execution algorithm), `page` and `harness` (a chat harness): a `README.md`
+  (the plugin's page in vth: front matter, text and pictures), its code in `src/`, and `tests/`, `docs/`
+  and `assets/`. No folder is named after a version.
 - To build or change one entry, read its skill first:
   `<entry>/.agents/skills/<kind>-developer/SKILL.md` (the template's copy is in
   `_template/<kind>/.agents/skills/`), then the entry's `docs/`. They have the contract, the
