@@ -23,7 +23,7 @@ repository's checks pass.
 
 Files: `pyproject.toml` (`[tool.vth] kind = "harness"`, one entry point in
 `vector_trading.harnesses`), `src/vth/community_<owner_>/<name_>/__init__.py`,
-`tests/harness_answers.json` (the saved turns), `tests/test_contract.py` and `tests/turn.py`.
+`tests/harness_answers.json` (the saved turns and lists of models), `tests/test_contract.py` and `tests/turn.py`.
 
 - One subclass of `ChatHarness` with `name` (the name of the entry point: lower-case letters, digits,
   hyphens), `display_name` and `programs`.
@@ -62,18 +62,22 @@ the plugin, with pictures from `assets/` where they belong (no HTML, links only 
    question to the person, the words that go on with a conversation, and what it prints and exits
    with when it fails.
 2. **Record a few turns** in `tests/harness_answers.json`: an answer, a turn that goes on with a
-   conversation, each kind of step, each way it fails. Write the lines from the program's help, or
+   conversation, each kind of step, each way it fails. When the program lists its models, save its
+   lists too, in `lists`. Write the lines from the program's help, or
    ask the person to run `python tests/turn.py --save-as "an answer" "hello"` in the entry's folder.
    That is a real turn: it costs the person's account a turn and sends what the program sends, so
    never run it without their yes. Take every key, account, name and path out of what you save.
 3. **Write `start`**: the words in the order the program wants them, the message through `word_of`.
 4. **Write the reader**: one event for each record you know, nothing for any other line, and never an
-   exception.
+   exception. Yield `Conversation` only when the program can go on with a turn that was cut off; when
+   it cannot, the id goes into `Answer(conversation=...)`, and a stop or a failure changes nothing.
 5. **Play the record** with `check_harness`: `tests/test_contract.py` does it. A turn that differs is
    named with what your class gave and what is saved. Change the class, or the saved turn when the
    saved one was wrong.
 6. **State it in `pyproject.toml`**: the `programs`, the one `settings` file with its fields (no
-   secret), the `environment` variables you set, and in `sends` what the program sends and to whom.
+   secret), the `models_file` when the program keeps its list of models in a file of its own, the
+   `environment` variables you set, and in `sends` what the program sends and to whom. In the class,
+   `Settings(..., models=...)` names the fields that hold the name of a model: only these may be long.
    `hosts` stays empty.
 7. Write a test for each thing you added.
 8. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): `sends`, the
@@ -96,7 +100,7 @@ the plugin, with pictures from `assets/` where they belong (no HTML, links only 
 without your program:
 
 - the core checker, `python -m vector_trading.extensions.check`: entry, manifest, syntax with the
-  lint of a harness (SYN-LINT), the class with its saved turns (CON-HARNESS), hard-coded values,
+  lint of a harness (SYN-LINT), the class with its saved turns and lists (CON-HARNESS), hard-coded values,
   secrets;
 - the core's logic check, `python -m vector_trading.extensions.logic`: PKG-HAR-R1 (pure), PKG-HAR-R2
   (the reader never raises, and a turn has one end) and PKG-HAR-R3 (it asks for nothing that the
