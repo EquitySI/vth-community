@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v4",
-  "revision": 31,
-  "generated_at": "2026-12-31T12:57:06Z",
+  "revision": 32,
+  "generated_at": "2026-12-31T23:52:18Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -2081,6 +2081,239 @@
         "vth-community",
         "harness",
         "demo"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "equitysi.antigravity",
+      "kind": "harness",
+      "owner": "equitysi",
+      "name": "antigravity",
+      "package": "equitysi.antigravity",
+      "title": "Gemini (Antigravity)",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "00f431940705bee0971d88c29de8dd2c83bb6a44",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with Gemini through Antigravity CLI, the coding agent of Google, on your own Google account.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "gemini",
+        "antigravity",
+        "google"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "equitysi.claude-code",
+      "kind": "harness",
+      "owner": "equitysi",
+      "name": "claude-code",
+      "package": "equitysi.claude-code",
+      "title": "Claude Code",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "00f431940705bee0971d88c29de8dd2c83bb6a44",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with Claude Code, the coding agent of Anthropic, on your own Claude account.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "claude",
+        "anthropic"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "equitysi.codex",
+      "kind": "harness",
+      "owner": "equitysi",
+      "name": "codex",
+      "package": "equitysi.codex",
+      "title": "Codex",
+      "tier": "official",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "00f431940705bee0971d88c29de8dd2c83bb6a44",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with Codex, the coding agent of OpenAI, on your own ChatGPT account.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "codex",
+        "openai"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "kimnt93.devin",
+      "kind": "harness",
+      "owner": "kimnt93",
+      "name": "devin",
+      "package": "kimnt93.devin",
+      "title": "Devin",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "a8cb133515efe660abe939e11f2cc3b9d69fbab2",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with Devin, the coding agent of Cognition, on your own Devin account.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "devin",
+        "cognition"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "kimnt93.grok",
+      "kind": "harness",
+      "owner": "kimnt93",
+      "name": "grok",
+      "package": "kimnt93.grok",
+      "title": "Grok Build",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "a8cb133515efe660abe939e11f2cc3b9d69fbab2",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with Grok Build, the coding agent of xAI, on your own Grok account.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "grok",
+        "xai"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "kimnt93.oh-my-pi",
+      "kind": "harness",
+      "owner": "kimnt93",
+      "name": "oh-my-pi",
+      "package": "kimnt93.oh-my-pi",
+      "title": "oh-my-pi",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "a8cb133515efe660abe939e11f2cc3b9d69fbab2",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with oh-my-pi, a coding agent for many model services, on the services you signed in to.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "omp",
+        "oh-my-pi"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "kimnt93.opencode",
+      "kind": "harness",
+      "owner": "kimnt93",
+      "name": "opencode",
+      "package": "kimnt93.opencode",
+      "title": "OpenCode",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "a8cb133515efe660abe939e11f2cc3b9d69fbab2",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with OpenCode, a coding agent for many model services, or for a model on your own PC.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "opencode"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "kimnt93.pi",
+      "kind": "harness",
+      "owner": "kimnt93",
+      "name": "pi",
+      "package": "kimnt93.pi",
+      "title": "pi",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "a8cb133515efe660abe939e11f2cc3b9d69fbab2",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with pi, a small coding agent for many model services, on the services you signed in to.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "pi"
+      ],
+      "license": "MIT",
+      "support_url": "https://github.com/EquitySI/vth-community/issues"
+    },
+    {
+      "id": "kimnt93.qwen-code",
+      "kind": "harness",
+      "owner": "kimnt93",
+      "name": "qwen-code",
+      "package": "kimnt93.qwen-code",
+      "title": "Qwen Code",
+      "tier": "community",
+      "latest": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "commit": "a8cb133515efe660abe939e11f2cc3b9d69fbab2",
+          "yanked": false
+        }
+      ],
+      "summary": "Chat in vth with Qwen Code, the coding agent of the Qwen team, on the model service you set in it.",
+      "tags": [
+        "vth-community",
+        "harness",
+        "qwen",
+        "qwen-code"
       ],
       "license": "MIT",
       "support_url": "https://github.com/EquitySI/vth-community/issues"
