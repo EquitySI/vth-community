@@ -72,7 +72,7 @@ class History:
         """Write ``index.json`` as one run of the generator does: ``revision`` goes up by one."""
         self.revision += 1
         document = {
-            "schema": "vth.plugin.catalog.v3",
+            "schema": "vth.plugin.catalog.v4",
             "revision": self.revision,
             "generated_at": "2026-06-01T00:00:00Z",
             key: list(lines),

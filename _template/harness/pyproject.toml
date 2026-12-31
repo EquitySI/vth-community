@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
+[project]
+name = "your-login.my-harness"
+version = "0.1.0"
+description = "A chat harness for vth: how the program my-agent is called and what its output means."
+license = "MIT"
+# The manifest is installed too, so that vth can compare it with the class.
+license-files = ["LICENSE", "pyproject.toml"]
+requires-python = ">=3.11"
+# Empty on purpose: the class only declares and translates.
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+# One entry point. Its name is the harness name, the one a person types in `vth chat send --harness`,
+# and it equals `name` of the class.
+[project.entry-points."vector_trading.harnesses"]
+your-login-my-harness = "vth.community_your_login.my_harness:MyAgent"
+
+# The manifest `vth plugins install` shows before it installs (Spec 41 section 5). `hosts` stays
+# empty: the class contacts nobody. `sends` says what the PROGRAM sends, and to whom: a person
+# reads it before the yes. Replace it.
+[tool.vth]
+kind = "harness"
+contract_revision = 1
+hosts = []
+sends = "vth-template-placeholder: say what the program sends (your messages, files, what the agent reads) and to whom."
+
+# What the class may ask for: the program that is started, each variable that is set for it
+# (`environment = ["NAME"]`), and the one settings file of the program with the fields that are read.
+# `make check` refuses a class that asks for more. Delete `settings` when you read none.
+[tool.vth.harness]
+programs = ["my-agent"]
+settings = { folder = ".my-agent", file = "settings.json", fields = ["model"] }
+
+# vth/ and vth/community_<owner>/ are implicit namespace packages: no __init__.py in them.
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vth.community_your_login.my_harness*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"

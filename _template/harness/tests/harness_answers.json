@@ -1,0 +1,137 @@
+{
+  "schema": "vt.harness.answers.v1",
+  "harness": "your-login-my-harness",
+  "turns": [
+    {
+      "name": "an answer",
+      "turn": {"message": "Say hello in one word."},
+      "output": [
+        {"type": "session", "id": "s-1"},
+        {"type": "text", "text": "Hel"},
+        {"type": "text", "text": "lo."},
+        {"type": "usage", "tokens": {"input_tokens": 9, "output_tokens": 2}}
+      ],
+      "errors": [],
+      "exit_code": 0,
+      "words": ["run", "--json", "Say hello in one word."],
+      "environment": {},
+      "folder": null,
+      "opened": ["s-1"],
+      "events": [
+        {"event": "delta", "text": "Hel"},
+        {"event": "delta", "text": "lo."},
+        {"event": "result", "conversation_id": "s-1", "response": "Hello.", "usage": {"input_tokens": 9, "output_tokens": 2}, "status": "SUCCESS"}
+      ],
+      "failure": null
+    },
+    {
+      "name": "a conversation that goes on, with another model",
+      "turn": {"message": "And in French?", "model": "my-2", "conversation_id": "s-1"},
+      "output": [
+        {"type": "session", "id": "s-1"},
+        {"type": "text", "text": "Bonjour."},
+        {"type": "usage", "tokens": {"input_tokens": 21, "output_tokens": 3}}
+      ],
+      "errors": [],
+      "exit_code": 0,
+      "words": ["run", "--json", "--model", "my-2", "--resume", "s-1", "And in French?"],
+      "environment": {},
+      "folder": null,
+      "opened": ["s-1"],
+      "events": [
+        {"event": "delta", "text": "Bonjour."},
+        {"event": "result", "conversation_id": "s-1", "response": "Bonjour.", "usage": {"input_tokens": 21, "output_tokens": 3}, "status": "SUCCESS"}
+      ],
+      "failure": null
+    },
+    {
+      "name": "the steps before an answer",
+      "turn": {"message": "How many files are here?"},
+      "output": [
+        {"type": "session", "id": "s-2"},
+        {"type": "thinking", "text": "I count them."},
+        {"type": "tool", "id": "t1", "name": "shell", "input": "ls | wc -l"},
+        {"type": "tool", "id": "t1", "name": "shell", "output": "3"},
+        {"type": "text", "text": "Three."},
+        {"type": "usage", "tokens": {"input_tokens": 30, "output_tokens": 8}}
+      ],
+      "errors": [],
+      "exit_code": 0,
+      "words": ["run", "--json", "How many files are here?"],
+      "environment": {},
+      "folder": null,
+      "opened": ["s-2"],
+      "events": [
+        {"event": "reasoning", "key": "r:cf984aa08d074c5c", "text": "I count them."},
+        {"event": "tool", "key": "t1", "name": "shell", "input": "ls | wc -l", "state": "running"},
+        {"event": "tool", "key": "t1", "name": "shell", "state": "done", "output": "3"},
+        {"event": "delta", "text": "Three."},
+        {"event": "result", "conversation_id": "s-2", "response": "Three.", "usage": {"input_tokens": 30, "output_tokens": 8}, "status": "SUCCESS"}
+      ],
+      "failure": null
+    },
+    {
+      "name": "nobody is signed in",
+      "turn": {"message": "hello"},
+      "output": [
+        {"type": "error", "text": "signed out"}
+      ],
+      "errors": [],
+      "exit_code": 1,
+      "words": ["run", "--json", "hello"],
+      "environment": {},
+      "folder": null,
+      "opened": [],
+      "events": [],
+      "failure": {"error": "ConfigError", "message": "my-agent is not signed in. Run 'my-agent login'."}
+    },
+    {
+      "name": "an error that the program names",
+      "turn": {"message": "hello"},
+      "output": [
+        {"type": "session", "id": "s-3"},
+        {"type": "error", "text": "the plan has no turns left"}
+      ],
+      "errors": [],
+      "exit_code": 2,
+      "words": ["run", "--json", "hello"],
+      "environment": {},
+      "folder": null,
+      "opened": ["s-3"],
+      "events": [],
+      "failure": {"error": "ConfigError", "message": "Harness 'your-login-my-harness' exited with code 2: the plan has no turns left"}
+    },
+    {
+      "name": "an option that the program does not know",
+      "turn": {"message": "hello", "extra_words": ["--quick"]},
+      "output": [],
+      "errors": ["my-agent: no such option: --quick"],
+      "exit_code": 2,
+      "words": ["run", "--json", "--quick", "hello"],
+      "environment": {},
+      "folder": null,
+      "opened": [],
+      "events": [],
+      "failure": {"error": "ConfigError", "message": "Harness 'your-login-my-harness' exited with code 2: my-agent: no such option: --quick"}
+    },
+    {
+      "name": "a program that was cut off",
+      "turn": {"message": "hello"},
+      "output": [
+        {"type": "session", "id": "s-4"},
+        {"type": "text", "text": "Hel"},
+        "{\"type\": \"text\", \"te"
+      ],
+      "errors": [],
+      "exit_code": 1,
+      "words": ["run", "--json", "hello"],
+      "environment": {},
+      "folder": null,
+      "opened": ["s-4"],
+      "events": [
+        {"event": "delta", "text": "Hel"}
+      ],
+      "failure": {"error": "ConfigError", "message": "Harness 'your-login-my-harness' exited with code 1"}
+    }
+  ]
+}

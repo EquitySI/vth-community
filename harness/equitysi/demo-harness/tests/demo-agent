@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""demo-agent: the made-up program of the example `equitysi/demo-harness`. It repeats your message.
+
+    demo-agent run --json [--model demo-1|demo-2] [--resume ID] MESSAGE
+    demo-agent login
+    demo-agent --version
+
+It runs on this PC only: it needs no account, opens no connection and writes no file. The one file
+it reads is ~/.demo-agent/settings.json, when you made one: {"model": "demo-2"}.
+
+It prints one JSON record a line, as the programs of coding agents do. A message that is one of
+these words shows what else a program may print:
+
+    /steps        a thinking step and a tool step before the answer
+    /fail         an error record, and exit code 3
+    /signed-out   the error of a program that nobody is signed in to, and exit code 1
+    /cut          a record that is cut off in the middle, and exit code 1
+"""
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+VERSION = "demo-agent 1.0"
+MODELS = ("demo-1", "demo-2")
+
+
+def show(kind, **fields):
+    print(json.dumps({"type": kind, **fields}), flush=True)
+
+
+def model_of_settings():
+    """The model of the settings file, or the first one."""
+    try:
+        settings = json.loads((Path.home() / ".demo-agent/settings.json").read_text("utf-8"))
+        return settings["model"] if settings["model"] in MODELS else MODELS[0]
+    except (OSError, ValueError, KeyError, TypeError):
+        return MODELS[0]
+
+
+def run(message, model, conversation):
+    """Print one turn and give the exit code. The same turn prints the same lines."""
+    new = "demo-" + hashlib.sha256(message.encode()).hexdigest()[:8]
+    show("session", id=conversation or new, model=model)
+    if message == "/fail":
+        show("error", text="you asked for a failure")
+        return 3
+    if message == "/signed-out":
+        show("error", text="signed out")
+        return 1
+    if message == "/cut":
+        print('{"type": "text", "te', end="", flush=True)
+        return 1
+    if message == "/steps":
+        show("thinking", text="I look at the message first.")
+        show("tool", id="t1", name="count", input=message)
+        show("tool", id="t1", name="count", output=f"{len(message)} characters")
+    words = message.split(" ")
+    for number, word in enumerate(words):
+        show("text", text=word if number == 0 else f" {word}")
+    show("usage", tokens={"input_tokens": len(words), "output_tokens": len(words)})
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="demo-agent", description="Repeats your message.")
+    parser.add_argument("--version", action="version", version=VERSION)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("login", help="there is no account to sign in to")
+    asked = commands.add_parser("run", help="repeat one message")
+    asked.add_argument("--json", action="store_true", required=True)
+    asked.add_argument("--model", choices=MODELS)
+    asked.add_argument("--resume", metavar="ID")
+    asked.add_argument("message")
+    given = parser.parse_args()
+    if given.command == "login":
+        print("demo-agent needs no account.")
+        return 0
+    return run(given.message.lstrip("\n"), given.model or model_of_settings(), given.resume)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

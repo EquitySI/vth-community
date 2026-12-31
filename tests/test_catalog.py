@@ -271,7 +271,7 @@ def test_a_clean_repository_is_valid(repo: Repo) -> None:
 
 def test_the_generator_writes_every_derived_field(repo: Repo) -> None:
     document = repo.catalog()
-    assert document["schema"] == "vth.plugin.catalog.v3" and document["revision"] == 1
+    assert document["schema"] == "vth.plugin.catalog.v4" and document["revision"] == 1
     lines = repo.lines()
     assert set(lines) == {"kimnt93/demo", "kimnt93.feed", "equitysi.tape"}
     page, package = lines["kimnt93/demo"], lines["kimnt93.feed"]
@@ -382,7 +382,7 @@ def test_an_older_catalog_is_refused(
     assert repo.build() == 1 and repo.validate() == 1
     said = capsys.readouterr()
     assert f"{schema!r}, not vth.plugin.catalog.v3" in said.err
-    assert "must be a vth.plugin.catalog.v3 document" in said.out
+    assert "must be a vth.plugin.catalog.v3 or vth.plugin.catalog.v4 document" in said.out
 
 
 def test_an_unchanged_tree_writes_nothing(repo: Repo) -> None:
