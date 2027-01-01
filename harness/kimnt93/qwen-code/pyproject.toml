@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 # The id is <owner>.<slug>: your GitHub login, lower case, and the package's slug (Spec 41 section 5).
 [project]
 name = "kimnt93.qwen-code"
-version = "1.0.0"
+version = "1.1.0"
 description = "A chat harness for vth: chat with Qwen Code through its program qwen."
 license = "MIT"
 # The manifest is installed too, so that vth can compare it with the class.

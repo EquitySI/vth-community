@@ -1,11 +1,9 @@
 """`qwen`: Qwen Code, the program `qwen`, in the chat of vth (Spec 29 section 10).
 
 The class says how the program is called for one message (`start`) and what its output means
-(`Records`, with the text of the answer in `reply.py`). It is pure: it starts no process, opens no
-file and no connection, and reads no environment and no clock. vth finds the program, starts it, stops
-it and keeps the keys.
-
-The thinking and the tools of Qwen Code are not shown yet (EquitySI/vth#1264).
+(`Records`, with the text of the answer in `reply.py` and the thinking and the tools in `steps.py`).
+It is pure: it starts no process, opens no file and no connection, and reads no environment and no
+clock. vth finds the program, starts it, stops it and keeps the keys.
 """
 
 from __future__ import annotations
@@ -30,6 +28,7 @@ from vector_trading.services.chat.harness_contract import (
 
 from ._stream_json import piece_of, records_of, stream_event, whole_text
 from .reply import Reply, is_error
+from .steps import Steps
 
 __all__ = ["QwenCode"]
 
@@ -60,6 +59,7 @@ class Records:
 
     def __init__(self) -> None:
         self._reply = Reply()
+        self._steps = Steps()
         #: The text of the first whole message, for a version that sends no pieces.
         self._whole = ""
         self._usage: Mapping[str, Any] | None = None
@@ -73,6 +73,8 @@ class Records:
             yield from self._record(record)
 
     def _record(self, record: Mapping[str, Any]) -> Iterator[Event]:
+        if record.get("parent_tool_use_id"):
+            return  # a step of another agent: nothing of it is shown
         kind, named = record.get("type"), record.get("session_id")
         if isinstance(named, str) and named and (kind == "result" or not self._opened):
             self._opened = True
@@ -94,6 +96,9 @@ class Records:
             usage = message.get("usage") if isinstance(message, dict) else None
             if isinstance(usage, dict) and not self._usage:
                 self._usage = usage
+            yield from self._steps.of(record)
+        elif kind in ("system", "user"):
+            yield from self._steps.of(record)
         elif kind == "result":
             yield from self._result(record)
 
@@ -108,7 +113,10 @@ class Records:
             if isinstance(error, dict):
                 error = error.get("message") or error
             self._error = str(error or said or self._error or "")
+            # What waits is that error, sent as text: a good `result` after it must not show it.
+            self._reply.retry()
             return
+        self._error = None  # the last `result` decides how the turn ended
         yield from self._reply.done()
         if not self._reply.text:
             yield from self._reply.say(self._whole or str(said or ""))
