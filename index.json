@@ -1,7 +1,7 @@
 {
   "schema": "vth.plugin.catalog.v4",
-  "revision": 32,
-  "generated_at": "2026-12-31T23:52:18Z",
+  "revision": 33,
+  "generated_at": "2027-01-01T17:31:15Z",
   "entries": [
     {
       "id": "equitysi.connectors",
@@ -2300,11 +2300,16 @@
       "package": "kimnt93.qwen-code",
       "title": "Qwen Code",
       "tier": "community",
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": [
         {
           "version": "1.0.0",
           "commit": "a8cb133515efe660abe939e11f2cc3b9d69fbab2",
+          "yanked": false
+        },
+        {
+          "version": "1.1.0",
+          "commit": "9dbffd00d692e729cd08995a862b1b1ba145b028",
           "yanked": false
         }
       ],
