@@ -1,17 +1,23 @@
-"""Qwen Code in vth: the saved turns, which are those of the driver that vth had before this plugin,
-and what the class does with a line, a choice or an error that no saved turn has.
+"""Qwen Code in vth: the saved turns, which are those of the driver that vth had before this plugin
+and one real turn with a tool, and what the class does with a line, a choice or an error that no
+saved turn has.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import random
+import re
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 from vector_trading.extensions.testing import ExtensionCheckError, check_harness
 from vector_trading.services.chat.harness_contract import (
+    Agent,
     Answer,
     Conversation,
     End,
@@ -21,12 +27,17 @@ from vector_trading.services.chat.harness_contract import (
     Notice,
     Start,
     Text,
+    Thinking,
+    Tool,
     Turn,
 )
-from vector_trading.services.chat.harness_driver import PluginDriver
+from vector_trading.services.chat.harness_driver import PluginDriver, Translation
+from vector_trading.services.chat.harnesses import get_db_path
+from vector_trading.services.chat.items import ITEM_EVENTS, Transcript, session_items
+from vector_trading.services.chat.store import ChatStore
 from vth.community_kimnt93.qwen_code import QwenCode
 
-#: The file that `make check` plays; it is the one of the core, byte for byte.
+#: The file that `make check` plays: the one of the core, and one real turn more, at its end.
 SAVED = Path(__file__).with_name("harness_answers.json")
 DOCUMENT = json.loads(SAVED.read_text(encoding="utf-8"))
 
@@ -91,6 +102,437 @@ def whole(text: str, **fields: Any) -> dict[str, Any]:
     return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}], **fields}}
 
 
+# ---------------------------------------------------------------------------- the recorded turn
+
+#: The one real turn of the program 0.35.1 with a tool, recorded for 1.1.0, with its ids and names
+#: replaced. Its model asked for the file that is there, and not for the missing one.
+RECORDED = next(turn for turn in DOCUMENT["turns"] if turn["name"] == "a-recorded-tool")
+
+
+def test_the_recorded_turn_shows_its_tool() -> None:
+    events, ended = read(*RECORDED["output"])
+    assert [event for event in events if isinstance(event, Tool)] == [
+        Tool("call_1", "read_file", "/work/note.txt", "running"),
+        Tool("call_1", state="done", output="The word is lantern.\n"),
+    ]
+    assert isinstance(ended, Answer) and ended.response == "The word in note.txt is **lantern**."
+
+
+def test_the_recorded_turn_shows_its_thinking() -> None:
+    blocks = [
+        block["thinking"]
+        for record in RECORDED["output"]
+        if record["type"] == "assistant"
+        for block in record["message"]["content"]
+        if block["type"] == "thinking"
+    ]
+    events, _ = read(*RECORDED["output"])
+    assert [event for event in events if isinstance(event, Thinking)] == [
+        Thinking(text) for text in blocks
+    ]
+    assert len(blocks) == 2 and blocks[0].startswith("Okay, let's see.")
+
+
+def test_a_recorded_result_changed_to_an_error_is_a_failed_step() -> None:
+    """The recorded result with `is_error` set to true, so changed: the model of the recorded turn
+    never asked for the missing file."""
+    changed = json.loads(json.dumps(RECORDED["output"]))
+    for record in changed:
+        for block in record.get("message", {}).get("content", []):
+            if block["type"] == "tool_result":
+                block["is_error"] = True
+    assert kept(*changed) == [
+        ("tool", "read_file", "/work/note.txt", "failed", "The word is lantern.")
+    ]
+
+
+def test_the_chat_keeps_the_recorded_steps(play: Callable[..., Any], tmp_path: Path) -> None:
+    """As `vth chat send` does: the events of the turn go into its transcript, which is stored on
+    the message of the person."""
+    played = play(QwenCode, RECORDED)
+    assert played.failure is None
+    store = ChatStore(get_db_path(tmp_path))
+    session = store.create_session(harness="qwen", model="local-model")
+    asked = store.add_message(session.id, role="user", content=RECORDED["turn"]["message"])
+    transcript = Transcript(tmp_path, lambda: datetime.now(UTC))
+    for event in played.events:
+        if event["event"] in ITEM_EVENTS:
+            transcript.add(event)
+    transcript.save(store.db_path, asked.id)
+    kept_items = session_items(store.db_path, session.id)
+    assert [item["kind"] for item in kept_items] == ["reasoning", "tool", "reasoning"]
+    assert _step(kept_items[1]) == ("tool", "read_file", "note.txt", "done", "The word is lantern.")
+    assert kept_items[0]["text"].startswith("Okay, let's see.")
+
+
+# ---------------------------------------------------------------------------- the steps
+# No line below is of a recorded turn: they are the records of the program, written by hand.
+
+
+def message(kind: str, *blocks: Any, **fields: Any) -> dict[str, Any]:
+    return {"type": kind, "message": {"content": list(blocks)}, **fields}
+
+
+def use(key: str, name: str, **asked: Any) -> dict[str, Any]:
+    return {"type": "tool_use", "id": key, "name": name, "input": asked}
+
+
+def answered(key: str, text: str, failed: bool = False) -> dict[str, Any]:
+    return {"type": "tool_result", "tool_use_id": key, "is_error": failed, "content": text}
+
+
+def task(subtype: str, key: str, **data: Any) -> dict[str, Any]:
+    return {"type": "system", "subtype": subtype, "data": {"tool_use_id": key, **data}}
+
+
+class Chat:
+    """What the chat of vth keeps of a turn: each line goes through the runner of vth into its
+    transcript, as `vth chat send` does it."""
+
+    def __init__(self) -> None:
+        self._turn = Translation(QwenCode(), Turn("hello"))
+        self._turn.start()
+        self._transcript = Transcript(None, lambda: datetime(2027, 1, 1, tzinfo=UTC))
+
+    def add(self, record: Any) -> None:
+        for event in self._turn.line(json.dumps(record).encode("utf-8")):
+            if event["event"] in ITEM_EVENTS:
+                self._transcript.add(event)
+
+    def steps(self) -> list[tuple[str, str, str, str, str]]:
+        """The tools and agents: (kind, name, what it was asked, state, result)."""
+        return [_step(item) for item in self._transcript.items if item["kind"] in ("tool", "agent")]
+
+
+def _step(item: dict[str, Any]) -> tuple[str, str, str, str, str]:
+    asked, result = ("input", "output") if item["kind"] == "tool" else ("text", "reply")
+    return item["kind"], item["name"], item[asked], item["state"], item[result]
+
+
+def kept(*records: Any) -> list[tuple[str, str, str, str, str]]:
+    chat = Chat()
+    for record in records:
+        chat.add(record)
+    return chat.steps()
+
+
+def test_each_use_of_a_tool_is_one_step_with_its_result() -> None:
+    first = message("assistant", use("a", "read_file", file_path="x.txt"))
+    second = message("assistant", use("b", "list_directory", path="src"))
+    lines = [
+        first,
+        message("user", answered("a", "X")),
+        second,
+        message("user", answered("b", "no such folder", failed=True)),
+    ]
+    assert kept(*lines) == [
+        ("tool", "read_file", "x.txt", "done", "X"),
+        ("tool", "list_directory", "src", "failed", "no such folder"),
+    ]
+
+
+def test_two_calls_in_one_record_are_two_steps() -> None:
+    both = message("assistant", use("a", "grep_search", pattern="f"), use("b", "read_file", n=1))
+    results = message("user", answered("b", "B"), answered("a", "A"))
+    assert kept(both, results) == [
+        ("tool", "grep_search", "f", "done", "A"),
+        ("tool", "read_file", '{"n": 1}', "done", "B"),
+    ]
+
+
+def test_a_call_without_a_result_stays_running_and_a_result_without_a_call_shows_nothing() -> None:
+    call = message("assistant", use("a", "read_file", file_path="x"))
+    assert kept(call, message("user", answered("z", "Z"))) == [
+        ("tool", "read_file", "x", "running", "")
+    ]
+    assert read(message("user", answered("z", "Z")))[0] == []
+
+
+def test_an_empty_thinking_block_shows_nothing_and_its_pieces_never() -> None:
+    delta = stream("content_block_delta", delta={"type": "thinking_delta", "thinking": "hm"})
+    empty = message("assistant", {"type": "thinking", "thinking": " \n"})
+    full = message("assistant", {"type": "thinking", "thinking": "I read it."})
+    events, _ = read(delta, empty, full, piece("ok"), {"type": "result"})
+    assert events == [Thinking("I read it."), Text("ok")]
+
+
+@pytest.mark.parametrize("failed", [False, True], ids=["done", "failed"])
+def test_an_agent_in_the_foreground_is_one_step_without_its_own_steps(failed: bool) -> None:
+    call = message("assistant", use("a", "agent", subagent_type="explore", description="Look"))
+    its_own = [
+        message("assistant", use("s", "read_file", file_path="x"), parent_tool_use_id="a"),
+        message("user", answered("s", "X"), parent_tool_use_id="a"),
+        message("assistant", {"type": "thinking", "thinking": "sub"}, parent_tool_use_id="a"),
+        {**piece("sub words"), "parent_tool_use_id": "a"},
+        {"type": "result", "is_error": True, "parent_tool_use_id": "a"},
+    ]
+    reply = message("user", answered("a", "Reply", failed=failed))
+    events, ended = read(call, *its_own, reply, piece("Done."), {"type": "result"})
+    state = "failed" if failed else "done"
+    assert events == [
+        Agent("a", "explore", "Look", "running"),
+        Agent("a", state=state, output="Reply"),
+        Text("Done."),
+    ]
+    assert ended == Answer("Done.")
+    assert kept(call, *its_own, reply) == [
+        ("agent", "explore", "Look", "failed" if failed else "replied", "Reply")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "state"), [("completed", "replied"), ("failed", "failed"), ("cancelled", "failed")]
+)
+def test_an_agent_in_the_background_stays_running_until_its_notification(
+    status: str, state: str
+) -> None:
+    call = message("assistant", use("a", "agent", description="Find", prompt="Find the word"))
+    started = (call, task("task_started", "a"), message("user", answered("a", "Launched.")))
+    assert kept(*started) == [("agent", "agent", "Find", "sent", "")]
+    ended = task("task_notification", "a", status=status)
+    assert kept(*started, ended) == [("agent", "agent", "Find", state, "")]
+
+
+def test_a_command_in_the_background_stays_running_until_it_ends() -> None:
+    call = message("assistant", use("c", "run_shell_command", command="sleep 9"))
+    started = (call, task("task_started", "c"), message("user", answered("c", "Running.")))
+    assert kept(*started) == [("tool", "run_shell_command", "sleep 9", "running", "")]
+    done = task("task_notification", "c", status="completed")
+    assert kept(*started, done) == [("tool", "run_shell_command", "sleep 9", "done", "")]
+
+
+def test_a_notification_of_a_monitor_that_goes_on_ends_nothing() -> None:
+    """Qwen Code sends `task_notification` with the status `running` for each event of a monitor."""
+    started = (
+        message("assistant", use("m", "monitor", command="tail log")),
+        task("task_started", "m"),
+        task("task_notification", "m", status="running"),
+    )
+    assert kept(*started) == [("tool", "monitor", "tail log", "running", "")]
+    assert kept(*started, task("task_notification", "m", status="completed"))[0][3] == "done"
+
+
+def test_a_command_that_writes_to_a_bot_is_a_message_to_it() -> None:
+    command = "vth chat send --bot trader 'How is the book?'"
+    call = message("assistant", use("c", "run_shell_command", command=command))
+    assert kept(call, message("user", answered("c", "Flat."))) == [
+        ("agent", "trader", command, "replied", "Flat.")
+    ]
+
+
+def test_a_good_result_after_an_error_is_an_answer() -> None:
+    """An agent fails in the foreground: the program prints an error, goes on, and ends well."""
+    failed = {"type": "result", "is_error": True, "error": {"message": "400 the model is gone"}}
+    good = {"type": "result", "is_error": False, "result": "The agent failed, sorry."}
+    answer = [stream("content_block_start"), piece("The agent failed, sorry.")]
+    events, ended = read(piece(ERROR), failed, *answer, good)
+    assert events == [Text("The agent failed, sorry.")]
+    assert ended == Answer("The agent failed, sorry.")
+    assert read(good, failed)[1] == Failure("exit", "400 the model is gone")
+
+
+def test_the_text_of_the_answer_is_as_before_with_steps_between_its_pieces() -> None:
+    events, ended = read(
+        piece("I read it. "),
+        message("assistant", use("c", "read_file", file_path="a")),
+        message("user", answered("c", "ok"), {"type": "text", "text": "not shown"}),
+        stream("content_block_start"),
+        piece("Done."),
+        {"type": "result"},
+    )
+    assert [event for event in events if isinstance(event, Text)] == [
+        Text("I read it. "),
+        Text("Done."),
+    ]
+    assert ended == Answer("I read it. Done.")
+
+
+# ---------------------------------------------------------------------------- rules of the steps
+# The steps of a turn are state that changes with records which can repeat or come in another
+# order, so these rules were written before the code. R1 to R5 and R7 are Behaviour 1 to 6 of issue
+# #120, with one thing more in R5: a notification with the status `running` ends nothing, because
+# the monitor of Qwen Code sends one for each of its events. R6 is not in the issue: nobody has
+# accepted it yet.
+#
+# R1  A `thinking` block of an `assistant` record is one Thinking with its text. An empty one shows
+#     nothing, and neither do its pieces (`thinking_delta`).
+# R2  A `tool_use` block of an `assistant` record is one step with the key of the call: the name of
+#     the program, the field of the input that says most, `running`. One record can hold several.
+# R3  The `tool_result` with that key, in a `user` record, makes the step `done`, or `failed` with
+#     `is_error`, with its text. A result of a call that was never shown shows nothing.
+# R4  The tool `agent`, and a shell command that writes to a bot, are messages to an agent. A record
+#     with a `parent_tool_use_id` shows nothing and changes nothing.
+# R5  After `task_started` a result changes nothing: the step is `running` and has no text.
+#     `task_notification` ends it: `completed` is `done`, `running` changes nothing, any other
+#     status is `failed`.
+# R6  The records that follow a call can come in any order and any number of times: the step ends
+#     the same.
+# R7  The last `result` decides how the turn ended: a good one clears an earlier error.
+
+#: The number of random cases of each rule.
+CASES = int(os.environ.get("LOGIC_CASES", "300"))
+
+
+def test_rule_r1_r2_every_block_of_a_record_is_one_step_in_its_place() -> None:
+    rng = random.Random(1)
+    for case in range(CASES):
+        blocks: list[dict[str, Any]] = []
+        expected: list[Event] = []
+        for number in range(rng.randrange(6)):
+            pick = rng.choice(["thinking", "empty", "blank", "tool", "text"])
+            if pick == "thinking":
+                blocks.append({"type": "thinking", "thinking": f"t{number}"})
+                expected.append(Thinking(f"t{number}"))
+            elif pick in ("empty", "blank"):
+                blocks.append({"type": "thinking", "thinking": "" if pick == "empty" else " \n "})
+            elif pick == "tool":
+                blocks.append(use(f"c{number}", "read_file", file_path=f"f{number}"))
+                expected.append(Tool(f"c{number}", "read_file", f"f{number}", "running"))
+            else:
+                blocks.append({"type": "text", "text": "words"})
+        delta = {"type": "thinking_delta", "thinking": "piece"}
+        pieces = [stream("content_block_delta", delta=delta)] * rng.randrange(3)
+        events, _ = read(*pieces, message("assistant", *blocks), {"type": "result"})
+        steps = [event for event in events if isinstance(event, (Agent, Thinking, Tool))]
+        assert steps == expected, (case, blocks)
+
+
+class Call(NamedTuple):
+    """One call of a random turn: its record, those that follow it by name, and how it is shown."""
+
+    made: dict[str, Any]
+    after: dict[str, dict[str, Any]]
+    shown: tuple[str, str, str]  # kind, name, what it was asked
+    ends: str | None  # "done", "failed", or None for a call that never ends
+    result: str  # the text of its result, when it is in the foreground
+
+
+def a_call(rng: random.Random, number: int) -> Call:
+    key, what = f"call_{number}", rng.choice(["tool", "agent", "bot"])
+    if what == "tool":
+        made = use(key, "read_file", file_path=f"f{number}")
+        shown = ("tool", "read_file", f"f{number}")
+    elif what == "agent":
+        made = use(key, "agent", subagent_type="explore", description=f"d{number}")
+        shown = ("agent", "explore", f"d{number}")
+    else:
+        command = f"vth chat send --bot b{number} hi"
+        made = use(key, "run_shell_command", command=command)
+        shown = ("agent", f"b{number}", command)
+    behind, ends = rng.random() < 0.5, rng.choice([None, "done", "failed"])
+    after: dict[str, dict[str, Any]] = {}
+    if behind:
+        after["started"] = task("task_started", key)
+        after["launched"] = message("user", answered(key, "launched"))
+        if ends:
+            status = "completed" if ends == "done" else rng.choice(["failed", "cancelled"])
+            after["ended"] = task("task_notification", key, status=status)
+        if rng.random() < 0.3:
+            after["event"] = task("task_notification", key, status="running")
+    elif ends:
+        after["result"] = message("user", answered(key, f"out{number}", failed=ends == "failed"))
+    return Call(message("assistant", made), after, shown, ends, f"out{number}")
+
+
+def expected_step(call: Call, seen: set[str]) -> tuple[str, str, str, str, str]:
+    """How a step is shown is a matter of which records of its call came, not of their order."""
+    state, result = "running", ""
+    if "ended" in seen:
+        state = str(call.ends)
+    elif "started" not in seen and "result" in seen:
+        state, result = str(call.ends), call.result
+    elif "started" not in seen and "launched" in seen:
+        state, result = "done", "launched"
+    kind, name, asked = call.shown
+    if kind == "agent":
+        state = {"running": "sent", "done": "replied", "failed": "failed"}[state]
+    return kind, name, asked, state, result
+
+
+def noise(rng: random.Random, calls: list[Call]) -> dict[str, Any]:
+    """A record that changes nothing: a step of another agent, or one that says nothing."""
+    key = f"call_{rng.randrange(len(calls))}"
+    says_nothing = [
+        message("assistant", use("sub", "read_file", file_path="x"), parent_tool_use_id=key),
+        message("user", answered(key, "not mine", failed=True), parent_tool_use_id=key),
+        {**task("task_notification", key, status="failed"), "parent_tool_use_id": key},
+        message("user", {"type": "text", "text": "a notice of the program"}),
+        message("assistant", {"type": "thinking", "thinking": "hm"}),
+        {"type": "system", "subtype": "a_new_record", "data": {"tool_use_id": key}},
+        piece("words"),
+    ]
+    return rng.choice(says_nothing)
+
+
+def test_rule_r2_to_r6_a_step_is_what_the_records_of_its_call_say() -> None:
+    rng = random.Random(2)
+    for case in range(CASES):
+        calls = [a_call(rng, number) for number in range(rng.randint(1, 4))]
+        # The call first, then what follows it in any order; some records again, and noise.
+        queues = []
+        for at, call in enumerate(calls):
+            after = [(at, name, record) for name, record in call.after.items()]
+            queues.append([(at, "made", call.made), *rng.sample(after, len(after))])
+        lines: list[tuple[int | None, str, dict[str, Any]]] = []
+        while any(queues):
+            lines.append(rng.choice([queue for queue in queues if queue]).pop(0))
+        for _ in range(rng.randrange(6)):
+            first = rng.randrange(len(lines))
+            lines.insert(rng.randint(first + 1, len(lines)), lines[first])
+        for _ in range(rng.randrange(5)):
+            lines.insert(rng.randint(0, len(lines)), (None, "noise", noise(rng, calls)))
+        chat, order, seen = Chat(), [], [set() for _ in calls]
+        for number, (at, name, record) in enumerate(lines):
+            chat.add(record)
+            if at is not None:
+                if at not in order:
+                    order.append(at)
+                seen[at].add(name)
+            expected = [expected_step(calls[at], seen[at]) for at in order]
+            assert chat.steps() == expected, (case, number, [line[:2] for line in lines])
+
+
+def test_rule_r7_the_last_result_decides_how_the_turn_ended() -> None:
+    rng = random.Random(7)
+    for case in range(CASES):
+        lines: list[dict[str, Any]] = []
+        said = ""
+        for number in range(rng.randint(1, 4)):
+            bad = rng.random() < 0.5
+            lines.append(stream("content_block_start"))
+            if bad and rng.random() < 0.5:  # the program sends the error as text too
+                lines += [piece(ERROR[:4]), piece(ERROR[4:])]
+            else:
+                lines.append(piece(f"t{number} "))
+                said += f"t{number} "
+            error = {"type": "result", "is_error": True, "error": {"message": f"e{number}"}}
+            lines.append(error if bad else {"type": "result"})
+        events, ended = read(*lines)
+        assert "".join(e.text for e in events if isinstance(e, Text)) == said, (case, lines)
+        assert ended == (Failure("exit", f"e{number}") if bad else Answer(said)), (case, lines)
+
+
+# ---------------------------------------------------------------------------- the saved file
+
+
+def test_the_saved_file_holds_no_address_no_email_and_no_home_folder() -> None:
+    """Also in the pieces of the recorded turn, put together: a path may be cut over several."""
+    pieces: dict[str, str] = {}
+    for record in RECORDED["output"]:
+        delta = record.get("event", {}).get("delta", {})
+        for name in ("thinking", "text", "partial_json"):
+            pieces[name] = pieces.get(name, "") + str(delta.get(name, ""))
+    assert pieces["thinking"] and pieces["text"] and pieces["partial_json"]
+    held = SAVED.read_text(encoding="utf-8") + "\n".join(pieces.values())
+    for pattern in (
+        r"[A-Za-z][A-Za-z0-9+.-]*://",  # an address
+        r"\b\d{1,3}(?:\.\d{1,3}){3}\b",  # an address as a number
+        r"[\w.+-]+@[\w-]+\.\w+",  # an e-mail address
+        r"/(?:home|Users|root)/|[A-Za-z]:\\+Users|~/",  # a home folder
+    ):
+        assert not re.search(pattern, held), pattern
+
+
 # ---------------------------------------------------------------------------- what is sent
 
 
@@ -134,12 +576,6 @@ def test_a_whole_message_is_the_answer_only_when_no_piece_came() -> None:
     assert read(whole("Whole"), done) == ([Text("Whole")], Answer("Whole"))
     assert read(piece("Part"), whole("Whole"), done)[1] == Answer("Part")
     assert read(done)[1] == Answer("Last")
-
-
-def test_the_thinking_and_the_tools_are_not_shown() -> None:
-    thinking = stream("content_block_delta", delta={"type": "thinking_delta", "thinking": "hm"})
-    call = {"content": [{"type": "tool_use", "id": "t", "name": "x", "input": {}}]}
-    assert read(thinking, {"type": "assistant", "message": call}, piece("ok"))[0] == [Text("ok")]
 
 
 def test_the_id_of_the_conversation_is_told() -> None:

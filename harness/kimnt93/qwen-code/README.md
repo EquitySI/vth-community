@@ -6,6 +6,7 @@ tags: [vth-community, harness, qwen, qwen-code]
 license: MIT
 support_url: https://github.com/EquitySI/vth-community/issues
 changelog:
+  "1.1.0": "The chat shows the thinking of Qwen Code and each tool that it uses, with its result."
   "1.0.0": "The first version."
 ---
 
@@ -46,8 +47,11 @@ vth plugins install kimnt93/qwen-code
 vth chat send --harness qwen "What is a moving average?"
 ```
 
-In the app, choose **Qwen Code** under **Harness** when you start a chat. You see its answer as it is written, and one
-line when it tries again because the service does not answer. The next message goes on with the same conversation.
+In the app, choose **Qwen Code** under **Harness** when you start a chat. You see its answer as it is written, its
+thinking when the model has one, and each tool that it uses with its result. A message to another agent is one step
+with the reply, and what that agent does by itself is not shown. A command or an agent that runs in the background
+shows as running until it ends. A tool that needs your approval fails, because nobody can answer in a chat. One line
+says when it tries again because the service does not answer. The next message goes on with the same conversation.
 
 The models are those of your Qwen Code settings, and a chat starts with the one that you chose there. Without any, vth
 shows a short fixed list that starts with `coder-model`. There are no reasoning levels to choose.
@@ -73,5 +77,3 @@ When vth does not find the program, tell it the place: `vth chat harnesses set q
 ## Limits
 
 - You cannot attach a file. Name its path in your message instead.
-- The thinking and the tools of Qwen Code are not shown yet
-  ([EquitySI/vth#1264](https://github.com/EquitySI/vth/issues/1264)).
