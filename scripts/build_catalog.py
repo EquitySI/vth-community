@@ -5,8 +5,8 @@
 
 One generator for every kind. It reads the entries at the git ref ``REF`` (default ``HEAD``), laid
 out as ``scripts/entries.py`` says, ``<kind>/<owner>/<name>/``. An entry has one version there, the
-one its manifest states (``pyproject.toml``, ``src/vth-plugin.json``, ``src/profile.yaml`` or
-``src/dataset.json``):
+one its manifest states (``pyproject.toml``, ``src/vth-plugin.json``, ``src/profile.yaml``,
+``src/execution-profile.yaml`` or ``src/dataset.json``):
 
 * a version with no line yet is a release: ``{"version", "commit", "yanked"}``. Its commit is the
   last one of the first-parent history of ``REF`` that touched the entry's folder: on ``main`` the
@@ -34,8 +34,9 @@ pull request may flip ``yanked``), recomputes ``latest``, adds one to ``revision
 every version at its commit, before it is written, and a line that the core would leave out is
 refused; nothing is written when nothing but ``revision`` and ``generated_at`` would change.
 
-Version 4 is version 3 with the kind ``harness``. The existing file may be of either version: the
-first run on a version 3 file writes version 4, also when nothing was released, and changes no line.
+Version 4 is version 3 with the later kinds ``harness`` and ``execution-profile``. The existing
+file may be of either version: the first run on a version 3 file writes version 4, also when nothing
+was released, and changes no line.
 ``--check`` compares the lines only, so it passes on a version 3 file until that run.
 
 ``--check`` writes nothing: it exits 1 when a version released at ``REF`` has no line, or when
@@ -148,7 +149,7 @@ class Found:
 
 
 def entry_folders(paths: Iterable[str]) -> tuple[dict[str, str], list[str]]:
-    """``({entry folder: kind}, stray paths)`` of the six kind folders."""
+    """``({entry folder: kind}, stray paths)`` of the kind folders."""
     folders: dict[str, str] = {}
     stray: list[str] = []
     for path in paths:

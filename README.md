@@ -1,33 +1,34 @@
 # vth-community
 
-The community catalog of vth: market profiles, broker connectors, datasets, execution algorithms,
-pages and chat harnesses, one folder per entry, and `index.json`, the one catalog the core reads
-(Spec 41 sections 15 and 17). The repository is public; so is the core, `EquitySI/vth`.
+The community catalog of vth: market profiles, execution profiles, broker connectors, datasets,
+execution algorithms, pages and chat harnesses, one folder per entry, and `index.json`, the one catalog
+the core reads (Spec 41 sections 15 and 17). The repository is public; so is the core, `EquitySI/vth`.
 
 ## Layout
 
 ```text
-index.json                     the catalog, written only by the catalog workflow on main
-releases.json                  when each version was released, written by the same workflow
-<kind>/<owner>/<name>/         one entry of one of the six kinds
-  README.md                    its page in vth: YAML front matter, text and pictures
-  assets/                      the pictures
-  src/                         all its code
-  tests/  docs/                its tests and guides
-connector/<owner>/<name>/      a broker connector                  pyproject.toml src/ tests/
-dataset/<owner>/<name>/        a data source, Python only          pyproject.toml src/ tests/
-                               or a dataset recipe                 src/dataset.json
-execution/<owner>/<name>/      an execution algorithm, Python      pyproject.toml src/ tests/
-page/<owner>/<name>/           a page in a frame or a worker       src/vth-plugin.json src/index.html ...
-profile/<owner>/<name>/        a market profile                    src/profile.yaml
-harness/<owner>/<name>/        a chat harness, Python              pyproject.toml src/ tests/
-shared/<venue>/                venue code that several packages hold a copy of
-_template/<kind>/              the template of each kind: `make new` copies it
-mk/entry.mk                    the commands of one entry; each entry's Makefile includes it
-scripts/                       the generator, the checks, `make new` and `make build`
-scripts/js-host/               the jsdom mock host a page is loaded in, offline
-CORE_REVISION                  the core commit every check runs on
-AGENTS.md                      how an agent works in this repository
+index.json                           the catalog, written only by the catalog workflow on main
+releases.json                        when each version was released, written by the same workflow
+<kind>/<owner>/<name>/               one entry of one of the seven kinds
+  README.md                          its page in vth: YAML front matter, text and pictures
+  assets/                            the pictures
+  src/                               all its code
+  tests/  docs/                      its tests and guides
+connector/<owner>/<name>/            a broker connector                  pyproject.toml src/ tests/
+dataset/<owner>/<name>/              a data source, Python only          pyproject.toml src/ tests/
+                                     or a dataset recipe                 src/dataset.json
+execution/<owner>/<name>/            an execution algorithm, Python      pyproject.toml src/ tests/
+page/<owner>/<name>/                 a page in a frame or a worker       src/vth-plugin.json src/index.html ...
+profile/<owner>/<name>/              a market profile                    src/profile.yaml
+execution-profile/<owner>/<name>/    an execution profile, one file      src/execution-profile.yaml
+harness/<owner>/<name>/              a chat harness, Python              pyproject.toml src/ tests/
+shared/<venue>/                      venue code that several packages hold a copy of
+_template/<kind>/                    the template of each kind: `make new` copies it
+mk/entry.mk                          the commands of one entry; each entry's Makefile includes it
+scripts/                             the generator, the checks, `make new` and `make build`
+scripts/js-host/                     the jsdom mock host a page is loaded in, offline
+CORE_REVISION                        the core commit every check runs on
+AGENTS.md                            how an agent works in this repository
 ```
 
 No folder is named after a version: the version is a value in the manifest, and a release is a
@@ -37,9 +38,9 @@ commit on `main`.
 maintainers (`.github/MAINTAINERS`) publish under it, and its entries show **Official**; every
 other owner's entries show **Community**. `vth` and the other reserved names belong to nobody. A
 package's id is `<owner>.<name>` and it imports as `vth.community_<owner>.<name>` (`-` turned
-into `_`); a profile, dataset recipe or page is `<owner>/<name>`. A name does not repeat its owner:
-vth shows `<owner>/<name>`, and an official entry by its name alone. Two owners may use the same
-name; one owner uses a name for one kind.
+into `_`); a market profile, execution profile, dataset recipe or page is `<owner>/<name>`. A name
+does not repeat its owner: vth shows `<owner>/<name>`, and an official entry by its name alone. Two
+owners may use the same name; one owner uses a name for one kind.
 
 A profile of `profile/equitysi/` with no `src/`, whose name is a profile the core ships (`binance-spot`
 for `binance_spot`), is built in: its one version is the core's own. `binance-perp`, `vn-futures-vn30`,
@@ -57,15 +58,21 @@ in the second column:
 | `kind` | In vth | What it is |
 |---|---|---|
 | `profile` | Market profile | the lots, ticks, fees, calendar and limits of a market |
+| `execution-profile` | Execution profile | how one order is worked: algorithm, timing, price, sizes and the age of the data; one file and no code |
 | `connector` | Connector | how vth reads an account at a venue and sends its orders |
 | `dataset` | Dataset | market data: a data source, or a recipe for one of the sources |
 | `execution` | Execution algorithm | how a large order is cut into small ones |
 | `page` | Page | a page of your own in the app |
 | `harness` | Chat harness | the program of a coding agent, which you then chat with in vth |
 
+A market profile and an execution profile are two kinds, and their names are written in full. A market
+profile describes a market. An execution profile says how one order is worked; it names no market
+profile.
+
 ### Examples
 
-One example per kind, tied to no person, owned by `equitysi`. Read one before you start:
+One example of each kind but the execution profile, which has none yet: tied to no person, owned by
+`equitysi`. Read one before you start:
 
 | Entry | Shows |
 |---|---|
@@ -123,12 +130,13 @@ source is its `docs/PACKAGE.md`.
 ## Add an entry
 
 1. Start it from its template, at the repository root:
-   `make new TYPE=<profile|connector|dataset|execution|page|harness> OWNER=<login> SLUG=<name>`. It
-   copies `_template/<kind>/` to `<kind>/<login>/<name>/` and writes your identity in the files
+   `make new TYPE=<profile|execution-profile|connector|dataset|execution|page|harness> OWNER=<login> SLUG=<name>`.
+   It copies `_template/<kind>/` to `<kind>/<login>/<name>/` and writes your identity in the files
    and the package folder. Each template has a `README.md` (what the kind is and how to
    contribute), guides in `docs/` and an agent skill, `.agents/skills/<kind>-developer/SKILL.md`:
    the contract, the built-ins to prefer, the checks and the definition of done.
-2. Write the code and the manifest in `src/` (a package: `pyproject.toml` beside it), and
+2. Write the code and the manifest in `src/` (a package: `pyproject.toml` beside it; an execution
+   profile: its one file, and no code), and
    `README.md`, the plugin's page in vth: front matter with `kind`, `title`, `summary` (140
    characters at most), `tags`, `license`, `support_url`, a `changelog` note for every version (the
    version quoted), and an optional `cover` and `screenshots` (`{file: assets/<name>.webp, alt:
@@ -150,6 +158,10 @@ class in the entry only says with which words the program is started and what it
 starts no process, reads no file and opens no connection. Its `hosts` is empty, and its `sends` says
 what the program sends, and to whom.
 
+An execution profile holds no code, no host and no credential, so installing one runs nothing. Its one
+file, `src/execution-profile.yaml`, is the manifest and the whole plugin. Every field is written, and
+the file is refused, with the field named, when it is incomplete or contradicts itself.
+
 ## Catalog
 
 `index.json` (schema `vth.plugin.catalog.v4`) has one line per entry: `id`, `kind`, `owner`,
@@ -159,10 +171,10 @@ they were released in; `built_in` for a built-in profile) and `yanked`, and the 
 `tags`, `license`, `support_url`, `cover` and `screenshots` with their sha256 and size, `hosts`,
 `permissions`). It also has `revision` (one more at every write) and `generated_at`.
 
-Version 4 is version 3 with the kind `harness`; the lines of the other kinds have the same fields. The
-scripts read both and write version 4, so the first run of the workflow after they came to `main` turns
-a version 3 file into version 4 and changes no line of it. Until then `make check` passes on the version
-3 file: no pull request writes the step. A vth that is too old for version 4 refuses the catalog and asks
+Version 4 is version 3 with the later kinds `harness` and `execution-profile`; the lines of the other
+kinds have the same fields. The scripts read both and write version 4, so the first run of the workflow
+after they came to `main` turns a version 3 file into version 4 and changes no line of it. Until then
+`make check` passes on the version 3 file: no pull request writes the step. A vth that is too old for version 4 refuses the catalog and asks
 for a newer vth; one that reads it leaves out a line of a kind it does not know. This repository may
 hold no such line: the checks and the generator refuse it.
 
@@ -187,14 +199,14 @@ missing, it stops, writes nothing and names `git fetch --unshallow`.
 
 ### Release a version
 
-The version is written once, in the manifest: `[project].version`, or `version` in
-`vth-plugin.json`, `profile.yaml` or `dataset.json`. To release, raise it, change `src/`, add the
-version's note to `changelog` in `README.md`, and merge. The commit on `main` is the release. The
+The version is written once, in the manifest: `[project].version`, or `version` in `vth-plugin.json`,
+`profile.yaml`, `execution-profile.yaml` or `dataset.json`. To release, raise it, change `src/`, add
+the version's note to `changelog` in `README.md`, and merge. The commit on `main` is the release. The
 catalog workflow writes it to `index.json` and sets the tag `<kind>/<owner>/<name>/v<version>`.
 
-A released version never changes: `make check` compares `src/` with the released commit. Tests,
-docs, the README and pictures may change at any time; people see a changed README with the next
-release.
+A released version never changes: `make check` compares `src/` with the released commit; in the file
+of an execution profile every byte counts, a comment included. Tests, docs, the README and pictures
+may change at any time; people see a changed README with the next release.
 
 The first 27 versions were released as folders named after the version. Their lines name that folder
 and the commit `6ffaeb7`, so they install as before.

@@ -1,5 +1,5 @@
 """The step of ``index.json`` from version 3 to version 4 (``scripts/build_catalog.py``,
-``scripts/validate_catalog.py``), and a chat harness in the catalog.
+``scripts/validate_catalog.py``), and a chat harness and an execution profile in the catalog.
 
 The first test reads this repository at the last commit whose ``index.json`` was version 3 when the
 step was written, so it needs the history of ``main``. The others build small repositories.
@@ -192,6 +192,41 @@ def test_a_harness_has_a_line_a_time_and_a_tag(
     capsys.readouterr()
     assert repo.build("--tags") == 0
     assert f"harness/kimnt93/agent/v0.1.0 {commit}" in capsys.readouterr().out.splitlines()
+
+
+def test_an_execution_profile_has_a_line_a_time_and_a_tag(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Beside a market profile: two kinds, two lines, each with its own id."""
+    repo.add("execution-profile", "calm")
+    repo.add("profile", "spot")
+    commit = repo.commit("an execution profile and a market profile")
+    before = repo.index
+    assert repo.validate("--base", "main", "--author", "kimnt93") == 0, capsys.readouterr().out
+    assert repo.build() == 0, capsys.readouterr().out
+    after = repo.index
+    assert after["schema"] == V4 and after["entries"][:2] == before["entries"]
+    lines = {line["id"]: line for line in after["entries"][2:]}
+    assert {key: line["kind"] for key, line in lines.items()} == {
+        "kimnt93/calm": "execution-profile",
+        "kimnt93/spot": "profile",
+    }
+    line = lines["kimnt93/calm"]
+    listing = {key: line.pop(key) for key in ("title", "summary", "tags", "license", "support_url")}
+    assert line == {
+        "id": "kimnt93/calm", "kind": "execution-profile", "owner": "kimnt93", "name": "calm",
+        "tier": "community", "latest": "1.0.0",
+        "versions": [{"version": "1.0.0", "commit": commit, "yanked": False}],
+    }  # fmt: skip
+    assert listing["title"] == "My execution profile"
+    assert listing["tags"] == ["vth-community", "execution-profile"]
+    assert repo.released["kimnt93/calm"] == {"1.0.0": after["generated_at"]}
+    repo.commit("catalog")
+    repo.merge()
+    assert repo.validate() == 0 and repo.build("--check") == 0
+    capsys.readouterr()
+    assert repo.build("--tags") == 0
+    assert f"execution-profile/kimnt93/calm/v1.0.0 {commit}" in capsys.readouterr().out.splitlines()
 
 
 # ------------------------------------------------------------------------- what is refused

@@ -104,7 +104,7 @@ else
 endif
 
 # A new entry from its template: make new TYPE=<kind> OWNER=<login> SLUG=<name>, the kind one of
-# profile, connector, dataset, execution, page, harness.
+# profile, execution-profile, connector, dataset, execution, page, harness.
 new:
 	$(PYTHON) scripts/new_entry.py --type "$(TYPE)" --owner "$(OWNER)" --slug "$(SLUG)"
 

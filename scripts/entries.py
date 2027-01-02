@@ -1,12 +1,13 @@
 """The layout of the repository, shared by every script (Spec 41 sections 1.1, 15.7 and 17).
 
-Every entry is ``<kind>/<owner>/<name>/`` for one of the six kinds (``KINDS``): its listing is
+Every entry is ``<kind>/<owner>/<name>/`` for one of the seven kinds (``KINDS``): its listing is
 ``README.md`` (YAML front matter and a markdown description) with its images in ``assets/``, its
 code is in ``src/``, and its version is written once, in its manifest:
 
 * ``page``: ``src/vth-plugin.json`` and the page's files;
-* ``profile``: ``src/profile.yaml``; an official entry without one, whose name is a profile the core
-  ships, is built in;
+* ``profile`` (a market profile): ``src/profile.yaml``; an official entry without one, whose name is
+  a profile the core ships, is built in;
+* ``execution-profile``: ``src/execution-profile.yaml``, one file and no code;
 * ``dataset``: ``src/dataset.json`` (a recipe), or a Python source package;
 * ``connector``, ``execution``, ``harness``: a Python package (``pyproject.toml``, ``src/``,
   ``tests/``).
@@ -43,7 +44,7 @@ from vector_trading.extensions.release import (
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 
-#: The six kinds, each the top folder of its entries.
+#: The seven kinds, each the top folder of its entries.
 KINDS: Final = PLUGIN_KINDS
 #: The kinds whose versions may be Python packages (``dataset`` may also be a recipe).
 PACKAGE_KINDS: Final = PACKAGE_PLUGIN_KINDS
@@ -207,7 +208,7 @@ def is_version(text: str) -> bool:
 
 
 def kind_of(text: str) -> str:
-    """The kind ``text`` names: one of the six, or a former name of one (``plugin`` is a page,
+    """The kind ``text`` names: one of the seven, or a former name of one (``plugin`` is a page,
     ``data`` a dataset, ``broker`` a connector)."""
     return plugin_kind(text)
 
@@ -283,6 +284,8 @@ def shape(kind: str, package: bool) -> Shape:
         return "page"
     if kind == "profile":
         return "profile"
+    if kind == "execution-profile":
+        return "execution-profile"
     return "package" if package or kind != "dataset" else "recipe"
 
 

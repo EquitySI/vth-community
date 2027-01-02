@@ -12,7 +12,7 @@ that changed. This script adds what only this repository can show (Spec 41 secti
   ``main``) and holds the manifest of that name and version; a built-in profile names the core
   profile its entry stands for. No line is of a kind that the core does not know. Every id and
   version of ``releases.json`` is in it;
-* **entries:** every folder under the six kinds is ``<kind>/<owner>/<name>`` with a manifest that
+* **entries:** every folder under the seven kinds is ``<kind>/<owner>/<name>`` with a manifest that
   states its version (or a built-in profile), no reserved owner (``equitysi`` is the maintainers'),
   no name that repeats its owner; a version that is not listed is higher than every listed one; its
   ``README.md`` listing passes the entry template, no file of an entry still holds the template's
