@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from pathlib import Path
 from string import Template
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -321,3 +322,9 @@ def test_a_step_that_grows_during_the_run_keeps_every_later_order_on_the_new_ste
         "9:00 97 finish: the rest is below the smallest order",
     ]
     assert filled == 97
+
+
+def test_the_readme_shows_the_profile_of_this_example() -> None:
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    shown = readme.split("```yaml\n", 1)[1].split("```", 1)[0]
+    assert read_profile(shown) == profile()
