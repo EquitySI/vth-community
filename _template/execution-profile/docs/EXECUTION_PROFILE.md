@@ -53,8 +53,12 @@ make check
 make build
 ```
 
-`check` shows every rule in one sentence, with its kind. It stores nothing. To see the entry as an
-installed plugin, from the repository root:
+`check` shows every rule in one sentence, with its kind. It stores nothing. vth reads a file by its
+name only for a person on their own terminal; a program, such as an agent, passes it on standard
+input, `vth exec profiles check - < src/execution-profile.yaml`.
+
+To see the entry as an installed plugin, type these on your own terminal, at the repository root (a
+program cannot install or remove a plugin):
 
 ```sh
 vth plugins install <you>/<name> --path execution-profile/<you>/<name> --dry-run

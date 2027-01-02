@@ -53,9 +53,10 @@ the plugin, with pictures from `assets/` where they belong (no HTML, links only 
 1. Write down first, in `README.md`, for which market, which currency and which size of order the
    values are meant, and when not to use them. The values follow from that.
 2. Choose the values (below) and write them in `src/execution-profile.yaml`.
-3. `vth exec profiles check src/execution-profile.yaml` and read every sentence it prints. Each one
-   is a rule that a person who installs the plugin gets. A sentence that you do not mean is a wrong
-   value.
+3. `vth exec profiles check - < src/execution-profile.yaml` and read every sentence it prints. Each
+   one is a rule that a person who installs the plugin gets. A sentence that you do not mean is a
+   wrong value. (A person on their own terminal may name the file; a program passes it on standard
+   input.)
 4. Replace every placeholder mark of the template (ENT-PLACEHOLDER names each file): the `summary`
    of the file, the `summary` and every section of `README.md`, and the picture
    `assets/example.webp`.
@@ -87,9 +88,10 @@ value comes from. Never invent a measured number, and promise no result.
 ## Try it on a demo account
 
 1. `vth exec profiles check`, `make check` and `make build` pass.
-2. Install the folder and look at it as a person would:
-   `vth plugins install <owner>/<name> --path <entry folder> --dry-run`, then without `--dry-run`,
-   then `vth exec profiles show <owner>/<name>`.
+2. Install the folder and look at it as a person would. `vth plugins install` runs only when a person
+   types it on their own terminal, so give them the commands:
+   `vth plugins install <owner>/<name> --path <entry folder> --dry-run`, then without `--dry-run`.
+   Then `vth exec profiles show <owner>/<name>`.
 3. A run by an execution profile needs a vth that can follow one, and the algorithm of the major
    version that the file names, in a version that follows profiles. Look at `vth exec run --help`: a
    vth that has no option for an execution profile cannot run one. Then there is nothing to try on an
