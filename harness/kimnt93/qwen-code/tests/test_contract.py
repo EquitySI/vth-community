@@ -216,6 +216,20 @@ def kept(*records: Any) -> list[tuple[str, str, str, str, str]]:
     return chat.steps()
 
 
+class CommandOrMessage:
+    """What the step of a `vth chat send --bot` says the bot was asked: the command before
+    EquitySI/vth#1429, the message that it sends since. Equal to these two texts and no other."""
+
+    def __init__(self, command: str, message: str) -> None:
+        self.texts = (command, message)
+
+    def __eq__(self, other: object) -> bool:
+        return other in self.texts
+
+    def __repr__(self) -> str:
+        return " or ".join(map(repr, self.texts))
+
+
 def test_each_use_of_a_tool_is_one_step_with_its_result() -> None:
     first = message("assistant", use("a", "read_file", file_path="x.txt"))
     second = message("assistant", use("b", "list_directory", path="src"))
@@ -315,8 +329,11 @@ def test_a_notification_of_a_monitor_that_goes_on_ends_nothing() -> None:
 def test_a_command_that_writes_to_a_bot_is_a_message_to_it() -> None:
     command = "vth chat send --bot trader 'How is the book?'"
     call = message("assistant", use("c", "run_shell_command", command=command))
+    # The reader says the command, whatever vth keeps of it.
+    assert read(call)[0] == [Agent("c", "trader", command, "running")]
+    asked = CommandOrMessage(command, "How is the book?")
     assert kept(call, message("user", answered("c", "Flat."))) == [
-        ("agent", "trader", command, "replied", "Flat.")
+        ("agent", "trader", asked, "replied", "Flat.")
     ]
 
 
@@ -402,13 +419,14 @@ class Call(NamedTuple):
 
     made: dict[str, Any]
     after: dict[str, dict[str, Any]]
-    shown: tuple[str, str, str]  # kind, name, what it was asked
+    shown: tuple[str, str, str | CommandOrMessage]  # kind, name, what it was asked
     ends: str | None  # "done", "failed", or None for a call that never ends
     result: str  # the text of its result, when it is in the foreground
 
 
 def a_call(rng: random.Random, number: int) -> Call:
     key, what = f"call_{number}", rng.choice(["tool", "agent", "bot"])
+    shown: tuple[str, str, str | CommandOrMessage]
     if what == "tool":
         made = use(key, "read_file", file_path=f"f{number}")
         shown = ("tool", "read_file", f"f{number}")
@@ -418,7 +436,7 @@ def a_call(rng: random.Random, number: int) -> Call:
     else:
         command = f"vth chat send --bot b{number} hi"
         made = use(key, "run_shell_command", command=command)
-        shown = ("agent", f"b{number}", command)
+        shown = ("agent", f"b{number}", CommandOrMessage(command, "hi"))
     behind, ends = rng.random() < 0.5, rng.choice([None, "done", "failed"])
     after: dict[str, dict[str, Any]] = {}
     if behind:
@@ -434,7 +452,7 @@ def a_call(rng: random.Random, number: int) -> Call:
     return Call(message("assistant", made), after, shown, ends, f"out{number}")
 
 
-def expected_step(call: Call, seen: set[str]) -> tuple[str, str, str, str, str]:
+def expected_step(call: Call, seen: set[str]) -> tuple[str, str, str | CommandOrMessage, str, str]:
     """How a step is shown is a matter of which records of its call came, not of their order."""
     state, result = "running", ""
     if "ended" in seen:
