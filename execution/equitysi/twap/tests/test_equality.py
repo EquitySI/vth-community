@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+import json
 from collections import Counter
 from typing import Any
 
@@ -39,6 +40,18 @@ def differences(algo: Any) -> list[str]:
 def test_alg_r1_the_plugin_gives_the_saved_answers_of_the_core() -> None:
     found = differences(TwapAlgo())
     assert not found, f"{len(found)} of {len(ORDERS)} orders differ\n" + "\n".join(found[:3])
+
+
+def test_alg_r1_the_plugin_writes_the_saved_file_byte_for_byte() -> None:
+    """The file that the core's class once wrote is the one the plugin's answers write, as
+    ``harness.main`` lays it out."""
+    rows = [[order, answer(TwapAlgo(), order)[0]] for order, _ in ORDERS]
+    head = json.dumps({"algorithm": NAME, "core": SAVED["core"], "seed": SAVED["seed"]})[:-1]
+    body = ",\n".join(
+        "\n".join(harness._lines(json.dumps(row, separators=(",", ":")))) for row in rows
+    )
+    written = f'{head}, "orders": [\n{body}\n]}}\n'
+    assert written.encode("utf-8") == harness.SAVED.read_bytes()
 
 
 @needs_core
