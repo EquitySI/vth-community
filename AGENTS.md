@@ -7,16 +7,22 @@ you change that entry.
 
 ## Start
 
-- Every entry is `<kind>/<owner>/<name>/`, the kind one of `profile` (a market profile), `connector`,
-  `dataset`, `execution` (an execution algorithm), `page` and `harness` (a chat harness): a `README.md`
-  (the plugin's page in vth: front matter, text and pictures), its code in `src/`, and `tests/`, `docs/`
-  and `assets/`. No folder is named after a version.
+- Every entry is `<kind>/<owner>/<name>/`, the kind one of `profile` (a market profile),
+  `execution-profile` (an execution profile), `connector`, `dataset`, `execution` (an execution
+  algorithm), `page` and `harness` (a chat harness): a `README.md` (the plugin's page in vth: front
+  matter, text and pictures), its code in `src/`, and `tests/`, `docs/` and `assets/`. No folder is
+  named after a version.
+- An execution profile is not a market profile: it says how one order is worked. Its one file,
+  `src/execution-profile.yaml`, holds no code, no host and no credential, names no market profile, and
+  has every field written (`none` is a value). The core refuses one that is incomplete or contradicts
+  itself. It has no `tests/`.
 - To build or change one entry, read its skill first:
   `<entry>/.agents/skills/<kind>-developer/SKILL.md` (the template's copy is in
   `_template/<kind>/.agents/skills/`), then the entry's `docs/`. They have the contract, the
   built-ins to prefer, the checks and the definition of done for that kind.
 - To start a new entry, run `make new TYPE=<kind> OWNER=<login> SLUG=<name>` at the root. Do not
-  copy the template by hand. The `demo-<kind>` entries of `equitysi` are worked examples.
+  copy the template by hand. The `demo-<kind>` entries of `equitysi` are worked examples; there is none
+  of an execution profile yet.
 - A page has one of two runtimes, named by `runtime` in its `vth-plugin.json`:
   - `iframe` (the default, the page template): a page in a sandboxed frame, host API 1 to 3,
     DOM, CSS and its own files. `system.read`, `usage.read` and `broker.read` are the official

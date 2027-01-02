@@ -9,6 +9,7 @@
 /releases.json             @EquitySI/maintainers
 /.github/                  @EquitySI/maintainers
 /profile/equitysi/         @EquitySI/maintainers
+/execution-profile/equitysi/ @EquitySI/maintainers
 /connector/equitysi/       @EquitySI/maintainers
 /dataset/equitysi/         @EquitySI/maintainers
 /execution/equitysi/       @EquitySI/maintainers
@@ -21,6 +22,7 @@
 
 # Community owners: each owner's paths to that login (add a block when an owner's first entry lands).
 /profile/kimnt93/          @kimnt93
+/execution-profile/kimnt93/ @kimnt93
 /connector/kimnt93/        @kimnt93
 /dataset/kimnt93/          @kimnt93
 /execution/kimnt93/        @kimnt93

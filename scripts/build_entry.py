@@ -9,9 +9,9 @@ packages included) is installed from its source, `pyproject.toml` and what it na
 ships compiled code, Spec 41 section 17.7); then the core's public stage check
 (`vector_trading.services.plugin_stage.check_stage`, the installer's two checks) judges the stage:
 it holds the package's one dist-info and its one import package and nothing else, and a new
-Python process loads every entry point of the kind from it. A copy kind (page, profile, dataset
-recipe) has no artifact: its manifest must parse; a built-in profile's profile is the
-core's, loaded by the core. Nothing is written to the repository.
+Python process loads every entry point of the kind from it. A copy kind (page, profile, execution
+profile, dataset recipe) has no artifact: its manifest must parse; a built-in profile's profile is
+the core's, loaded by the core. Nothing is written to the repository.
 
 Exit 0 when every build passed, 1 when one did not, 2 on a usage error.
 """

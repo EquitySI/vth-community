@@ -1,0 +1,88 @@
+# An execution profile (Spec 44 of the vth core): how one order is worked. It is data: no code, no
+# host, no program and no credential, and it names no market profile.
+#
+# Write every field. A rule that does not apply is written `none`: a field that is missing or empty is
+# refused, and vth fills nothing in. Each rule is marked `hard`, which a run never breaks, or `aim`,
+# which a run follows when the market allows. vth fixes the mark of a rule, and no file changes it.
+#
+# The values are an example, not advice: replace them with your own.
+schema: vt.exec.profile.v1
+# The name of the folder of the entry.
+id: my-execution-profile
+# The version of the release, written only here. A released version never changes, not one byte.
+version: 1.0.0
+# One line of at most 60 characters and one of at most 200: what a person reads in
+# `vth exec profiles show`.
+title: My execution profile
+summary: "vth-template-placeholder: one line that says how an order is worked (200 characters at most)."
+
+# hard. The algorithm that works the order: its name, its major version as text, and its options
+# ({} for no option). A run needs that major version installed, and one that can follow an execution
+# profile. There is no `none` here: an algorithm is always named.
+algorithm:
+  name: twap
+  version: "2"
+  options: {}
+
+timing:
+  # hard. Orders go out only in these hours: a time zone, days and sessions inside one day. vth knows
+  # no holidays: without a fresh quote nothing is sent. `none` is refused: for a market that never
+  # closes write `hours: always`, give latest_end.after a time, and write before_close and pauses
+  # as `none`.
+  hours:
+    timezone: UTC
+    days: [mon, tue, wed, thu, fri]
+    sessions: ["09:00-12:00", "13:00-17:00"]
+  # aim. The trading time, from the decision, over which the order is planned (at most 24h). Trading
+  # time counts only inside the sessions and outside the pauses. `none` is refused.
+  window: 10m
+  # aim. The time between two slices (5s to 6h). The window divided by the pace, rounded up, is the
+  # number of slices: here 10. `none` is refused.
+  pace: 1m
+  # hard. The run ends at the earlier of the two. `after` is the longest run in trading time, at
+  # least the window and the time for the last order together. `before_close` is the time before the
+  # last close of the day, by the clock. `none` switches one off; with both `none` the run ends at the
+  # last close of the day.
+  latest_end:
+    after: 15m
+    before_close: 5m
+  # hard. Times inside the sessions at which nothing goes out, such as ["10:00-10:05"].
+  # `none`: no pause.
+  pauses: none
+  # hard. What happens at the latest end. last-order: one last order that crosses the spread is sent
+  # for the rest, inside every hard rule. cancel: the open order is taken back, and the run is
+  # reported as not filled when something is left. leave: the open order is taken back, and the rest
+  # of the order is left and reported. `none` is refused.
+  at_end: last-order
+  # aim. The time before the latest end that is kept for the last order. With at_end last-order it is
+  # a time, and the window and this time together are at most latest_end.after. With cancel or leave
+  # there is no last order: write `none`.
+  last_order_before: 1m
+
+price:
+  # aim. passive: a slice first rests at the best price of its own side. cross: it crosses the spread
+  # at once, at the best price of the other side. `none` is refused.
+  first: passive
+  # aim. How long a passive order rests before it is taken back (at most the pace). `none` only with
+  # first: cross, because then no order rests.
+  rest_for: 30s
+  # aim. The run crosses the spread when it is this many slices (1 to 1000) or more behind its pace.
+  # `none`: it does not cross the spread to catch up.
+  cross_when_behind: 2
+
+size:
+  # hard. All orders of one interval of the pace together are at most this share of the order (above
+  # 0, at most 1) and at most `value`, in the currency of the caps of the account. The slices must
+  # reach the order: the share times the number of slices is at least 1, so the share is always a
+  # number. For `value`, `none` sets no limit in value.
+  largest_slice:
+    share_of_order: 0.2
+    value: none
+  # hard. {share: 0.05, over: 30m} takes at most that share of the volume that was traded in the last
+  # `over` (1m or more) of trading time. `none`: the volume of the market does not limit a slice.
+  volume_share: none
+
+data:
+  # hard. An order goes out only on a quote that is at most this old (above 0, at most 5s).
+  # `none` is refused.
+  max_quote_age: 3s

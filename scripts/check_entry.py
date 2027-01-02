@@ -708,7 +708,8 @@ def check_one(
     if entry.template:
         result.notes.append("logic: templates are not judged.")
     elif not judged:
-        result.notes.append(f"logic: the core has no rules for a {entry.kind}.")
+        article = "an" if entry.kind[0] in "aeiou" else "a"
+        result.notes.append(f"logic: the core has no rules for {article} {entry.kind}.")
     if static or not runs:
         if judged:
             result.unproved = True

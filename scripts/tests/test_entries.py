@@ -229,8 +229,10 @@ def test_a_recipe_with_src_is_checked_and_built(
 
 def own_listing(folder: Path) -> None:
     """The placeholders of a new entry replaced, as its author does: the text of ``README.md``, the
-    example picture and, in a harness, what its program sends."""
-    for path in (folder / "README.md", folder / "pyproject.toml"):
+    example picture, in a harness what its program sends, and the summary of an execution
+    profile."""
+    for name in ("README.md", "pyproject.toml", "src/execution-profile.yaml"):
+        path = folder / name
         if path.is_file():
             path.write_text(path.read_text().replace("vth-template-placeholder", "An example"))
     for picture in (folder / "assets").glob("*"):
