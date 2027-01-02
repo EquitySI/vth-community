@@ -7,7 +7,6 @@ from decimal import Decimal
 from types import MappingProxyType
 
 from vector_trading.services.execution import (
-    EXEC_CONTRACT_REVISION,
     Constraints,
     Decision,
     ExecutionSliceTooSmall,
@@ -19,9 +18,12 @@ from vector_trading.services.execution import (
     Refuse,
     Slice,
     Snapshot,
+    Step,
+    StepView,
     Wait,
     check_parent,
     floor_to_step,
+    follow,
     grid,
     parse_options,
     resolve_standard,
@@ -35,9 +37,10 @@ class TwapAlgo:
     """``n = floor(span / interval)`` slices, ``floor_to_step(qty / n)`` each, remainder last."""
 
     name = "twap"
-    version = "1.0.1"
+    version = "2.0.0"
     options_schema: Mapping[str, str] = MappingProxyType({})
-    contract_revision = EXEC_CONTRACT_REVISION
+    # 2, written out: the class has ``next_step``. The core's EXEC_CONTRACT_REVISION stays 1.
+    contract_revision = 2
     plan_with_history: HistoryPlanner | None = None
 
     def validate(self, parent: ParentOrder, constraints: Constraints) -> None:
@@ -85,3 +88,8 @@ class TwapAlgo:
             price = None
         slice_ = Slice(index=index, due_at=due, qty=qty, price_rule=rule, price=price)
         return resolve_standard(parent, slice_, snapshot, planned_count=n)
+
+    def next_step(self, view: StepView) -> Step:
+        """The step of now in a run by an execution profile: an even pace, which the core works out
+        (Spec 44 section 11). Time, size, volume and price are the core's and the profile's."""
+        return follow(view)

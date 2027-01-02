@@ -72,8 +72,9 @@ def test_alg_r1_a_rest_on_the_first_slice_is_noticed() -> None:
 
 
 @needs_core
-def test_the_code_is_the_core_s_code_but_for_the_imports_the_version_and_alg_r14() -> None:
-    """1.0.1 is the core's code and one more check, the one of ALG-R14, that refuses."""
+def test_the_code_is_the_core_s_but_for_imports_version_alg_r14_and_next_step() -> None:
+    """2.0.0 is the core's code, one more check (the one of ALG-R14, that refuses) and ``next_step``
+    of contract revision 2, which is the core's even pace."""
 
     def body(module: Any) -> ast.Module:
         tree = ast.parse(inspect.getsource(module))
@@ -82,8 +83,17 @@ def test_the_code_is_the_core_s_code_but_for_the_imports_the_version_and_alg_r14
 
     ours, core = body(package), body(inspect.getmodule(type(CORE)))
     [algo] = [node for node in ours.body if isinstance(node, ast.ClassDef)]
-    [version] = [node for node in ast.walk(algo) if getattr(node, "value", None) == "1.0.1"]
+    [version] = [node for node in ast.walk(algo) if getattr(node, "value", None) == "2.0.0"]
     version.value = "1.0.0"
+    [revision] = [
+        node
+        for node in algo.body
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "contract_revision"
+    ]
+    revision.value = ast.Name("EXEC_CONTRACT_REVISION", ast.Load())
+    step = algo.body.pop()
+    assert isinstance(step, ast.FunctionDef)
+    assert (step.name, ast.unparse(step.body[-1])) == ("next_step", "return follow(view)")
     decide = algo.body[-1]
     checks = [
         node for node in decide.body if isinstance(node, ast.If) and "Refuse" in ast.dump(node)

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 # The id is <owner>.<slug> (Spec 41 section 5). The core gives the name `twap` to this package alone.
 [project]
 name = "equitysi.twap"
-version = "1.0.1"
+version = "2.0.0"
 description = "Equal slices over a time window, the rest on the last slice."
 readme = "README.md"
 license = "MIT"
@@ -28,7 +28,7 @@ twap = "vth.community_equitysi.twap:TwapAlgo"
 # The manifest `vth plugins install` shows before it installs (Spec 41 section 5).
 [tool.vth]
 kind = "execution"
-contract_revision = 1
+contract_revision = 2
 hosts = []
 sends = "Nothing."
 credentials = []
